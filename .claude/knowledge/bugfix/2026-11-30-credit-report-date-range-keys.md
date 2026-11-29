@@ -66,6 +66,29 @@ toInput.value = range.to;
 ⚠ **沒有在真正的報表頁上點過那六顆按鈕**（要登入），
 下次有人登入時可以順手看一眼。
 
+## ⚠ 加了防呆之後要知道的事：打錯字變成「安靜的死按鈕」
+
+`if (typeof build !== 'function') { return; }` 讓打錯的 `data-range`
+不會炸掉整頁 —— 代價是**它也不會吭聲**，那顆按鈕就只是按了沒反應。
+
+所以加上防呆的同時，掃過全站四個有日期快捷鈕的頁面，確認 key
+都對得上 `DateRange` 的方法名（稽核 v4.19 時做的）：
+
+| 頁面 | key 數 | 結果 |
+|---|---|---|
+| `admin/followup/index.blade.php` | 6 | 全部合法 |
+| `admin/station/credit-report.blade.php` | 6 | 全部合法 |
+| `admin/station/index.blade.php`（補點紀錄） | 6 | 全部合法 |
+| `admin/report/index.blade.php` | 6 | 全部合法 |
+
+合法的方法名只有這六個：
+`today`／`yesterday`／`thisWeek`／`lastWeek`／`thisMonth`／`lastMonth`
+（`common.js` 最後那個 return 區塊）。
+對應的 `common.date_range.*` 文案三語系也都齊。
+
+⚠ 日後**新增**日期快捷鈕的頁面時，`data-range` 的值要從這六個裡挑 ——
+拼錯不會有任何錯誤訊息。
+
 ## 教訓
 
 ⚠ **同一支檔案裡有兩個名字不同但意思一樣的結構時，一定要在註解裡
