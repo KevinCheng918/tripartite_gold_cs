@@ -666,13 +666,34 @@
     /*
      * 快捷鈕走共用的 window.DateRange（common.js），不要自己算週一是哪天 ——
      * 補點紀錄與報表頁都用同一份定義。
+     *
+     * ⚠⚠ **`DateRange` 回傳的是 `{from, to}`，不是 `{start, end}`。**
+     *
+     * ⚠ 這一支特別容易寫錯，因為**同一個檔案裡有兩種形狀**：
+     * 後端回來的 `data.range` 是 `{start, end}`（見
+     * `StationCreditReportService` 第 120 行，上面 `load()` 與
+     * `renderSummary()` 用的就是那個），而共用的 `window.DateRange`
+     * 是 `{from, to}`。兩者不能互換。
+     *
+     * 寫錯名字不會報錯：`range.start` 是 `undefined`，塞進
+     * `<input type="date">` 只會把那一格**清空**，接著 `load()` 照常
+     * 用空日期去查 —— 看起來就是「按了沒反應、日期不會跳」。
+     * 2026-11-30 需求方回報的就是這個。
+     *
+     * ⚠ `typeof build !== 'function'` 那一關比照 `report.js`／
+     * `followup.js`／站台列表：`data-range` 打錯字時安靜跳過，
+     * 不要讓整頁的 JS 掛掉。
      */
     Array.prototype.forEach.call(document.querySelectorAll('.js-cr-range'), function (btn) {
         btn.addEventListener('click', function () {
-            var range = window.DateRange[btn.dataset.range]();
+            var build = window.DateRange[btn.dataset.range];
 
-            fromInput.value = range.start;
-            toInput.value = range.end;
+            if (typeof build !== 'function') { return; }
+
+            var range = build();
+
+            fromInput.value = range.from;
+            toInput.value = range.to;
             load();
         });
     });
