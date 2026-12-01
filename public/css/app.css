@@ -1883,25 +1883,61 @@ input[type="time"].form-control {
     color: #fff;
 }
 
-.tg-reaction-picker {
+/* ================================================================
+   長按訊息（手機）／右鍵（桌面）的選單
+   ----------------------------------------------------------------
+   需求方 2026-12-01：「上方顯示常用的前五個，後面用箭頭可以下拉
+   選單選其他的，下方可以用成是選單，可以編輯文字或是收回訊息」
+
+   版面：
+     ┌─────────────────────────┐
+     │  👍 ❤️ 😂 😮 😢    ⌄    │  ← __top：常用五個 ＋ 箭頭
+     ├─────────────────────────┤
+     │  （展開時才出現的 68 格）│  ← __all：預設 hidden
+     ├─────────────────────────┤
+     │  ✏️ 編輯文字             │  ← __actions：條件符合才有
+     │  🗑️ 收回訊息             │
+     └─────────────────────────┘
+
+   ⚠ 整塊的高度是變動的（有沒有動作選單、展不展開差很多），
+   所以 JS 用實際量到的 offsetHeight 定位，這裡**不要寫死高度**。
+   ================================================================ */
+.tg-msg-menu {
     position: fixed;
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    gap: 0.125rem;
     background: #fff;
-    border: none;
-    border-radius: 0.375rem;
-    padding: 0.5rem;
+    border-radius: 0.5rem;
     box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
     z-index: 100;
-    max-height: 220px;
-    overflow-y: auto;
     width: 280px;
+    overflow: hidden;
     -webkit-user-select: none;
     user-select: none;
 }
 
-.tg-reaction-picker__item {
+.tg-msg-menu__top {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.5rem;
+}
+
+/* 常用那五顆平分寬度，箭頭靠右不跟著撐 */
+.tg-msg-menu__top .tg-msg-menu__emoji {
+    flex: 1 1 0;
+}
+
+.tg-msg-menu__all {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 0.125rem;
+    padding: 0 0.5rem 0.5rem;
+    max-height: 200px;
+    overflow-y: auto;
+    border-top: 1px solid #e9ecef;
+    padding-top: 0.5rem;
+}
+
+.tg-msg-menu__emoji {
     border: none;
     background: none;
     font-size: 1.25rem;
@@ -1917,13 +1953,82 @@ input[type="time"].form-control {
     touch-action: manipulation;
 }
 
-.tg-reaction-picker__item:hover {
+.tg-msg-menu__emoji:hover {
     background: #f3f4f6;
     transform: scale(1.25);
 }
 
-.tg-reaction-picker__item:active {
+.tg-msg-menu__emoji:active {
     transform: scale(0.9);
+}
+
+.tg-msg-menu__more {
+    border: none;
+    background: none;
+    color: #6c757d;
+    cursor: pointer;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.375rem;
+    flex: 0 0 auto;
+    transition: background 0.1s, transform 0.15s ease;
+    touch-action: manipulation;
+}
+
+.tg-msg-menu__more:hover {
+    background: #f3f4f6;
+}
+
+/* 展開時箭頭轉過來，讓人知道再按一次會收回去 */
+.tg-msg-menu__more.is-open {
+    transform: rotate(180deg);
+}
+
+.tg-msg-menu__actions {
+    border-top: 1px solid #e9ecef;
+    padding: 0.25rem;
+}
+
+.tg-msg-menu__item {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    border: none;
+    background: none;
+    cursor: pointer;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.375rem;
+    font-size: 0.9375rem;
+    color: #212529;
+    text-align: left;
+    touch-action: manipulation;
+}
+
+/* 手機上點擊區不能小於 44px，不然很難按準 */
+@media (hover: none) {
+    .tg-msg-menu__item {
+        min-height: 44px;
+    }
+}
+
+.tg-msg-menu__item i {
+    width: 1rem;
+    text-align: center;
+    color: #6c757d;
+}
+
+.tg-msg-menu__item:hover {
+    background: #f3f4f6;
+}
+
+/* ⚠ 收回是不可逆的，字與圖示都染紅，不要跟「編輯」長得一樣 */
+.tg-msg-menu__item--danger,
+.tg-msg-menu__item--danger i {
+    color: #d92550;
+}
+
+.tg-msg-menu__item--danger:hover {
+    background: rgba(217, 37, 80, 0.08);
 }
 
 /* 快速回覆題庫的拖曳排序 */
@@ -2224,14 +2329,39 @@ input[type="time"].form-control {
     color: #d1d5db;
 }
 
-[data-theme="dark"] .tg-reaction-picker {
+[data-theme="dark"] .tg-msg-menu {
     background: #2d3039;
-    border-color: #3d4049;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
-[data-theme="dark"] .tg-reaction-picker__item:hover {
+[data-theme="dark"] .tg-msg-menu__emoji:hover,
+[data-theme="dark"] .tg-msg-menu__more:hover,
+[data-theme="dark"] .tg-msg-menu__item:hover {
     background: #3d4049;
+}
+
+/* ⚠ 分隔線也要跟著深色，留著淺色那條會在深底上變成一條白槓 */
+[data-theme="dark"] .tg-msg-menu__all,
+[data-theme="dark"] .tg-msg-menu__actions {
+    border-top-color: #3d4049;
+}
+
+[data-theme="dark"] .tg-msg-menu__item {
+    color: #e0e0e0;
+}
+
+/*
+ * ⚠ 深色底上要用**亮一階**的紅：#d92550 在 #2d3039 上偏暗、沉下去。
+ * 這跟按鈕那次的結論不衝突 —— 那次是「實心底配白字」（可讀性只看底色），
+ * 這裡是**彩色文字配深底**，文字顏色本來就要隨底色調。
+ */
+[data-theme="dark"] .tg-msg-menu__item--danger,
+[data-theme="dark"] .tg-msg-menu__item--danger i {
+    color: #f87171;
+}
+
+[data-theme="dark"] .tg-msg-menu__item--danger:hover {
+    background: rgba(248, 113, 113, 0.12);
 }
 
 /* 輸入區域 */
@@ -2549,8 +2679,11 @@ input[type="time"].form-control {
         max-height: 180px;
     }
 
-    .tg-reaction-picker {
+    .tg-msg-menu {
         width: 260px;
+    }
+
+    .tg-msg-menu__all {
         grid-template-columns: repeat(7, 1fr);
     }
 

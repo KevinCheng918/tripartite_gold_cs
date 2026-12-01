@@ -34,6 +34,8 @@ return [
      * recall removes the message for good. The agent should know which one
      * they are about to do.
      */
+    // The chevron that expands the full emoji grid in the long-press menu
+    'more_emoji'         => 'More emoji',
     'action_edit_sent'   => 'Edit message',
     'edit_hint'          => 'The customer will see an "edited" mark, so this is not a way to hide something you said by mistake — recall it and send a new one instead.',
     'action_recall_sent' => 'Recall message',

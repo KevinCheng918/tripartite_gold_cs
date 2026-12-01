@@ -214,8 +214,20 @@
                  * 「已撤回」「已編輯」那幾個標籤，抓出來會把它們
                  * 一起送回 Telegram。
                  */
+                /*
+                 * ⚠⚠ `data-can-edit`／`data-can-recall` 是**後端算好的旗標**
+                 * （見 `TelegramMessage::canEdit()`），長按選單直接照抄。
+                 * **不要在長按那邊自己重算**「幾小時內、是不是自動回覆」——
+                 * 兩份條件遲早不一致，就會出現「看得到卻按不動」的選項。
+                 *
+                 * ⚠ 只有 outbound 有這兩個屬性：客人傳來的兩項都不適用，
+                 * 長按時下方那塊整個不出現（需求方 2026-12-01 選的）。
+                 */
                 '<div class="chat-box-wrapper" data-msg-id="' + m.id +
                 '" data-raw-content="' + T.escapeAttr(m.content || '') +
+                '" data-can-edit="' + (m.can_edit ? '1' : '0') +
+                '" data-can-recall="' + (m.can_recall ? '1' : '0') +
+                '" data-mine="' + (mine ? '1' : '0') +
                 '" style="display:flex;justify-content:flex-end">' +
                 '<div style="text-align:right">' +
                 senderLabel +
