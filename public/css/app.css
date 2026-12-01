@@ -2023,6 +2023,8 @@ input[type="time"].form-control {
 }
 
 /* ⚠ 收回是不可逆的，字與圖示都染紅，不要跟「編輯」長得一樣 */
+/* ⚠ 同深色那組：這一條要排在 `.tg-msg-menu__item i` 後面才蓋得過去，
+   兩者特異性一樣，靠的是順序 */
 .tg-msg-menu__item--danger,
 .tg-msg-menu__item--danger i {
     color: #d92550;
@@ -2370,15 +2372,16 @@ input[type="time"].form-control {
     color: #9aa3ad;
 }
 
-/* ⚠ 撤回的圖示例外：它要跟著那一列一起紅，不要被上面那條蓋掉 */
-[data-theme="dark"] .tg-msg-menu__item--danger i {
-    color: #f87171;
-}
-
 /*
  * ⚠ 深色底上要用**亮一階**的紅：#d92550 在 #2d3039 上偏暗、沉下去。
  * 這跟按鈕那次的結論不衝突 —— 那次是「實心底配白字」（可讀性只看底色），
  * 這裡是**彩色文字配深底**，文字顏色本來就要隨底色調。
+ *
+ * ⚠⚠ **這一條必須排在上面那條 `__item i` 後面。**
+ * 兩邊都是「一個屬性選擇器 ＋ 一個 class ＋ 一個標籤」，特異性完全一樣
+ * ⇒ **誰在後面誰贏**。搬到前面去的話，撤回的圖示會被染成灰的 #9aa3ad，
+ * 變成「字是紅的、圖示是灰的」。淺色那一組（`__item i` 與
+ * `--danger i`）也是同一個道理、同樣靠順序。
  */
 [data-theme="dark"] .tg-msg-menu__item--danger,
 [data-theme="dark"] .tg-msg-menu__item--danger i {
