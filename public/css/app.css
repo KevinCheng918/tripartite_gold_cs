@@ -1930,11 +1930,12 @@ input[type="time"].form-control {
     display: grid;
     grid-template-columns: repeat(8, 1fr);
     gap: 0.125rem;
-    padding: 0 0.5rem 0.5rem;
+    /* ⚠ 一條就好：原本是 `padding: 0 .5rem .5rem` 後面又補一條
+       `padding-top: .5rem` 蓋掉它，四邊其實是一樣的 */
+    padding: 0.5rem;
     max-height: 200px;
     overflow-y: auto;
     border-top: 1px solid #e9ecef;
-    padding-top: 0.5rem;
 }
 
 .tg-msg-menu__emoji {
@@ -2348,6 +2349,30 @@ input[type="time"].form-control {
 
 [data-theme="dark"] .tg-msg-menu__item {
     color: #e0e0e0;
+}
+
+/*
+ * ⚠⚠ 箭頭與動作鈕的小圖示**要跟著深色調亮**。
+ *
+ * 它們淺色是 #6c757d（灰），在白底上對比 4.7 沒問題；
+ * 但直接沿用到 #2d3039 的深底上只剩 **2.81**，整個糊掉 ——
+ * 文字那一層有 `#e0e0e0`（對比 9.98）看起來正常，
+ * 所以只有**圖示**暗，第一版就是這樣漏掉的（需求方 2026-12-01 提醒要查）。
+ *
+ * 改 #9aa3ad 之後是 5.16。
+ *
+ * ⚠ 這跟按鈕那次「實心底配白字不用第二組深色」不衝突：
+ * 那是**實心色塊上的白字**（可讀性只看色塊本身），
+ * 這是**灰色圖示配會變的底色**，底色一變就必須跟著調。
+ */
+[data-theme="dark"] .tg-msg-menu__more,
+[data-theme="dark"] .tg-msg-menu__item i {
+    color: #9aa3ad;
+}
+
+/* ⚠ 撤回的圖示例外：它要跟著那一列一起紅，不要被上面那條蓋掉 */
+[data-theme="dark"] .tg-msg-menu__item--danger i {
+    color: #f87171;
 }
 
 /*

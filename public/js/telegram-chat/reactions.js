@@ -220,6 +220,19 @@
         return items ? '<div class="tg-msg-menu__actions">' + items + '</div>' : '';
     }
 
+    /**
+     * 開長按／右鍵選單
+     *
+     * ⚠ `wrapper` 是**必要的**，不是可有可無：下方那塊動作選單要靠它身上
+     * 的 `data-can-edit`／`data-can-recall`／`data-mine` 決定長什麼樣。
+     * 少傳的話 `buildActions()` 會爆（讀 undefined 的 dataset）。
+     *
+     * @param {string} msgId 後台訊息 id（從 dataset 來的，是字串）
+     * @param {number} x 游標／手指的 X
+     * @param {number} y 游標／手指的 Y
+     * @param {HTMLElement} wrapper 那一則的 .chat-box-wrapper
+     * @returns {void}
+     */
     function openPicker(msgId, x, y, wrapper) {
         closeReactionPicker();
 
