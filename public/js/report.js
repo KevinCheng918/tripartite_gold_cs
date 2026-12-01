@@ -240,9 +240,28 @@ $(function () {
 
         document.getElementById('att-hint').textContent = canDetail ? i18n.att_detail_hint : '';
 
+        /*
+         * 點某一列進出勤明細時，**要把目前看的是哪個月一起帶過去**。
+         *
+         * ⚠⚠ 不帶的話明細頁會 fallback 成 `now()->format('Y-m')`
+         * （見 `AttendanceController::detail()`）—— 於是「報表選上月 →
+         * 點進去看到的卻是本月」。2026-12-01 需求方回報的就是這個。
+         *
+         * ⚠ 取 `range.start` 的月份，而且是用**後端實際採用的區間**
+         * （`body.range`），不是輸入框裡的值 —— 沒選日期時輸入框是空的，
+         * 但後端仍有預設區間。
+         *
+         * ⚠ 明細頁是**以月為單位**的（`getMonthlyRecords()`／
+         * `getMonthlyTimeline()` 都吃 `Y-m`），所以跨月的區間
+         * （例如「本週」11/30～12/06）只能挑一個月 —— 取開始那天的。
+         * 要讓明細頁也能看任意區間是另一件事，不在這次範圍。
+         */
+        var month = (range.start || '').substring(0, 7);
+        var monthQuery = month ? '?month=' + encodeURIComponent(month) : '';
+
         document.querySelectorAll('.js-att-row').forEach(function (row) {
             row.addEventListener('click', function () {
-                window.location.href = '/admin/attendance/detail/' + row.dataset.userId;
+                window.location.href = '/admin/attendance/detail/' + row.dataset.userId + monthQuery;
             });
         });
     }
