@@ -142,6 +142,11 @@ class NotificationSettingService
                 AppSettingService::KEY_REMIND_MAX_COUNT,
                 (int) config('constants.AUTO_REPLY.REMIND.MAX_COUNT')
             ),
+            // 沒人當班時的上限（需求方 2026-12-04）
+            'remind_no_on_duty_max'   => $this->appSettingService->getInt(
+                AppSettingService::KEY_REMIND_NO_ON_DUTY_MAX,
+                (int) config('constants.AUTO_REPLY.REMIND.NO_ON_DUTY_MAX')
+            ),
             'remind_report_user_ids'  => $this->appSettingService->getIntList(AppSettingService::KEY_REMIND_REPORT_MANAGER),
             'escalate_at'             => (int) config('constants.AUTO_REPLY.REMIND.ESCALATE_AT'),
             'report_at'               => (string) config('constants.AUTO_REPLY.REMIND.REPORT_AT'),
@@ -530,6 +535,7 @@ class NotificationSettingService
             AppSettingService::KEY_REMIND_FIRST_MINUTES    => (string) Arr::get($params, 'remind_first_minutes'),
             AppSettingService::KEY_REMIND_INTERVAL_MINUTES => (string) Arr::get($params, 'remind_interval_minutes'),
             AppSettingService::KEY_REMIND_MAX_COUNT        => (string) Arr::get($params, 'remind_max_count'),
+            AppSettingService::KEY_REMIND_NO_ON_DUTY_MAX   => (string) Arr::get($params, 'remind_no_on_duty_max'),
         ], $userId);
     }
 

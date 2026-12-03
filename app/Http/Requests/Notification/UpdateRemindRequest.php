@@ -30,6 +30,19 @@ class UpdateRemindRequest extends FormRequest
              * max:200 是防手滑：每分鐘跑一輪，上限太大就回到「深夜轟炸」。
              */
             'remind_max_count' => 'required|integer|min:1|max:200',
+
+            /*
+             * 沒人當班時的上限（需求方 2026-12-04）。
+             *
+             * ⚠ 一樣 min:1 不是 0 —— 0 等於「沒人當班就完全不提醒」，
+             * 那整張單會靜悄悄地只剩早上那份清單在撐。要那樣的話
+             * 應該是關掉求助單提醒，不是用 0 來表達。
+             *
+             * ⚠ 上限不另外擋「不能大於 remind_max_count」：大於也不會出事，
+             * 過濾條件是 `remind_count < 這個值`，而撈單本來就先被
+             * `remind_max_count` 限制住了，取的是兩者的交集。
+             */
+            'remind_no_on_duty_max' => 'required|integer|min:1|max:200',
         ];
     }
 
@@ -87,6 +100,9 @@ class UpdateRemindRequest extends FormRequest
             'remind_max_count.required'        => trans('notification.msg.remind_max_required'),
             'remind_max_count.min'             => trans('notification.msg.remind_max_invalid'),
             'remind_max_count.max'             => trans('notification.msg.remind_max_invalid'),
+            'remind_no_on_duty_max.required'   => trans('notification.msg.remind_max_required'),
+            'remind_no_on_duty_max.min'        => trans('notification.msg.remind_max_invalid'),
+            'remind_no_on_duty_max.max'        => trans('notification.msg.remind_max_invalid'),
         ];
     }
 }

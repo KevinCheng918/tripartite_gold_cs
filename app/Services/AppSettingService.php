@@ -150,6 +150,20 @@ class AppSettingService
     const KEY_REMIND_MAX_COUNT        = 'auto_reply.remind_max_count';
 
     /*
+     * 沒人當班時最多催幾次（需求方 2026-12-04：「大夜班沒人的話就不要提醒
+     * 這麼多次，可能就一次兩次，然後早班留意就好」）。
+     *
+     * ⚠⚠ **這不是「放棄」，是「先安靜」。** 催到這個數字就暫停，
+     * 等有人當班時 `remind_count` 還沒到總上限，會自動接著催下去 ——
+     * 所以**不會發收尾那則**（那則的語意是「系統放手了」，而這裡沒有放手）。
+     *
+     * ⚠ 沒人當班時那幾則 tag 不到任何人（`getOnDutyUserIds()` 是空的），
+     * 催十次只是把訊息洗掉，早班進來還得往上捲。
+     * 真正接手的是早上 7:30 的待接手清單（`ticket:handover`）。
+     */
+    const KEY_REMIND_NO_ON_DUTY_MAX = 'auto_reply.remind_no_on_duty_max';
+
+    /*
      * 每日提醒統計要私訊給誰。同樣**可以指定多個人**（逗號串接）。
      *
      * 跟 KEY_SHIFT_NOTICE_MANAGER 分開（需求方 2026-10-06 指定）——

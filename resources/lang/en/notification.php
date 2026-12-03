@@ -39,7 +39,10 @@ return [
     'remind_interval'      => 'Then every (minutes)',
     'remind_interval_hint' => 'Reminds again every this many minutes after the first one, until the ticket is handled. From reminder :escalate onward, managers and owners are tagged as well (engineers are always skipped).',
     'remind_max'           => 'Maximum reminders',
-    'remind_max_hint'      => 'Stops reminding at this count and sends one final notice to managers and owners. Prevents a barrage overnight when nobody is on shift.',
+    'remind_max_hint'      => 'Stops reminding at this count and sends one final notice to managers and owners.',
+    // Cap while nobody is on shift (2026-12-04: the night shift is currently unstaffed)
+    'remind_no_on_duty_max'      => 'Max reminders with nobody on shift',
+    'remind_no_on_duty_max_hint' => 'Nobody can be tagged during those hours, so extra reminders only flood the group. Goes quiet after this count and resumes automatically once someone is on shift; the morning handover list covers the gap.',
 
     // ===== Daily summary =====
     'report_title'     => 'Overdue reminder summary',

@@ -262,6 +262,7 @@
         document.getElementById('support-remind-first').value = support.remind_first_minutes;
         document.getElementById('support-remind-interval').value = support.remind_interval_minutes;
         document.getElementById('support-remind-max').value = support.remind_max_count;
+        document.getElementById('support-remind-no-duty').value = support.remind_no_on_duty_max;
     }
 
     function bindRemind() {
@@ -271,7 +272,9 @@
             submit('/admin/notification/ajax-update-remind', {
                 remind_first_minutes: parseInt(document.getElementById('support-remind-first').value, 10) || 10,
                 remind_interval_minutes: parseInt(document.getElementById('support-remind-interval').value, 10) || 10,
-                remind_max_count: parseInt(document.getElementById('support-remind-max').value, 10) || 30
+                remind_max_count: parseInt(document.getElementById('support-remind-max').value, 10) || 30,
+                // ⚠ 退路是 2，跟 constants 的 NO_ON_DUTY_MAX 一致
+                remind_no_on_duty_max: parseInt(document.getElementById('support-remind-no-duty').value, 10) || 2
             }, event.target.querySelector('button[type="submit"]'));
         });
     }

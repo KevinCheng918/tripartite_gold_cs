@@ -1472,7 +1472,15 @@ class AutoReplySupportService
          * 這支每分鐘跑，而且同時卡住十張單是常態 —— 逐張單去查排班與主管名單
          * 就是十倍查詢。一分鐘內當班的人與主管名單都不會變。
          */
-        $targets = $this->escalating->targets($this->chatService->getOnDutyUserIds());
+        $onDutyIds = $this->chatService->getOnDutyUserIds();
+
+        $tickets = $this->withoutQuietHours($tickets, $onDutyIds);
+
+        if ($tickets->isEmpty()) {
+            return 0;
+        }
+
+        $targets = $this->escalating->targets($onDutyIds);
         $sent = 0;
 
         foreach ($tickets as $ticket) {
@@ -1482,6 +1490,50 @@ class AutoReplySupportService
         }
 
         return $sent;
+    }
+
+    /**
+     * 沒人當班時，催超過幾次的就先安靜
+     *
+     * 需求方 2026-12-04：「大夜班沒人的話就不要提醒這麼多次，
+     * 可能就一次兩次，然後早班留意就好」。
+     *
+     * ⚠⚠ **這是「先安靜」不是「放棄」。** 被濾掉的單 `remind_count`
+     * 停在原地，等有人當班（陣列不再是空的）就自動接著催下去，
+     * 一路催到真正的 `MAX_COUNT`。
+     *
+     * ⚠ 所以這裡用**過濾**而不是把較小的上限傳進
+     * `getTicketsDueForRemind()`：那支的 `remind_count <= $max` 是為了讓
+     * 「到上限那次」發得出**收尾那則**（語意是「系統放手了」），
+     * 而這個階段根本沒有放手 —— 傳進去的話，凌晨就會送出一則說系統
+     * 不管了的訊息，然後早上又繼續催，自相矛盾。
+     *
+     * ⚠ 同樣的情境在交接提醒那邊已經有既定做法（`ShiftHandoverRemindCommand`
+     * 的「上一班今天沒人排班就不催，改請下一班看早班待接手清單」）——
+     * 這裡沿用同一個模式，中間的空窗由 7:30 的 `ticket:handover` 接手。
+     *
+     * ⚠ 這個檔案的慣例是 PHPDoc 寫完整命名空間（沒有 import Collection），
+     * 不要只寫 `Collection` —— 那會被解析成同命名空間底下的類別。
+     *
+     * @param \Illuminate\Database\Eloquent\Collection $tickets
+     * @param array $onDutyIds 當前值班的人；空的就是沒人當班
+     * @return \Illuminate\Database\Eloquent\Collection
+     */
+    private function withoutQuietHours($tickets, array $onDutyIds)
+    {
+        // 有人當班就照常，一張都不濾
+        if (filled($onDutyIds)) {
+            return $tickets;
+        }
+
+        $quietMax = $this->appSettingService->getInt(
+            AppSettingService::KEY_REMIND_NO_ON_DUTY_MAX,
+            (int) config('constants.AUTO_REPLY.REMIND.NO_ON_DUTY_MAX')
+        );
+
+        return $tickets->filter(function ($ticket) use ($quietMax) {
+            return (int) $ticket->remind_count < $quietMax;
+        })->values();
     }
 
     /**
