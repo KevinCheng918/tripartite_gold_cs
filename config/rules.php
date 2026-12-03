@@ -35,6 +35,7 @@ return [
      * 超過的話 API 會直接拒收。
      */
     'TELEGRAM_EDIT_CONTENT' => 'required|string|max:4096',
+    'TELEGRAM_GROUP_ID'     => 'required|integer',
 
     'USER_ACCOUNT_REGEX'  => 'regex:/^[A-Za-z0-9\_]{4,20}$/',
     'USER_PASSWORD_REGEX' => 'regex:/^[A-Za-z0-9!@#$%^&*()_+\-=\[\]{}|;:,.<>?\/?]{8,}$/',

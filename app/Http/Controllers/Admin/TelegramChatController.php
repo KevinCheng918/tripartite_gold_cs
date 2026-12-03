@@ -6,6 +6,7 @@ use App\Events\TelegramTyping;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\TelegramChat\EditSentRequest;
 use App\Http\Requests\TelegramChat\MentionCandidateRequest;
+use App\Http\Requests\TelegramChat\MessageListRequest;
 use App\Http\Requests\TelegramChat\ReplyRequest;
 use App\Http\Requests\TelegramChat\SendFileRequest;
 use App\Http\Requests\TelegramChat\ToggleAutoReplyRequest;
@@ -285,22 +286,21 @@ class TelegramChatController extends Controller
     /**
      * Ajax 取得群組訊息
      *
-     * @param Request $request
+     * @param MessageListRequest $request
      * @return \Illuminate\Http\Resources\Json\AnonymousResourceCollection
      */
-    public function ajaxMessages(Request $request)
+    public function ajaxMessages(MessageListRequest $request)
     {
-        $groupId = (int) $request->input('group_id');
+        $params = $request->validated();
+
+        $groupId = (int) Arr::get($params, 'group_id');
 
         /*
-         * ⚠ `per_page` 是從網址來的，要夾在合理範圍內 ——
-         * 原本直接 `(int)` 拿去用，打 `?per_page=999999` 就會把整個對話
-         * 撈進記憶體。上限見 `constants.TELEGRAM.MESSAGE_PER_PAGE_MAX`。
+         * ⚠ `per_page` 的上下限在 `MessageListRequest` 擋 ——
+         * 原本是直接 `(int) input()` 拿去 `paginate()`，
+         * 打 `?per_page=999999` 就能把整個對話撈進記憶體。
          */
-        $perPage = min(
-            max((int) $request->input('per_page', 50), 1),
-            (int) config('constants.TELEGRAM.MESSAGE_PER_PAGE_MAX')
-        );
+        $perPage = (int) Arr::get($params, 'per_page', 50);
 
         $messages = $this->chatService->getMessages($groupId, $perPage);
 

@@ -125,7 +125,26 @@
 
 `ajaxMessages()` 原本是 `(int) $request->input('per_page', 50)` 直接用 ——
 **打 `?per_page=999999` 就會把整個對話撈進記憶體**。
-這次因為前端真的會送 1000，才看到它一直是敞開的，夾成 1～1000。
+這次因為前端真的會送 1000，才看到它一直是敞開的。
+
+**稽核時改成走 `MessageListRequest`**（第一版是在 Controller 裡用
+`min()/max()` 夾）—— PROMPTS.md 要求「Controller 有 request 參數時用
+`$params` 包裝」且「有 Request 要補驗證檔 ＋ `config/rules.php`」，
+而這一支原本兩條都沒照做（這個 Controller 14 支裡有 3 支是這樣）。
+
+驗過的規則（`nullable|integer|min:1|max:1000`）：
+
+| 送進來的 | 結果 |
+|---|---|
+| `per_page=100`（平常） | 通過 |
+| `per_page=1000`（點引用時） | 通過 |
+| 沒給 `per_page` | 通過（預設 50）|
+| `per_page=999999` | **擋下** |
+| `per_page=0` / `abc` | **擋下** |
+| 沒給 `group_id` | **擋下** |
+
+⚠ 上限寫成 `max:' . config('constants.TELEGRAM.MESSAGE_PER_PAGE_MAX')`，
+跟 `quote-jump.js` 要的數字是同一個來源 —— **調高要兩邊一起**。
 
 ### ⚠⚠ 量半透明元素的對比，要先把它疊在底下那層上
 

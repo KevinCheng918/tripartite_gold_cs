@@ -185,6 +185,8 @@ return [
         'required'         => 'Required',
         'group_not_found'  => 'Group not found',
         'content_too_long' => 'Message too long',
+        // Asking for too many messages at once (only reachable by editing the URL)
+        'per_page_too_large' => 'Too many messages requested at once',
         'reply_failed'     => 'Failed to send reply',
 
         // Editing / recalling a sent message. Each failure means a different next step.

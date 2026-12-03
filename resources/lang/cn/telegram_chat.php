@@ -179,6 +179,8 @@ return [
         'required'         => '此栏位为必填',
         'group_not_found'  => '群组不存在',
         'content_too_long' => '消息内容过长',
+        // 一次要捞太多则（正常操作碰不到，是挡网址被乱改）
+        'per_page_too_large' => '一次要求的讯息数量过多',
         'reply_failed'     => '回复发送失败',
 
         // 改掉／撤回已送出的讯息。⚠ 失败原因要分开讲，因为下一步完全不同

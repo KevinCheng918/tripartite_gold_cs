@@ -181,6 +181,8 @@ return [
         'required'         => '此欄位為必填',
         'group_not_found'  => '群組不存在',
         'content_too_long' => '訊息內容過長',
+        // 一次要撈太多則（正常操作碰不到，是擋網址被亂改）
+        'per_page_too_large' => '一次要求的訊息數量過多',
         'reply_failed'     => '回覆發送失敗',
 
         /*
