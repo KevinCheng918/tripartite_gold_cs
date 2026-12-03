@@ -103,7 +103,8 @@ return [
         'delete'          => '删除对话记录',
         'ignore_manage'   => '设定不自动回覆的成员',
         // ⚠ 自己送的不需要这个权限（有 reply 就能改自己说过的话）
-        'edit_others'     => '改掉／撤回别人送出的讯息',
+        // ⚠ 只管「其他客服」：自己的与机器人的本来就不用这个权限
+        'edit_others'     => '改掉／撤回其他客服送出的讯息',
         'broadcast_template' => '建档／修改公告范本',
         'station_credit'  => '用指令查站台余点',
         'vm_query'        => '用指令查虚拟机',

@@ -190,8 +190,8 @@ return [
         'reply_failed'     => 'Failed to send reply',
 
         // Editing / recalling a sent message. Each failure means a different next step.
-        'edit_not_allowed'     => 'This message can no longer be edited (only your own plain-text messages, within 12 hours)',
-        'edit_not_owner'       => 'This message was sent by someone else and you do not have permission to change it',
+        'edit_not_allowed'     => 'This message can no longer be edited (plain text only, within 12 hours; photos can only be recalled)',
+        'edit_not_owner'       => 'This message was sent by another agent and you do not have permission to change it',
         'edit_content_required' => 'Content cannot be empty — use "Recall" to take the whole message back',
         'edit_content_max'     => 'Content is too long (Telegram allows 4096 characters)',
         'edit_too_old'         => 'Telegram will not let this message be edited any more. Recall it and send a new one instead.',

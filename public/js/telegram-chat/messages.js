@@ -180,7 +180,18 @@
         // ⚠ 欄位名是 `currentUserId`（state.js），不是 `userId`
         var mine = T.currentUserId && m.sender_user_id
             && Number(m.sender_user_id) === Number(T.currentUserId);
-        var mayTouch = mine || T.canEditOthers;
+
+        /*
+         * 誰動得了這一則（⚠ 要跟後端的 `canTouchSent()` 一致）：
+         *
+         *   自己送的      → 免權限
+         *   機器人送的    → **免權限**（需求方 2026-12-03）
+         *   其他客服送的  → 要 `telegram_chat.edit_others`
+         *
+         * ⚠ 這三條跟後端各寫一份，改一邊就會出現「看得到卻按不動」
+         * 或「明明可以動卻沒有按鈕」。兩邊要一起改。
+         */
+        var mayTouch = mine || m.is_auto || T.canEditOthers;
 
         var editBtn = (mayTouch && m.can_edit)
             ? '<button class="tg-quote-btn js-edit-msg" data-id="' + m.id +
@@ -241,6 +252,8 @@
                 '" data-can-edit="' + (m.can_edit ? '1' : '0') +
                 '" data-can-recall="' + (m.can_recall ? '1' : '0') +
                 '" data-mine="' + (mine ? '1' : '0') +
+                // ⚠ 機器人的訊息誰都能動，長按選單也要看得到這個旗標
+                '" data-auto="' + (m.is_auto ? '1' : '0') +
                 '" style="display:flex;justify-content:flex-end">' +
                 '<div style="text-align:right">' +
                 senderLabel +

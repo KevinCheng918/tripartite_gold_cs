@@ -82,7 +82,18 @@ class TelegramMessage extends Model
             return false;
         }
 
-        if ($this->is_auto || filled($this->media_type) || $this->isRecalled()) {
+        /*
+         * ⚠⚠ **自動回覆現在可以改了**（需求方 2026-12-03 推翻 v4.16 的
+         * 「自動回覆的不能改，但是能撤回」）。
+         *
+         * 當時不給改的理由是「改掉 AI 說的話＝把機器講的變成像人寫的，
+         * 事後看會以為是同仁打的」。現在這個顧慮有解了：改過的那一則
+         * 會同時掛著**「自動」標籤**與**「已由 OOO 編輯」**，
+         * 兩個擺在一起反而比「AI 講錯只能整則撤掉重打」更清楚。
+         *
+         * ⚠ 圖片仍然不能改 —— 那是 Telegram API 的限制，不是政策。
+         */
+        if (filled($this->media_type) || $this->isRecalled()) {
             return false;
         }
 

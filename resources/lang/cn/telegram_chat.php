@@ -184,8 +184,8 @@ return [
         'reply_failed'     => '回复发送失败',
 
         // 改掉／撤回已送出的讯息。⚠ 失败原因要分开讲，因为下一步完全不同
-        'edit_not_allowed'     => '这一则现在改不动了（只有自己人工送出的纯文字、12 小时内可以改）',
-        'edit_not_owner'       => '这是别人送出的讯息，您没有权限改动',
+        'edit_not_allowed'     => '这一则现在改不动了（纯文字、12 小时内才可以改；图片只能撤回）',
+        'edit_not_owner'       => '这是其他客服送出的讯息，您没有权限改动',
         'edit_content_required' => '内容不能是空的；要整则收回请改用「撤回」',
         'edit_content_max'     => '内容太长（Telegram 上限 4096 字）',
         'edit_too_old'         => 'Telegram 不让改这么旧的讯息了，请改用「撤回」再重发一则',

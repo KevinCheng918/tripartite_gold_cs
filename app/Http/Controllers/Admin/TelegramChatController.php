@@ -488,7 +488,23 @@ class TelegramChatController extends Controller
      */
     private function canTouchSent(TelegramMessage $message)
     {
+        // 自己說過的話，隨時可以改、可以收回
         if ((int) $message->sender_user_id === (int) Auth::id()) {
+            return true;
+        }
+
+        /*
+         * ⚠⚠ **機器人的訊息誰都可以動**（需求方 2026-12-03）。
+         *
+         * `telegram_chat.edit_others` 管的是「動**別的客服**說過的話」——
+         * 那是人與人之間的事，要有授權。而自動回覆不屬於任何人，
+         * AI 講錯話時在場的人就該能馬上收掉，不該卡在誰有權限。
+         *
+         * ⚠ 不要用 `sender_user_id` 是不是 null 來判斷：
+         * 那一欄為 null 的不只自動回覆（舊資料也可能是），
+         * 要認 `is_auto` 這個明確的旗標。
+         */
+        if ((bool) $message->is_auto) {
             return true;
         }
 

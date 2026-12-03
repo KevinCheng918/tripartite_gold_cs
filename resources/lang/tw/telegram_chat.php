@@ -192,8 +192,8 @@ return [
          * 超過時限 → 改用撤回或補一則；訊息不見了 → 沒事可做；
          * 其他 → 附上 Telegram 的原文讓人回報。
          */
-        'edit_not_allowed'     => '這一則現在改不動了（只有自己人工送出的純文字、12 小時內可以改）',
-        'edit_not_owner'       => '這是別人送出的訊息，您沒有權限改動',
+        'edit_not_allowed'     => '這一則現在改不動了（純文字、12 小時內才可以改；圖片只能撤回）',
+        'edit_not_owner'       => '這是其他客服送出的訊息，您沒有權限改動',
         'edit_content_required' => '內容不能是空的；要整則收回請改用「撤回」',
         'edit_content_max'     => '內容太長（Telegram 上限 4096 字）',
         'edit_too_old'         => 'Telegram 不讓改這麼舊的訊息了，請改用「撤回」再重發一則',

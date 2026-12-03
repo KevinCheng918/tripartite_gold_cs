@@ -99,7 +99,8 @@ return [
     'telegram_chat' => [
         'ignore_manage'   => 'Manage auto-reply exclusions',
         // ⚠ Editing your own messages only needs `reply`; this covers other people's.
-        'edit_others'     => "Edit or recall other people's sent messages",
+        // ⚠ Other agents only: your own and the bot's never need this
+        'edit_others'     => "Edit or recall other agents' sent messages",
         'broadcast_template' => 'Manage announcement templates',
         'station_credit' => 'Query station credits by command',
         'vm_query' => 'Query virtual machines by command',

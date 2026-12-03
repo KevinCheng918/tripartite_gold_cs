@@ -201,7 +201,14 @@
      * @returns {string}
      */
     function buildActions(wrapper) {
-        var mayTouch = wrapper.dataset.mine === '1' || T.canEditOthers;
+        /*
+         * ⚠ 三條規則要跟 `messages.js` 與後端的 `canTouchSent()` 一致：
+         * 自己的免權限、**機器人的免權限**（需求方 2026-12-03）、
+         * 其他客服的要 `telegram_chat.edit_others`。
+         */
+        var mayTouch = wrapper.dataset.mine === '1'
+            || wrapper.dataset.auto === '1'
+            || T.canEditOthers;
 
         if (!mayTouch) { return ''; }
 
