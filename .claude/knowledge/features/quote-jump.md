@@ -163,6 +163,29 @@ CSS、沒有改色。要不要一起調是另一個決定。
 | 連點三次 | **重撈 0 次**（`deepLoaded` 有擋住）✓ |
 | 沒有 `reply_to_id` 的舊引用 | 點了沒有任何反應、游標是 `auto`（可點的是 `pointer`）✓ |
 
-⚠⚠ **沒有驗到的**：`reply_to_id` 真的被寫進資料庫（migration 還沒跑），
-以及在真實對話上點。要等 migration 跑完、**而且是新收到／新送出的訊息**
-才會有值。
+### 後端已驗證（2026-12-03，migration 跑完後）
+
+交易內 rollback、Telegram 用替身、`Queue::fake()`：
+
+| 驗了什麼 | 結果 |
+|---|---|
+| 我方送出時引用某一則 | `reply_to_id` 正確寫入 ✓ |
+| 沒有引用的訊息 | `reply_to_id` 是 **null** ✓ |
+| 收訊那一側的 id 換算 | `findByTelegramMessageId(chat_id, 555001)` → 我們的 id ✓ |
+| 換算查不到時 | 回 null（不是丟例外）✓ |
+| Resource 吐給前端 | `reply_to_id` 有出現 ⇒ **`getMessagesByGroup()` 的 select 沒漏** ✓ |
+| 被引用的那則被刪掉 | 引用方變 **null**（`nullOnDelete` 生效，不會指到別人）✓ |
+
+### ⚠⚠ 為什麼沒有跑 `handleIncomingMessage()`
+
+收訊那一支會 **`webPushService->sendToAll()` 真的推播給同仁**，
+而且這個環境 **`QUEUE=sync`** ⇒ `AutoReplyJob`／`FollowupDetectJob`
+會**當場跑起來**（可能真的打模型、真的發 Telegram）。
+所以收訊那一側只驗「Telegram id 換算成我們的 id」那一步
+（那也是這次唯一新增的邏輯），寫入那一行是靠程式碼本身確認的。
+
+⚠ 下次要驗收訊流程，記得這兩個副作用。
+
+### 還沒驗到的
+
+- **在真實對話上點一下**（舊訊息都沒有 `reply_to_id`，要新的引用才有）
