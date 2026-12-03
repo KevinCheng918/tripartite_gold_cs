@@ -121,6 +121,19 @@
                             <label class="form-label" for="qr-item-answer">{{ trans('quick_reply.field_answer') }}</label>
                             <textarea class="form-control" id="qr-item-answer" rows="8" maxlength="4000" required style="font-size:0.875rem"></textarea>
                         </div>
+                        {{-- 答案的附圖（需求方 2026-12-03）。
+                             ⚠ 新增題目時還沒有 item id，沒地方掛圖 ——
+                             所以整區只在「編輯既有題目」時出現，見 quick-reply-admin.js --}}
+                        <div class="mb-3" id="qr-item-image-block">
+                            <label class="form-label d-block">{{ trans('quick_reply.field_images') }}</label>
+                            <div class="qr-image-list" id="qr-item-images"></div>
+                            <input type="file" id="qr-item-image-input" accept="image/*" hidden>
+                            <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="qr-item-image-add">
+                                <i class="fas fa-plus me-1"></i>{{ trans('quick_reply.action_add_image') }}
+                            </button>
+                            <div class="form-text">{{ trans('quick_reply.image_hint') }}</div>
+                        </div>
+
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="qr-item-status" checked>
                             <label class="form-check-label" for="qr-item-status">{{ trans('quick_reply.status_active') }}</label>

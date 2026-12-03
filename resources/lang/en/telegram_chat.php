@@ -204,6 +204,8 @@ return [
         'recall_failed'        => 'Could not recall this message',
         'recall_done'          => 'Recalled. The customer can no longer see it.',
         'reply_success'    => 'Reply sent',
+        // Nothing left to send once both text and images are cleared (2026-12-03)
+        'quick_reply_empty' => 'Nothing to send (needs text or at least one image)',
         'assign_failed'    => 'Failed to assign',
         'assign_success'   => 'Assigned successfully',
         'reaction_failed'  => 'Failed to send reaction',

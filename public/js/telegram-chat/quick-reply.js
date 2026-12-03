@@ -182,12 +182,27 @@
      * @param {Function} onBack  返回上一層的渲染函式
      */
     function renderAnswer(item, onBack) {
+        var images = item.images || [];
+
+        /*
+         * 附圖預覽（需求方 2026-12-03）。
+         *
+         * ⚠ 要讓客服**送出前就看到會一起送什麼** —— 看不到的話，
+         * 他會以為只送文字，結果客人收到三張圖。
+         */
+        var imageHtml = images.length
+            ? '<div class="qr-image-list mb-3">' + images.map(function (image) {
+                return '<div class="qr-image-item"><img src="' + T.escapeAttr(image.url) + '" alt=""></div>';
+            }).join('') + '</div>'
+            : '';
+
         setBody(
             backButton() +
             '<div class="fw-bold mb-2">' + T.escapeHtml(item.label) + '</div>' +
             '<div class="border rounded p-3 mb-3" ' +
             'style="white-space:pre-wrap;font-size:0.875rem;max-height:40vh;overflow-y:auto">' +
             T.escapeHtml(item.answer) + '</div>' +
+            imageHtml +
             '<div class="d-flex justify-content-end gap-2">' +
             '<button type="button" class="btn btn-outline-secondary" id="tg-qr-fill">' +
             T.escapeHtml(T.i18n.qr_fill || '填入輸入框') + '</button>' +
@@ -200,10 +215,13 @@
 
         document.getElementById('tg-qr-fill').addEventListener('click', function () {
             fillInput(item.answer);
+            // 圖跟著掛在輸入區當「待送」，客服可以逐張叉掉（需求方 2026-12-03）
+            T.stageQuickReplyImages(images);
+            hideModal();
         });
 
         document.getElementById('tg-qr-send').addEventListener('click', function (e) {
-            sendAnswer(item.answer, e.currentTarget);
+            sendAnswer(item.answer, images, e.currentTarget);
         });
     }
 
@@ -225,13 +243,29 @@
     /**
      * 直接送到目前對話的群組
      */
-    function sendAnswer(answer, btn) {
+    /**
+     * 直接送出：文字 ＋ 附圖
+     *
+     * ⚠ 走 `ajax-send-quick-reply` 不是 `ajax-reply` —— 帶圖時會送出
+     * **好幾則**（文字一則、每張圖一則），`ajax-reply` 的語意是
+     * 「送出這一則並回傳那一則」。
+     *
+     * @param {string}   answer
+     * @param {Object[]} images 含 id / url
+     * @param {Element}  btn
+     * @returns {void}
+     */
+    function sendAnswer(answer, images, btn) {
         if (!T.selectedGroupId) { return; }
 
         btn.disabled = true;
-        T.apiFetch('/admin/telegram-chat/ajax-reply', {
+        T.apiFetch('/admin/telegram-chat/ajax-send-quick-reply', {
             method: 'POST',
-            body: JSON.stringify({ group_id: T.selectedGroupId, content: answer }),
+            body: JSON.stringify({
+                group_id: T.selectedGroupId,
+                content: answer,
+                image_ids: (images || []).map(function (image) { return image.id; }),
+            }),
         })
             .then(function () {
                 btn.disabled = false;

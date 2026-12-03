@@ -37,6 +37,26 @@ return [
     'TELEGRAM_EDIT_CONTENT' => 'required|string|max:4096',
     'TELEGRAM_GROUP_ID'     => 'required|integer',
 
+    /*
+     * 題庫附圖的大小上限（KB）。
+     *
+     * ⚠ 跟對話窗傳圖同一個數字（5MB）—— 兩邊最後都是走
+     * `sendPhoto()` 送給 Telegram，限制不一致的話會出現
+     * 「後台存得進去、送的時候才失敗」。
+     */
+    'QUICK_REPLY_IMAGE_MAX_KB' => 5120,
+
+    // 送出時的文字長度（跟一般回覆一致）
+    'QUICK_REPLY_SEND_CONTENT_MAX' => 4000,
+
+    /*
+     * 一次最多送幾張圖。
+     *
+     * ⚠ **一張圖就是一則訊息**（Telegram 的相簿要另一支 API），
+     * 所以這個數字等於「一次會洗出幾則」—— 開太大等於允許洗版。
+     */
+    'QUICK_REPLY_SEND_IMAGE_MAX' => 10,
+
     'USER_ACCOUNT_REGEX'  => 'regex:/^[A-Za-z0-9\_]{4,20}$/',
     'USER_PASSWORD_REGEX' => 'regex:/^[A-Za-z0-9!@#$%^&*()_+\-=\[\]{}|;:,.<>?\/?]{8,}$/',
 

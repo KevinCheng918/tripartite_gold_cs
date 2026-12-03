@@ -198,6 +198,8 @@ return [
         'recall_failed'        => '撤回失败',
         'recall_done'          => '已经撤回，客人那边看不到这一则了',
         'reply_success'    => '回复已发送',
+        // 题库答案送出时，文字与图都被清空（2026-12-03）
+        'quick_reply_empty' => '没有要送出的内容（文字与图片至少要有一个）',
         'assign_failed'    => '指派失败',
         'assign_success'   => '指派成功',
         'reaction_failed'  => '表情回应发送失败',

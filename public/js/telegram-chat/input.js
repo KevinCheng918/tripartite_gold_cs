@@ -473,6 +473,15 @@
             '<div id="tg-quote-bar" class="px-3 pt-2" style="display:none"></div>' +
             // ⚠ 待傳縮圖列已移除（2026-11-20）：附件一律在「傳送圖片」視窗裡
             //   管理，兩套並存會讓「我的圖到底在哪」變成要想一下的問題
+            /*
+             * ⚠⚠ **這一列不是把上面那個復活。**
+             *
+             * 它只放「題庫答案帶的圖」（需求方 2026-12-03 選的：
+             * 按「填入輸入框」時圖要跟著等送出）。那些圖**已經在伺服器上**，
+             * 不經過上傳流程，所以沒辦法塞進「傳送圖片」視窗 ——
+             * 自己挑的附件仍然只有那一個地方管，2026-11-20 的問題不會回來。
+             */
+            '<div id="tg-qr-staged" class="px-3 pt-2" style="display:none"></div>' +
             '<div id="tg-upload-progress" class="px-3 pt-2" style="display:none"></div>' +
             '<div id="tg-input-error" class="px-3 pt-2 text-danger" style="display:none;font-size:0.8125rem"></div>' +
             // 功能鈕獨立一列並帶文字說明，輸入框才有整列寬度
@@ -900,6 +909,63 @@
         box.style.display = 'block';
     }
 
+    /*
+     * 題庫答案帶過來、等著一起送的圖（需求方 2026-12-03）。
+     * 每個元素是 `{id, url}`。
+     */
+    var stagedQuickReplyImages = [];
+
+    /**
+     * 把題庫的附圖掛成「待送」
+     *
+     * ⚠ **覆蓋而不是累加**：連續填入兩題時，客服要的是第二題那組，
+     * 不是兩題的圖疊在一起。
+     *
+     * @param {Object[]} images 含 id / url
+     * @returns {void}
+     */
+    T.stageQuickReplyImages = function (images) {
+        stagedQuickReplyImages = (images || []).slice();
+        renderStagedQuickReply();
+    };
+
+    /**
+     * 畫出待送的那一列
+     *
+     * @returns {void}
+     */
+    function renderStagedQuickReply() {
+        var bar = document.getElementById('tg-qr-staged');
+
+        if (!bar) { return; }
+
+        if (!stagedQuickReplyImages.length) {
+            bar.style.display = 'none';
+            bar.innerHTML = '';
+
+            return;
+        }
+
+        bar.style.display = '';
+        bar.innerHTML = '<div class="qr-image-list">' +
+            stagedQuickReplyImages.map(function (image) {
+                return '<div class="qr-image-item">' +
+                    '<img src="' + T.escapeAttr(image.url) + '" alt="">' +
+                    '<button type="button" class="qr-image-del js-qr-unstage" data-id="' + image.id + '">' +
+                    '<i class="fas fa-times"></i></button>' +
+                    '</div>';
+            }).join('') + '</div>';
+
+        bar.querySelectorAll('.js-qr-unstage').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                stagedQuickReplyImages = stagedQuickReplyImages.filter(function (image) {
+                    return String(image.id) !== String(btn.dataset.id);
+                });
+                renderStagedQuickReply();
+            });
+        });
+    }
+
     function sendReply() {
         if (!T.selectedGroupId) { return; }
 
@@ -913,7 +979,12 @@
         var textarea = document.getElementById('tg-reply-text');
         var sendBtn = document.getElementById('btn-tg-send');
         var content = textarea.value.trim();
-        if (!content) { return; }
+
+        /*
+         * ⚠ 有待送的題庫附圖時，**沒有文字也要能送**（客服可能把文字
+         * 整段刪掉只送圖）。所以這個 return 要把圖算進來。
+         */
+        if (!content && !stagedQuickReplyImages.length) { return; }
 
         textarea.disabled = true;
         if (sendBtn) { sendBtn.disabled = true; sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin" style="font-size:0.875rem"></i>'; }
@@ -928,16 +999,39 @@
         var savedMentions = T.pendingMentions ? T.pendingMentions() : [];
         var payload = T.applyMentions ? T.applyMentions(content) : content;
 
-        T.apiFetch('/admin/telegram-chat/ajax-reply', {
-            method: 'POST',
-            body: JSON.stringify({
+        /*
+         * ⚠ 有附圖時換一支 API：那一支會送出**好幾則**（文字一則、
+         * 每張圖一則）。`ajax-reply` 一次只送一則，塞不進去。
+         *
+         * ⚠ 帶圖那條**不支援引用** —— `sendPhoto()` 沒有
+         * `reply_to_message_id` 參數（見 `AutoReplyService::sendWithImage()`
+         * 的註解）。所以有圖時引用會被丟掉，這裡順手把引用列清掉，
+         * 免得客服以為引用有生效。
+         */
+        var hasImages = stagedQuickReplyImages.length > 0;
+        var url = hasImages
+            ? '/admin/telegram-chat/ajax-send-quick-reply'
+            : '/admin/telegram-chat/ajax-reply';
+
+        var body = hasImages
+            ? {
+                group_id: T.selectedGroupId,
+                content: payload,
+                image_ids: stagedQuickReplyImages.map(function (image) { return image.id; }),
+            }
+            : {
                 group_id: T.selectedGroupId,
                 content: payload,
                 reply_to_id: quotedId,
-            }),
+            };
+
+        T.apiFetch(url, {
+            method: 'POST',
+            body: JSON.stringify(body),
         })
             .then(function () {
                 clearQuote();
+                T.stageQuickReplyImages([]);
                 textarea.value = '';
                 textarea.style.height = '';
                 textarea.disabled = false;

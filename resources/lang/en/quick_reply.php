@@ -8,6 +8,11 @@ return [
     'field_category' => 'Category',
     'field_label'    => 'Question',
     'field_answer'   => 'Answer',
+    // Images attached to an answer (2026-12-03)
+    'field_images'     => 'Images',
+    'action_add_image' => 'Add image',
+    'image_hint'       => 'When sent, the text goes first and each image follows as its own message, in the order shown here. Save the item before adding images.',
+    'has_image'        => 'has images',
     'field_status'   => 'Status',
 
     'status_active'   => 'Active',
@@ -43,6 +48,16 @@ return [
     'disabled_hint'    => 'Disabled entries do not appear in the chat quick reply menu',
 
     'msg' => [
+        // Images attached to an answer (2026-12-03)
+        'image_required'     => 'Please choose an image',
+        'image_invalid'      => 'Please upload an image file',
+        'image_too_large'    => 'Image must not exceed :value MB',
+        'image_type_blocked' => 'That file type cannot be uploaded',
+        'image_uploaded'     => 'Image added',
+        'image_upload_failed' => 'Image upload failed',
+        'image_deleted'      => 'Image deleted',
+        'image_delete_failed' => 'Failed to delete image',
+
         'label_required'         => 'This field is required',
         'label_max'              => 'Must not exceed :value characters',
         'answer_required'        => 'Answer is required',

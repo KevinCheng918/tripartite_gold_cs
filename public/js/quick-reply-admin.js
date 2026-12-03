@@ -207,12 +207,21 @@
 
     // ===== 載入 =====
 
-    function loadAll() {
+    /**
+     * 重撈整份題庫
+     *
+     * @param {Function} [callback] 重畫完之後要做的事
+     *                              （附圖上傳完要在 modal 不關的情況下更新那一區）
+     * @returns {void}
+     */
+    function loadAll(callback) {
         apiFetch('/admin/quick-reply/ajax-list')
             .then(function (body) {
                 categories = body.data || body;
                 renderCategories();
                 renderItems();
+
+                if (callback) { callback(); }
             })
             .catch(function (error) {
                 document.getElementById('qr-category-list').innerHTML =
@@ -469,8 +478,143 @@
         }).join('');
         select.value = item ? item.category_id : (selectedCategoryId || '');
 
+        renderItemImages(item);
+
         showBsModal('modal-qr-item');
     }
+
+    // ===== 答案的附圖（需求方 2026-12-03）=====
+
+    /*
+     * 目前開著的那一題。上傳要指名掛在哪一題，而 modal 裡拿不到。
+     */
+    var imageItemId = null;
+
+    /**
+     * 畫出附圖區
+     *
+     * ⚠⚠ **新增題目時整區藏起來**：那時還沒有 item id，圖沒地方掛。
+     * 硬要支援就得先存成草稿，不值得 —— 存完再回來加圖就好。
+     *
+     * @param {Object|null} item
+     * @returns {void}
+     */
+    function renderItemImages(item) {
+        var block = document.getElementById('qr-item-image-block');
+
+        imageItemId = item ? item.id : null;
+        block.style.display = item ? '' : 'none';
+
+        if (!item) { return; }
+
+        var images = item.images || [];
+
+        document.getElementById('qr-item-images').innerHTML = images.map(function (image) {
+            return '<div class="qr-image-item" data-id="' + image.id + '">' +
+                '<img src="' + escapeHtml(image.url) + '" alt="">' +
+                '<button type="button" class="qr-image-del js-qr-del-image" data-id="' + image.id + '" ' +
+                'title="' + escapeHtml(i18n.action_delete) + '"><i class="fas fa-times"></i></button>' +
+                '</div>';
+        }).join('');
+
+        bindAll(document.getElementById('qr-item-images'), '.js-qr-del-image', function (btn) {
+            deleteImage(btn.dataset.id);
+        });
+    }
+
+    /**
+     * 上傳一張
+     *
+     * ⚠ 上傳完**直接重畫清單**，不要等使用者按儲存 ——
+     * 圖是獨立的紀錄，跟題目的文字欄位不同步存。
+     *
+     * @param {File} file
+     * @returns {void}
+     */
+    function uploadImage(file) {
+        var formData = new FormData();
+
+        formData.append('image', file);
+
+        fetch('/admin/quick-reply/ajax-store-image/' + imageItemId, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrfToken, Accept: 'application/json' },
+            body: formData
+        })
+            .then(function (response) {
+                return response.json().then(function (body) {
+                    if (!response.ok) { throw body; }
+
+                    return body;
+                });
+            })
+            .then(function () {
+                // 重撈整份：順序與 id 都以後端為準
+                loadAll(function () { reopenItem(imageItemId); });
+            })
+            .catch(function (body) {
+                showError((body && body.message) || i18n.msg.image_upload_failed);
+            });
+    }
+
+    /**
+     * @param {string} imageId
+     * @returns {void}
+     */
+    function deleteImage(imageId) {
+        apiFetch('/admin/quick-reply/ajax-delete-image/' + imageId, { method: 'DELETE' })
+            .then(function () {
+                loadAll(function () { reopenItem(imageItemId); });
+            })
+            .catch(function (body) {
+                showError((body && body.message) || i18n.msg.image_delete_failed);
+            });
+    }
+
+    /**
+     * 重撈之後把同一題的附圖區重畫（modal 不關）
+     *
+     * @param {number} itemId
+     * @returns {void}
+     */
+    function reopenItem(itemId) {
+        var found = findItem(itemId);
+
+        if (found) { renderItemImages(found.item); }
+    }
+
+    /**
+     * 附圖區的錯誤提示
+     *
+     * ⚠ 不用 `alert()`（全站規則），直接寫在那一區下面。
+     *
+     * @param {string} text
+     * @returns {void}
+     */
+    function showError(text) {
+        var box = document.getElementById('qr-item-images');
+
+        box.insertAdjacentHTML('afterend',
+            '<div class="text-danger mt-2 js-qr-image-error" style="font-size:0.8125rem">' +
+            escapeHtml(text) + '</div>');
+
+        setTimeout(function () {
+            var current = document.querySelector('.js-qr-image-error');
+
+            if (current) { current.remove(); }
+        }, 4000);
+    }
+
+    document.getElementById('qr-item-image-add').addEventListener('click', function () {
+        document.getElementById('qr-item-image-input').click();
+    });
+
+    document.getElementById('qr-item-image-input').addEventListener('change', function () {
+        if (this.files && this.files[0]) { uploadImage(this.files[0]); }
+
+        // ⚠ 清掉 value，否則連選同一個檔案兩次不會觸發 change
+        this.value = '';
+    });
 
     // ===== 客人問過的說法 =====
 

@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\QuickReplyCategory;
+use App\Models\QuickReplyImage;
 use App\Models\QuickReplyItem;
 use App\Models\QuickReplyPhrasing;
 use Illuminate\Database\Eloquent\Collection;
@@ -49,7 +50,15 @@ class QuickReplyRepository
             ->with(['items' => function ($query) {
                 // 樣本數要顯示在每題旁邊 —— 樣本沒有上限，
                 // 不顯示出來就沒有人會發現哪一題已經累積到該清了
-                $query->select(self::ITEM_COLUMNS)->withCount('phrasings')->orderBy('sort')->orderBy('id');
+                /*
+                 * ⚠ 附圖要 eager load（需求方 2026-12-03）——
+                 * 管理頁一次列出所有題目，逐題再查一次就是標準的 N+1。
+                 */
+                $query->select(self::ITEM_COLUMNS)
+                    ->withCount('phrasings')
+                    ->with('images')
+                    ->orderBy('sort')
+                    ->orderBy('id');
             }])
             ->orderBy('sort')
             ->orderBy('id')
@@ -66,7 +75,8 @@ class QuickReplyRepository
         return QuickReplyCategory::query()
             ->select(self::CATEGORY_COLUMNS)
             ->with(['activeItems' => function ($query) {
-                $query->select(self::ITEM_COLUMNS);
+                // ⚠ 同管理頁：附圖要一起撈，不然對話窗的題庫選單會 N+1
+                $query->select(self::ITEM_COLUMNS)->with('images');
             }])
             ->where('status', config('constants.QUICK_REPLY.STATUS.ACTIVE'))
             ->orderBy('sort')
@@ -288,6 +298,92 @@ class QuickReplyRepository
     public function deleteItem(QuickReplyItem $item)
     {
         $item->delete();
+    }
+
+    // ---------------------------------------------------------------
+    //  答案的附圖（需求方 2026-12-03）
+    // ---------------------------------------------------------------
+
+    /**
+     * @param array $attributes
+     * @return QuickReplyImage
+     */
+    public function createImage($attributes)
+    {
+        return QuickReplyImage::create($attributes);
+    }
+
+    /**
+     * @param QuickReplyImage $image
+     * @return void
+     */
+    public function deleteImage(QuickReplyImage $image)
+    {
+        $image->delete();
+    }
+
+    /**
+     * 這一題目前最大的 sort
+     *
+     * ⚠ 沒有圖時回 0（不是 null）—— 呼叫端要 `+1` 當下一個順序。
+     *
+     * @param int $itemId
+     * @return int
+     */
+    public function maxImageSort($itemId)
+    {
+        return (int) QuickReplyImage::query()
+            ->where('quick_reply_item_id', $itemId)
+            ->max('sort');
+    }
+
+    /**
+     * 某一題的全部附圖（照順序）
+     *
+     * ⚠ 自動回覆是在**真的要送答案時**才呼叫這一支，不是在比對階段 ——
+     * 比對要把所有題目送進 prompt，在那裡 eager load 等於每次都多撈
+     * 一整份用不到的圖。
+     *
+     * @param int $itemId
+     * @return Collection
+     */
+    public function getImagesByItemId($itemId)
+    {
+        return QuickReplyImage::query()
+            ->select(['id', 'quick_reply_item_id', 'path', 'sort'])
+            ->where('quick_reply_item_id', $itemId)
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * 依 id 取圖（送出時用，要確認這些圖真的存在）
+     *
+     * ⚠ 保持**傳入的順序**：客服在輸入框那邊叉掉幾張之後，剩下的順序
+     * 就是他要的順序，照資料庫的 sort 排反而會跟他看到的不一樣。
+     *
+     * @param array $ids
+     * @return Collection
+     */
+    public function getImagesByIds($ids)
+    {
+        if (blank($ids)) {
+            return new Collection();
+        }
+
+        $images = QuickReplyImage::query()
+            ->select(['id', 'quick_reply_item_id', 'path', 'sort'])
+            ->whereIn('id', $ids)
+            ->get()
+            ->keyBy('id');
+
+        return (new Collection($ids))
+            ->map(function ($id) use ($images) {
+                return $images->get($id);
+            })
+            ->filter()
+            ->values();
     }
 
     // ---------------------------------------------------------------

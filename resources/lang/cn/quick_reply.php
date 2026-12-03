@@ -8,6 +8,11 @@ return [
     'field_category' => '类别',
     'field_label'    => '问题',
     'field_answer'   => '答案',
+    // 答案的附图（需求方 2026-12-03）
+    'field_images'     => '附图',
+    'action_add_image' => '新增图片',
+    'image_hint'       => '送出时文字一则、每张图各一则，顺序就是这里的排列顺序。先储存题目才能加图。',
+    'has_image'        => '含图片',
     'field_status'   => '状态',
 
     'status_active'   => '启用',
@@ -43,6 +48,16 @@ return [
     'disabled_hint'    => '停用的项目不会出现在聊天视窗的快速回复选单',
 
     'msg' => [
+        // 答案的附图（需求方 2026-12-03）
+        'image_required'     => '请选择图片',
+        'image_invalid'      => '请上传图片档',
+        'image_too_large'    => '图片不可超过 :value MB',
+        'image_type_blocked' => '这种档案类型不可上传',
+        'image_uploaded'     => '图片已新增',
+        'image_upload_failed' => '图片上传失败',
+        'image_deleted'      => '图片已删除',
+        'image_delete_failed' => '图片删除失败',
+
         'label_required'         => '此栏位为必填',
         'label_max'              => '长度不可超过 :value 字元',
         'answer_required'        => '答案不可为空',

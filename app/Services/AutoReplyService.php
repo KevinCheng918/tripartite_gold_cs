@@ -15,6 +15,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * 自動回覆決策服務
@@ -1029,6 +1030,7 @@ class AutoReplyService
 
         // 命中答案沒有冷卻 —— 客人重複問同一件事，就重複回答
         $this->send($group, $this->joinOpening($opening, $this->resolveAnswer($item)), true, $replyToId);
+        $this->sendItemImages($group, $item);
         $this->telegramRepository->updateAutoReplyState($group, $item->id);
     }
 
@@ -1188,6 +1190,48 @@ class AutoReplyService
      * @param mixed $item 題庫項目
      * @return string
      */
+    /**
+     * 把題庫那一題的附圖送出去（需求方 2026-12-03）
+     *
+     * ⚠ **文字已經由 `send()` 送完了**，這裡只補圖 —— 需求方拍板
+     * 「文字一則、圖一則」，不把答案塞進圖的說明欄
+     *（Telegram caption 上限 1024，而答案欄位開到 4000）。
+     *
+     * ⚠ **一張圖一則**，照 `sort` 的順序送：步驟圖的順序就是答案的一部分。
+     *
+     * ⚠ 查詢只在「真的要送答案」時才做，不是在比對階段先撈 ——
+     * 比對時要把**所有**題目送進 prompt，在那裡 eager load 等於
+     * 每次比對都多撈一整份用不到的圖。
+     *
+     * ⚠ **一張送不出去不要中斷後面的**：少一張圖還能看，
+     * 中斷的話客人會看到步驟跳號。
+     *
+     * @param TelegramGroup $group
+     * @param object        $item
+     * @return void
+     */
+    private function sendItemImages(TelegramGroup $group, $item)
+    {
+        $images = $this->quickReplyRepository->getImagesByItemId($item->id);
+
+        if (blank($images)) {
+            return;
+        }
+
+        foreach ($images as $image) {
+            try {
+                $this->sendWithImage($group, '', Storage::disk('public')->url($image->path));
+            } catch (\Exception $e) {
+                Log::error('自動回覆附圖送出失敗', [
+                    'group_id' => $group->id,
+                    'item_id'  => $item->id,
+                    'image_id' => $image->id,
+                    'error'    => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
     private function resolveAnswer($item)
     {
         /*

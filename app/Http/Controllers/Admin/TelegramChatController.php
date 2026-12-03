@@ -9,6 +9,7 @@ use App\Http\Requests\TelegramChat\MentionCandidateRequest;
 use App\Http\Requests\TelegramChat\MessageListRequest;
 use App\Http\Requests\TelegramChat\ReplyRequest;
 use App\Http\Requests\TelegramChat\SendFileRequest;
+use App\Http\Requests\TelegramChat\SendQuickReplyRequest;
 use App\Http\Requests\TelegramChat\ToggleAutoReplyRequest;
 use App\Http\Requests\TelegramChat\ToggleIgnoreMemberRequest;
 use App\Models\TelegramMessage;
@@ -347,6 +348,39 @@ class TelegramChatController extends Controller
             return new TelegramMessageResource($message);
         } catch (\Exception $e) {
             Log::error('Telegram 回覆失敗', ['error' => $e->getMessage(), 'user_id' => Auth::id()]);
+
+            return response()->json(['message' => trans('telegram_chat.msg.reply_failed')], 500);
+        }
+    }
+
+    /**
+     * Ajax 送出題庫答案（文字 ＋ 附圖）
+     *
+     * 需求方 2026-12-03：題庫答案可以帶圖。
+     *
+     * ⚠ 跟 `ajaxReply()` 分開：這一支要送**好幾則**（文字一則、每張圖
+     * 一則），而 `ajaxReply()` 的語意是「送出這一則」並回傳那一則。
+     * 硬塞進去的話回傳要變成陣列，既有呼叫端全部要改。
+     *
+     * @param SendQuickReplyRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function ajaxSendQuickReply(SendQuickReplyRequest $request)
+    {
+        $params = $request->validated();
+
+        try {
+            $this->quickReplyService->sendToGroup(
+                (int) Arr::get($params, 'group_id'),
+                (string) Arr::get($params, 'content'),
+                (array) Arr::get($params, 'image_ids', []),
+                Auth::id(),
+                Auth::user()->nickname
+            );
+
+            return response()->json(['message' => trans('telegram_chat.msg.reply_success')]);
+        } catch (\Exception $e) {
+            Log::error('題庫答案送出失敗', ['error' => $e->getMessage(), 'user_id' => Auth::id()]);
 
             return response()->json(['message' => trans('telegram_chat.msg.reply_failed')], 500);
         }

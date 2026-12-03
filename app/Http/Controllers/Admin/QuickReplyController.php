@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\QuickReply\ReorderRequest;
 use App\Http\Requests\QuickReply\StoreCategoryRequest;
+use App\Http\Requests\QuickReply\StoreImageRequest;
 use App\Http\Requests\QuickReply\StoreItemRequest;
 use App\Http\Requests\QuickReply\UpdateCategoryRequest;
 use App\Http\Requests\QuickReply\UpdateItemRequest;
@@ -12,9 +13,11 @@ use App\Http\Resources\QuickReplyCategoryResource;
 use App\Http\Resources\QuickReplyItemResource;
 use App\Http\Resources\QuickReplyPhrasingResource;
 use App\Models\QuickReplyCategory;
+use App\Models\QuickReplyImage;
 use App\Models\QuickReplyItem;
 use App\Models\QuickReplyPhrasing;
 use App\Services\QuickReplyService;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -188,6 +191,52 @@ class QuickReplyController extends Controller
             Log::error('快速回覆問答刪除失敗', ['error' => $e->getMessage(), 'item_id' => $item->id]);
 
             return response()->json(['message' => trans('quick_reply.msg.item_delete_failed')], 500);
+        }
+    }
+
+    /**
+     * Ajax 幫某一題加一張附圖
+     *
+     * 需求方 2026-12-03：答案除了文字還要能帶圖。
+     *
+     * @param StoreImageRequest $request
+     * @param QuickReplyItem    $item
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function ajaxStoreImage(StoreImageRequest $request, QuickReplyItem $item)
+    {
+        $params = $request->validated();
+
+        try {
+            $image = $this->quickReplyService->addImage($item, Arr::get($params, 'image'));
+
+            return response()->json([
+                'message' => trans('quick_reply.msg.image_uploaded'),
+                'image'   => ['id' => $image->id, 'url' => $image->url],
+            ]);
+        } catch (\Exception $e) {
+            Log::error('題庫附圖上傳失敗', ['error' => $e->getMessage(), 'item_id' => $item->id]);
+
+            return response()->json(['message' => trans('quick_reply.msg.image_upload_failed')], 500);
+        }
+    }
+
+    /**
+     * Ajax 刪掉一張附圖
+     *
+     * @param QuickReplyImage $image
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function ajaxDeleteImage(QuickReplyImage $image)
+    {
+        try {
+            $this->quickReplyService->deleteImage($image);
+
+            return response()->json(['message' => trans('quick_reply.msg.image_deleted')]);
+        } catch (\Exception $e) {
+            Log::error('題庫附圖刪除失敗', ['error' => $e->getMessage(), 'image_id' => $image->id]);
+
+            return response()->json(['message' => trans('quick_reply.msg.image_delete_failed')], 500);
         }
     }
 

@@ -2123,6 +2123,72 @@ input[type="time"].form-control {
 
 /* 整列都可拖曳，把手只是視覺提示。
    不設 touch-action:none —— 那會讓這塊區域完全不能捲動 */
+/* ================================================================
+   題庫答案的附圖（需求方 2026-12-03）
+   ================================================================ */
+.qr-image-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.qr-image-item {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+    overflow: hidden;
+}
+
+/* ⚠ `contain` 不是 `cover`：步驟截圖被裁掉邊角就看不出是哪一步了 */
+.qr-image-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #f8f9fa;
+}
+
+.qr-image-del {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(33, 37, 41, 0.75);
+    color: #fff;
+    font-size: 0.6875rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.qr-image-del:hover {
+    background: #d92550;
+}
+
+/* 題庫清單上標「這一題有圖」 */
+.qr-image-badge {
+    font-size: 0.6875rem;
+    color: #a67c00;
+    margin-left: 0.25rem;
+}
+
+[data-theme="dark"] .qr-image-item {
+    border-color: #3d4049;
+}
+
+[data-theme="dark"] .qr-image-item img {
+    background: #2d3039;
+}
+
+/* ⚠ 同引用區塊：淺色的金在深底上太暗，用全站深色的金 */
+[data-theme="dark"] .qr-image-badge {
+    color: #d4af37;
+}
+
 .qr-drag-handle {
     cursor: grab;
     flex-shrink: 0;

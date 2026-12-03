@@ -48,4 +48,19 @@ class QuickReplyItem extends Model
     {
         return $this->hasMany(QuickReplyPhrasing::class, 'quick_reply_item_id');
     }
+
+    /**
+     * 答案的附圖（需求方 2026-12-03）
+     *
+     * ⚠ **一定要照 `sort` 排**：步驟圖的順序就是答案的一部分，
+     * 沒排序的話「第二步」可能先送出去。
+     *
+     * @return HasMany
+     */
+    public function images(): HasMany
+    {
+        return $this->hasMany(QuickReplyImage::class, 'quick_reply_item_id')
+            ->orderBy('sort')
+            ->orderBy('id');
+    }
 }

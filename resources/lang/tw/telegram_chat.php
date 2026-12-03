@@ -206,6 +206,8 @@ return [
         'recall_failed'        => '撤回失敗',
         'recall_done'          => '已經撤回，客人那邊看不到這一則了',
         'reply_success'    => '回覆已發送',
+        // 題庫答案送出時，文字與圖都被清空（2026-12-03）
+        'quick_reply_empty' => '沒有要送出的內容（文字與圖片至少要有一個）',
         'assign_failed'    => '指派失敗',
         'assign_success'   => '指派成功',
         'reaction_failed'  => '表情回應發送失敗',

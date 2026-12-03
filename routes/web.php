@@ -176,6 +176,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
         Route::get('/ajax-unread-count', [TelegramChatController::class, 'ajaxUnreadCount'])->name('ajax-unread-count');
         Route::get('/ajax-messages', [TelegramChatController::class, 'ajaxMessages'])->name('ajax-messages');
         Route::post('/ajax-reply', [TelegramChatController::class, 'ajaxReply'])->middleware('can:telegram_chat.reply')->name('ajax-reply');
+        // 題庫答案（文字 ＋ 附圖，會送出好幾則）（需求方 2026-12-03）
+        Route::post('/ajax-send-quick-reply', [TelegramChatController::class, 'ajaxSendQuickReply'])->middleware('can:telegram_chat.reply')->name('ajax-send-quick-reply');
 
         /*
          * 改掉／撤回已經送出去的訊息（需求方 2026-11-25）。
@@ -416,6 +418,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
         // 問法樣本：客人實際問過、同仁確認該對到這一題的說法
         Route::get('/ajax-phrasings/{item}', [QuickReplyController::class, 'ajaxPhrasings'])->middleware('can:quick_reply.view')->name('ajax-phrasings');
         Route::delete('/ajax-delete-phrasing/{phrasing}', [QuickReplyController::class, 'ajaxDeletePhrasing'])->middleware('can:quick_reply.edit')->name('ajax-delete-phrasing');
+        // 答案的附圖（需求方 2026-12-03）
+        Route::post('/ajax-store-image/{item}', [QuickReplyController::class, 'ajaxStoreImage'])->middleware('can:quick_reply.edit')->name('ajax-store-image');
+        Route::delete('/ajax-delete-image/{image}', [QuickReplyController::class, 'ajaxDeleteImage'])->middleware('can:quick_reply.edit')->name('ajax-delete-image');
     });
 
     // 專案管理

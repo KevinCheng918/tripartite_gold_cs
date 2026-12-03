@@ -3,11 +3,15 @@
 namespace App\Services;
 
 use App\Models\QuickReplyCategory;
+use App\Models\QuickReplyImage;
 use App\Models\QuickReplyItem;
 use App\Models\QuickReplyPhrasing;
 use App\Repositories\QuickReplyRepository;
+use App\Services\TelegramChatService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * 快速回覆題庫服務
@@ -18,9 +22,65 @@ class QuickReplyService
 {
     private $quickReplyRepository;
 
-    public function __construct(QuickReplyRepository $quickReplyRepository)
-    {
+    /** @var TelegramChatService 送訊息仍然走對話窗那一支，不在這裡自己打 Bot API */
+    private $chatService;
+
+    public function __construct(
+        QuickReplyRepository $quickReplyRepository,
+        TelegramChatService $chatService
+    ) {
         $this->quickReplyRepository = $quickReplyRepository;
+        $this->chatService = $chatService;
+    }
+
+    /**
+     * 把題庫答案（文字 ＋ 附圖）送到某個對話
+     *
+     * 需求方 2026-12-03 拍板：**文字一則、圖一則**，不把文字塞進圖的
+     * 說明欄 —— Telegram 的 caption 上限只有 1024 字，而答案欄位開到
+     * 4000；用 caption 的話「同一題改長一點就突然變成另一種送法」。
+     *
+     * ⚠ 文字先、圖後：客人要先看懂在講什麼，再看圖對照。
+     *
+     * ⚠ **圖是一張一則**（Telegram 的相簿要另一支 API），所以三張圖
+     * 就是三則訊息。步驟圖照 `$imageIds` 傳進來的順序送。
+     *
+     * ⚠ 文字可以是空的（只送圖）；圖也可以是空的（只送文字）。
+     *
+     * @param int         $groupId
+     * @param string|null $content   客服可能改過的答案文字
+     * @param array       $imageIds  要送的附圖 id，**順序就是送出順序**
+     * @param int         $userId
+     * @param string      $nickname
+     * @return void
+     */
+    public function sendToGroup($groupId, $content, array $imageIds, $userId, $nickname)
+    {
+        if (filled($content)) {
+            $this->chatService->sendReply((int) $groupId, $content, $userId, $nickname);
+        }
+
+        if (blank($imageIds)) {
+            return;
+        }
+
+        $images = $this->quickReplyRepository->getImagesByIds($imageIds);
+
+        foreach ($images as $image) {
+            /*
+             * ⚠ 圖沒有說明文字：文字已經單獨送過了，再放一次等於講兩遍。
+             *
+             * ⚠ `mark_replied` 交給預設（true）——
+             * 送了圖本來就算回覆過了。
+             */
+            $this->chatService->sendReply(
+                (int) $groupId,
+                '',
+                $userId,
+                $nickname,
+                ['image_url' => Storage::disk('public')->url($image->path)]
+            );
+        }
     }
 
     /**
@@ -43,6 +103,15 @@ class QuickReplyService
                     'key'    => "i{$item->id}",
                     'label'  => $item->label,
                     'answer' => $item->answer,
+                    /*
+                     * 附圖（需求方 2026-12-03）。
+                     *
+                     * ⚠ 連 `id` 一起給：客服在「填入輸入框」那條路可以
+                     * 叉掉其中幾張，送出時要能指名**剩下哪幾張**。
+                     */
+                    'images' => $item->images->map(function ($image) {
+                        return ['id' => $image->id, 'url' => $image->url];
+                    })->values()->all(),
                 ];
             }
 
@@ -185,9 +254,80 @@ class QuickReplyService
      */
     public function deleteItem(QuickReplyItem $item)
     {
+        /*
+         * ⚠⚠ **實體檔案要自己刪。** 資料表那邊是 `cascadeOnDelete`，
+         * 但那只刪得掉紀錄 —— 硬碟上的圖片資料庫管不到，
+         * 不處理的話刪一題就留下一批永遠沒人認領的檔案。
+         *
+         * ⚠ 先刪檔再刪紀錄：反過來的話中途失敗就查不到還有哪些檔要刪。
+         */
+        $this->removeImageFiles($item->images);
+
         $this->quickReplyRepository->deleteItem($item);
 
         $this->flushMatchPrompt();
+    }
+
+    /**
+     * 幫某一題收一張圖
+     *
+     * @param QuickReplyItem $item
+     * @param \Illuminate\Http\UploadedFile $file
+     * @return QuickReplyImage
+     */
+    public function addImage(QuickReplyItem $item, $file)
+    {
+        /*
+         * ⚠ 檔名要消毒過再存：原始檔名可能有中文、空白、甚至 `../`。
+         * 比照對話窗傳圖那一支的做法（`TelegramChatController::ajaxSendImage`）。
+         */
+        $filename = time() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $file->getClientOriginalName());
+
+        Storage::disk('public')->putFileAs('uploads/quick-reply', $file, $filename);
+
+        return $this->quickReplyRepository->createImage([
+            'quick_reply_item_id' => $item->id,
+            'path'                => "uploads/quick-reply/{$filename}",
+            // 接在現有的後面，順序就是上傳順序
+            'sort'                => (int) $this->quickReplyRepository->maxImageSort($item->id) + 1,
+        ]);
+    }
+
+    /**
+     * 刪掉一張圖（紀錄與檔案）
+     *
+     * @param QuickReplyImage $image
+     * @return void
+     */
+    public function deleteImage(QuickReplyImage $image)
+    {
+        $this->removeImageFiles(collect([$image]));
+
+        $this->quickReplyRepository->deleteImage($image);
+    }
+
+    /**
+     * 把這些圖的實體檔案刪掉
+     *
+     * ⚠ 刪不掉**不要中斷**（檔案可能早就被手動清掉了）——
+     * 為了一個殘檔讓整個刪除失敗，使用者會以為題目沒刪掉而一直重按。
+     *
+     * @param \Illuminate\Support\Collection $images
+     * @return void
+     */
+    private function removeImageFiles($images)
+    {
+        foreach ($images as $image) {
+            try {
+                Storage::disk('public')->delete($image->path);
+            } catch (\Exception $e) {
+                Log::warning('題庫附圖檔案刪除失敗', [
+                    'image_id' => $image->id,
+                    'path'     => $image->path,
+                    'error'    => $e->getMessage(),
+                ]);
+            }
+        }
     }
 
     /**

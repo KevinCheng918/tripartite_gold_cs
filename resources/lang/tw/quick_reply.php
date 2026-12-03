@@ -8,6 +8,11 @@ return [
     'field_category' => '類別',
     'field_label'    => '問題',
     'field_answer'   => '答案',
+    // 答案的附圖（需求方 2026-12-03）
+    'field_images'     => '附圖',
+    'action_add_image' => '新增圖片',
+    'image_hint'       => '送出時文字一則、每張圖各一則，順序就是這裡的排列順序。先儲存題目才能加圖。',
+    'has_image'        => '含圖片',
     'field_status'   => '狀態',
 
     'status_active'   => '啟用',
@@ -44,6 +49,16 @@ return [
     'disabled_hint'    => '停用的項目不會出現在聊天視窗的快速回覆選單',
 
     'msg' => [
+        // 答案的附圖（需求方 2026-12-03）
+        'image_required'     => '請選擇圖片',
+        'image_invalid'      => '請上傳圖片檔',
+        'image_too_large'    => '圖片不可超過 :value MB',
+        'image_type_blocked' => '這種檔案類型不可上傳',
+        'image_uploaded'     => '圖片已新增',
+        'image_upload_failed' => '圖片上傳失敗',
+        'image_deleted'      => '圖片已刪除',
+        'image_delete_failed' => '圖片刪除失敗',
+
         'label_required'         => '此欄位為必填',
         'label_max'              => '長度不可超過 :value 字元',
         'answer_required'        => '答案不可為空',
