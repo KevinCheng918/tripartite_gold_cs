@@ -79,9 +79,22 @@
 
         var replyHtml = '';
         if (m.reply_to_sender || m.reply_to_text) {
-            replyHtml = '<div style="border-left:3px solid #a67c00;padding:4px 8px;margin-bottom:6px;background:rgba(0,0,0,0.04);border-radius:4px;font-size:0.8125rem">' +
-                '<div style="font-weight:700;color:#a67c00">' + T.escapeHtml(m.reply_to_sender || '') + '</div>' +
-                '<div style="color:#6c757d;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">' + T.escapeHtml(m.reply_to_text || '') + '</div>' +
+            /*
+             * 點這塊可以跳到當初那一則（需求方 2026-12-03）。
+             *
+             * ⚠⚠ **只有 `reply_to_id` 有值時才做成可點。**
+             * 那一欄是 2026-12-03 才加的，**在那之前送出的訊息全都是 null**
+             * （還有「客人引用了我們沒收到的訊息」那種）——
+             * 一律做成可點的話，舊訊息按下去只會跳「找不到」，
+             * 看起來像壞掉。不可點時連游標與 hover 都不要給。
+             */
+            var jumpAttr = m.reply_to_id
+                ? ' class="tg-quote-ref js-jump-quote" data-jump-to="' + m.reply_to_id + '"'
+                : ' class="tg-quote-ref"';
+
+            replyHtml = '<div' + jumpAttr + '>' +
+                '<div class="tg-quote-ref__who">' + T.escapeHtml(m.reply_to_sender || '') + '</div>' +
+                '<div class="tg-quote-ref__text">' + T.escapeHtml(m.reply_to_text || '') + '</div>' +
                 '</div>';
         }
 
@@ -256,13 +269,34 @@
     /**
      * 載入指定群組的訊息
      */
-    T.loadMessages = function (groupId, callback) {
+    /*
+     * 一次載幾則。
+     *
+     * ⚠ `DEEP` 是「點引用要跳到更早的訊息」時才用的（需求方 2026-12-03）——
+     * **不要拿它當預設**：每次開對話都撈一千則，光渲染就會卡。
+     */
+    var PAGE_SIZE = 100;
+
+    // 掛在 T 上給 quote-jump.js 用（⚠ 後端上限是
+    // `constants.TELEGRAM.MESSAGE_PER_PAGE_MAX`，調高要兩邊一起）
+    T.DEEP_PAGE_SIZE = 1000;
+
+    /**
+     * 載入並重畫訊息
+     *
+     * @param {number} groupId
+     * @param {Function} [callback] 有帶的話不顯示 Loading（用於原地重整）
+     * @param {number} [perPage] 要撈幾則，預設 100
+     * @returns {void}
+     */
+    T.loadMessages = function (groupId, callback, perPage) {
         var container = document.getElementById('tg-messages');
         if (!callback) {
             container.innerHTML = '<div class="text-center text-muted py-5">Loading...</div>';
         }
 
-        T.apiFetch('/admin/telegram-chat/ajax-messages?group_id=' + groupId + '&per_page=100')
+        T.apiFetch('/admin/telegram-chat/ajax-messages?group_id=' + groupId +
+                   '&per_page=' + (perPage || PAGE_SIZE))
             .then(function (body) {
                 T.ignoredNames = body.ignored_names || [];
                 var messages = (body.data || []).reverse();

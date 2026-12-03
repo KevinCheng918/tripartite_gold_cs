@@ -207,6 +207,10 @@ return [
         'assign_failed'    => '指派失敗',
         'assign_success'   => '指派成功',
         'reaction_failed'  => '表情回應發送失敗',
+
+        // 點引用跳到原訊息（2026-12-03）
+        'quote_loading'    => '正在往前找那一則…',
+        'quote_not_found'  => '找不到那一則訊息（可能太舊，或是已經被刪掉了）',
         'image_too_large'  => '圖片超過 5MB，無法傳送',
         'edited_too_large' => '編輯後的圖片太大，請先裁切一部分再試',
         'mention_keyword_too_long' => '搜尋的字太長了',

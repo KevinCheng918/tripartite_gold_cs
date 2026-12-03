@@ -63,5 +63,7 @@
     <script src="{{ asset('js/telegram-chat/ignore-member.js') }}?v={{ filemtime(public_path('js/telegram-chat/ignore-member.js')) }}"></script>
     {{-- 改掉／撤回已送出的訊息（2026-11-25）。⚠ 要排在 messages.js 之後 --}}
     <script src="{{ asset('js/telegram-chat/edit-recall.js') }}?v={{ filemtime(public_path('js/telegram-chat/edit-recall.js')) }}"></script>
+    {{-- 點引用跳到原訊息（2026-12-03）。⚠ 要排在 messages.js 之後：用到 T.DEEP_PAGE_SIZE --}}
+    <script src="{{ asset('js/telegram-chat/quote-jump.js') }}?v={{ filemtime(public_path('js/telegram-chat/quote-jump.js')) }}"></script>
     <script src="{{ asset('js/telegram-chat/main.js') }}?v={{ filemtime(public_path('js/telegram-chat/main.js')) }}"></script>
 @endsection

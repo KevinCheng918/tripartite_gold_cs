@@ -205,6 +205,10 @@ return [
         'assign_failed'    => 'Failed to assign',
         'assign_success'   => 'Assigned successfully',
         'reaction_failed'  => 'Failed to send reaction',
+
+        // Jumping to the quoted message (2026-12-03)
+        'quote_loading'    => 'Looking further back…',
+        'quote_not_found'  => 'That message could not be found (too old, or deleted)',
         'image_too_large'  => 'Image exceeds 5MB and cannot be sent',
         'edited_too_large' => 'The edited image is too large — crop part of it and try again',
         'mention_keyword_too_long' => 'That search text is too long',

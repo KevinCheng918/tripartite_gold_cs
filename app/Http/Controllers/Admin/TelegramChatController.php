@@ -291,7 +291,16 @@ class TelegramChatController extends Controller
     public function ajaxMessages(Request $request)
     {
         $groupId = (int) $request->input('group_id');
-        $perPage = (int) $request->input('per_page', 50);
+
+        /*
+         * ⚠ `per_page` 是從網址來的，要夾在合理範圍內 ——
+         * 原本直接 `(int)` 拿去用，打 `?per_page=999999` 就會把整個對話
+         * 撈進記憶體。上限見 `constants.TELEGRAM.MESSAGE_PER_PAGE_MAX`。
+         */
+        $perPage = min(
+            max((int) $request->input('per_page', 50), 1),
+            (int) config('constants.TELEGRAM.MESSAGE_PER_PAGE_MAX')
+        );
 
         $messages = $this->chatService->getMessages($groupId, $perPage);
 

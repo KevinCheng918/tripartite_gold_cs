@@ -1884,6 +1884,91 @@ input[type="time"].form-control {
 }
 
 /* ================================================================
+   氣泡裡的引用區塊
+   ----------------------------------------------------------------
+   需求方 2026-12-03：「如果有引用的話，點下去可以跳到當初的訊息」
+
+   ⚠ 樣式原本是寫死在 messages.js 的 inline style 裡，這次搬過來 ——
+   可點狀態要多一組 hover／游標，繼續用 inline 會疊不上去。
+   ================================================================ */
+.tg-quote-ref {
+    border-left: 3px solid #a67c00;
+    padding: 4px 8px;
+    margin-bottom: 6px;
+    background: rgba(0, 0, 0, 0.04);
+    border-radius: 4px;
+    font-size: 0.8125rem;
+}
+
+.tg-quote-ref__who {
+    font-weight: 700;
+    color: #a67c00;
+}
+
+.tg-quote-ref__text {
+    color: #6c757d;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+/*
+ * ⚠⚠ **只有真的跳得過去的才給手指游標與 hover。**
+ * `reply_to_id` 是 2026-12-03 才加的欄位，在那之前的訊息全是 null；
+ * 一律做成可點的話，舊訊息看起來能點、按下去只會說「找不到」。
+ */
+.js-jump-quote {
+    cursor: pointer;
+    transition: background 0.12s;
+}
+
+.js-jump-quote:hover {
+    background: rgba(166, 124, 0, 0.12);
+}
+
+/*
+ * 跳過去之後閃一下。
+ *
+ * ⚠ 只捲動不標記的話，使用者不知道到底停在哪一則 ——
+ * 尤其附近好幾則長得很像的時候。
+ *
+ * ⚠ 動畫長度要跟 quote-jump.js 的 HIGHLIGHT_MS 對齊。
+ */
+@keyframes tgQuoteTarget {
+    0%   { background: rgba(212, 175, 55, 0.45); }
+    100% { background: transparent; }
+}
+
+.tg-quote-target {
+    animation: tgQuoteTarget 2s ease-out;
+    border-radius: 0.5rem;
+}
+
+/*
+ * 跳不過去時的提示。
+ *
+ * ⚠ 固定在畫面中間偏下，不要塞進對話串裡 ——
+ * 塞進去會把捲動位置推掉，而使用者正在等著看跳到哪。
+ */
+.tg-jump-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 12%;
+    transform: translateX(-50%);
+    background: rgba(33, 37, 41, 0.92);
+    color: #fff;
+    padding: 0.5rem 1rem;
+    border-radius: 1rem;
+    font-size: 0.875rem;
+    z-index: 1080;
+    pointer-events: none;
+    max-width: 80vw;
+    text-align: center;
+}
+
+/* ================================================================
    長按訊息（手機）／右鍵（桌面）的選單
    ----------------------------------------------------------------
    需求方 2026-12-01：「上方顯示常用的前五個，後面用箭頭可以下拉
@@ -2330,6 +2415,47 @@ input[type="time"].form-control {
 [data-theme="dark"] .tg-reaction--add:hover {
     background: rgba(255, 255, 255, 0.12);
     color: #d1d5db;
+}
+
+/*
+ * 引用區塊的深色。
+ *
+ * ⚠ 淺色用的 `rgba(0,0,0,.04)` 疊在深底上**等於看不見** ——
+ * 那塊會跟氣泡融成一片，分不出哪裡是引用。改用白色的半透明。
+ *
+ * ⚠ 內文的 #6c757d 在深底上只剩 2.8（跟選單圖示同一個毛病），
+ * 要調亮。
+ */
+[data-theme="dark"] .tg-quote-ref {
+    background: rgba(255, 255, 255, 0.07);
+}
+
+/*
+ * ⚠⚠ 發話者名字在深色要用 **#d4af37**（全站深色的金），不要沿用淺色的
+ * #a67c00 —— 那個疊在深色氣泡上只有 **2.64**（我方）／2.89（客人）。
+ *
+ * ⚠ 算對比時要先**把半透明的引用底色疊在氣泡上**再比。
+ * 直接拿 `rgba(255,255,255,.07)` 去算會得到「白色」，數字完全不對 ——
+ * 第一次量就是這樣被騙過去的。
+ * 實際底色：我方 rgb(42,72,57)、客人 rgb(60,60,60)。
+ * 換成 #d4af37 之後是 4.79／5.25。
+ */
+[data-theme="dark"] .tg-quote-ref__who {
+    color: #d4af37;
+}
+
+/* #9aa3ad 疊起來只有 3.94，再亮一階到 4.86 */
+[data-theme="dark"] .tg-quote-ref__text {
+    color: #adb5bd;
+}
+
+[data-theme="dark"] .js-jump-quote:hover {
+    background: rgba(212, 175, 55, 0.2);
+}
+
+[data-theme="dark"] .tg-jump-toast {
+    background: rgba(240, 240, 240, 0.95);
+    color: #212529;
 }
 
 [data-theme="dark"] .tg-msg-menu {

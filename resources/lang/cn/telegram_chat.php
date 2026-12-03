@@ -199,6 +199,10 @@ return [
         'assign_failed'    => '指派失败',
         'assign_success'   => '指派成功',
         'reaction_failed'  => '表情回应发送失败',
+
+        // 点引用跳到原讯息（2026-12-03）
+        'quote_loading'    => '正在往前找那一则…',
+        'quote_not_found'  => '找不到那一则讯息（可能太旧，或是已经被删掉了）',
         'image_too_large'  => '图片超过 5MB，无法传送',
         'edited_too_large' => '编辑后的图片太大，请先裁切一部分再试',
         'mention_keyword_too_long' => '搜索的字太长了',

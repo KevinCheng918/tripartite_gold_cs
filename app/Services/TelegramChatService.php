@@ -707,6 +707,8 @@ class TelegramChatService
          */
         $replyToOurs = false;
 
+        $replyToId = null;
+
         if (isset($message['reply_to_message'])) {
             $replyMsg = $message['reply_to_message'];
             $replyToSender = $this->buildSenderName($replyMsg['from'] ?? []);
@@ -715,6 +717,25 @@ class TelegramChatService
             // 截取前 200 字元
             if (mb_strlen($replyToText) > 200) {
                 $replyToText = mb_substr($replyToText, 0, 200) . '...';
+            }
+
+            /*
+             * 把 Telegram 的 message_id 換成**我們自己的 id**，
+             * 前端點引用才跳得過去（需求方 2026-12-03）。
+             *
+             * ⚠ **查不到是正常的，不是錯誤**：客人可能引用了一則
+             * 我們根本沒收到的訊息（bot 加進群組之前的、或被刪掉的）。
+             * 查不到就留 null ⇒ 那塊引用不可點，但文字照樣顯示。
+             */
+            $quotedId = Arr::get($replyMsg, 'message_id');
+
+            if (filled($quotedId)) {
+                $quotedRow = $this->telegramRepository->findByTelegramMessageId(
+                    Arr::get($message, 'chat.id'),
+                    (int) $quotedId
+                );
+
+                $replyToId = filled($quotedRow) ? $quotedRow->id : null;
             }
         }
 
@@ -747,6 +768,8 @@ class TelegramChatService
             'media_name'         => $mediaName,
             'reply_to_sender'    => $replyToSender,
             'reply_to_text'      => $replyToText,
+            // 查不到就是 null ⇒ 那塊引用不可點（理由見上面解析的那一段）
+            'reply_to_id'        => $replyToId,
             'replied'            => false,
         ]);
 
@@ -1071,6 +1094,11 @@ class TelegramChatService
             // 引用資訊也存進來，後台才看得到自己引用了哪一則
             'reply_to_sender'   => $quoted ? $quoted->sender_name : null,
             'reply_to_text'     => $quoted ? Str::limit($quoted->content, 200) : null,
+            /*
+             * ⚠ 引用的是「哪一則」要存下來，前端才跳得過去
+             *（需求方 2026-12-03）。上面那兩欄只是文字快照。
+             */
+            'reply_to_id'       => $quoted ? $quoted->id : null,
             'replied'           => true,
         ]);
 

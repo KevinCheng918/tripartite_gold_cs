@@ -38,6 +38,14 @@ class TelegramMessageResource extends JsonResource
             'media_name'          => $this->media_name,
             'reply_to_sender'     => $this->reply_to_sender,
             'reply_to_text'       => $this->reply_to_text,
+            /*
+             * 引用的是哪一則（需求方 2026-12-03：點引用要跳到原訊息）。
+             *
+             * ⚠ **是 null 很正常**：沒引用的、引用了我們沒收到的訊息的、
+             * 以及這個欄位加進來之前的所有舊訊息。前端靠它決定
+             * 「那塊引用可不可以點」。
+             */
+            'reply_to_id'         => $this->reply_to_id,
             'reactions'           => $this->reactions,
             'replied'             => $this->replied,
             'created_at'          => \Carbon\Carbon::parse($this->created_at)->toDateTimeString(),

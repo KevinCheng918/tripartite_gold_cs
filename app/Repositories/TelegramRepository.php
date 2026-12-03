@@ -242,7 +242,7 @@ class TelegramRepository
                 'id', 'telegram_group_id', 'direction', 'telegram_message_id',
                 'sender_name', 'sender_user_id', 'is_auto', 'content',
                 'edited_at', 'edited_by', 'recalled_at', 'recalled_by',
-                'reply_to_sender', 'reply_to_text',
+                'reply_to_sender', 'reply_to_text', 'reply_to_id',
                 'media_type', 'media_url', 'media_name',
                 'reactions', 'replied', 'created_at',
             ])
