@@ -167,31 +167,15 @@
             : '';
 
         /*
-         * 改掉／撤回自己送出的那一則（需求方 2026-11-25）。
+         * 這一則是不是「我」送的 —— 寫進 `data-mine` 給長按／右鍵選單用。
          *
-         * ⚠⚠ **能不能動是後端算的**（`can_edit`／`can_recall`），
-         * 前端只負責畫不畫 —— 兩邊各算一份條件，遲早會出現
-         * 「看得到卻按不動」的按鈕。
+         * ⚠ 後端的 `can_edit`／`can_recall` 只看訊息本身（類型、時限），
+         * **看不到登入者是誰**，所以「是不是自己的」只能在前端補這一層。
          *
-         * ⚠ 這裡**還要再加一層「是不是自己送的」**：後端那兩個旗標只看
-         * 訊息本身（類型、時限），看不到登入者是誰。動別人的要有
-         * `telegram_chat.edit_others`。
+         * ⚠ 欄位名是 `currentUserId`（state.js），不是 `userId`。
          */
-        // ⚠ 欄位名是 `currentUserId`（state.js），不是 `userId`
         var mine = T.currentUserId && m.sender_user_id
             && Number(m.sender_user_id) === Number(T.currentUserId);
-
-        /*
-         * 誰動得了這一則（⚠ 要跟後端的 `canTouchSent()` 一致）：
-         *
-         *   自己送的      → 免權限
-         *   機器人送的    → **免權限**（需求方 2026-12-03）
-         *   其他客服送的  → 要 `telegram_chat.edit_others`
-         *
-         * ⚠ 這三條跟後端各寫一份，改一邊就會出現「看得到卻按不動」
-         * 或「明明可以動卻沒有按鈕」。兩邊要一起改。
-         */
-        var mayTouch = mine || m.is_auto || T.canEditOthers;
 
         /*
          * ⚠⚠ **氣泡上不再放編輯／撤回的小按鈕**（需求方 2026-12-03：
@@ -202,9 +186,12 @@
          * 氣泡上三顆圈圈太吵，而且收回是不可逆的動作，
          * 擺在手指／游標常經過的地方容易誤觸。
          *
-         * ⚠ `mayTouch` 與 `m.can_edit`／`m.can_recall` **仍然要算**：
-         * 底下的 `data-can-edit`／`data-can-recall`／`data-mine`／`data-auto`
-         * 是長按選單用來決定選項的依據（見 `reactions.js`）。
+         * ⚠⚠ **所以「誰動得了」那三條規則這裡不再判斷了** ——
+         * 現在只有兩個地方判：後端的 `canTouchSent()`（真正擋下來的）
+         * 與 `reactions.js` 的 `buildActions()`（選單畫不畫）。
+         *
+         * ⚠ 但底下的 `data-mine`／`data-auto`／`data-can-edit`／
+         * `data-can-recall` **還是要輸出** —— 那正是選單判斷的依據。
          * 不要因為這裡不畫按鈕就把那幾個屬性一起拿掉。
          */
 

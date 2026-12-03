@@ -357,16 +357,19 @@ v4.16 的理由是：「改掉 AI 說的話＝把機器講的變成像人寫的�
 `sender_user_id` 為 null 的不只自動回覆（舊資料也可能是）。
 用 null 判會讓一批舊訊息也變成「誰都能改」。
 
-### ⚠⚠ 這三條規則寫在**三個地方**，改要一起改
+### ⚠⚠ 這三條規則寫在**兩個地方**，改要一起改
 
 | 位置 | 做什麼 |
 |---|---|
 | `TelegramChatController::canTouchSent()` | 真正擋下來的那一關 |
-| `messages.js` 的 `mayTouch` | 氣泡上那兩顆小按鈕畫不畫 |
-| `reactions.js` 的 `buildActions()` | 長按／右鍵選單畫不畫（讀氣泡的 `data-mine`／`data-auto`）|
+| `reactions.js` 的 `buildActions()` | 右鍵／長按選單畫不畫（讀氣泡的 `data-mine`／`data-auto`）|
 
 少改一處就會出現「看得到卻按不動」或「明明可以動卻沒有按鈕」。
 為此氣泡新增了 `data-auto` 屬性。
+
+⚠ v4.25 當下是**三個地方**（`messages.js` 的 `mayTouch` 還在判一次），
+v4.26 把氣泡上的按鈕拿掉之後那一份就沒用了，稽核時連同死變數一起清掉。
+`messages.js` 現在只負責**輸出旗標**，不做判斷。
 
 ### 已驗證（2026-12-03，交易內 rollback）
 
