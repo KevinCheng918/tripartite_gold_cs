@@ -1,8 +1,11 @@
-# 改掉／撤回已經送出去的客服訊息（**已實作，v4.16；權限規則 v4.25 改過**）
+# 改掉／撤回已經送出去的客服訊息（**已實作，v4.16；v4.25／v4.26 改過**）
 
-> ⚠⚠ **先看最後一節**：v4.25（2026-12-03）推翻了「自動回覆不能改」，
-> 並把三條權限規則定下來。中間那些 2026-11-25 的段落是當時的決定，
-> 有標註哪幾條已經失效。
+> ⚠⚠ **先看最後兩節**：
+> - **v4.25**（2026-12-03）推翻了「自動回覆不能改」，並定下三條權限規則
+> - **v4.26**（同日）把氣泡上的編輯／撤回小按鈕拿掉，
+>   兩個動作**只從右鍵／長按選單進去**
+>
+> 中間那些 2026-11-25 的段落是當時的決定，已標註哪幾條失效。
 
 > 需求方 2026-11-25：「我客服打出去的話，透過 Telegram 機器人送出去，
 > 這個我能改對話內容嗎」
@@ -202,7 +205,7 @@ Telegram 會標「已編輯」，所以不算騙人。但他可能**已經照舊
 | `config/permissionMap.php` | 🆕 `telegram_chat.edit_others`（⚠ 要 `optimize`） |
 | `routes/web.php` | 🆕 `ajax-edit-sent`（PUT）、`ajax-recall-sent`（DELETE） |
 | `public/js/telegram-chat/edit-recall.js` | 🆕 兩個 modal |
-| `public/js/telegram-chat/messages.js` | 兩顆按鈕、已撤回標籤、`data-raw-content` |
+| `public/js/telegram-chat/messages.js` | ~~兩顆按鈕~~（**v4.26 拿掉**）、已撤回標籤、`data-raw-content` |
 | `public/js/telegram-chat/state.js` | 🆕 `canEditOthers`、`escapeAttr()` |
 | `resources/views/admin/telegram-chat/index.blade.php` | `data-can-edit-others` ＋ 新 script |
 | `resources/lang/{tw,cn,en}/telegram_chat.php` | 20 個鍵 ×3 |
@@ -376,3 +379,47 @@ v4.16 的理由是：「改掉 AI 說的話＝把機器講的變成像人寫的�
 
 ⚠ 「機器人・圖片」不能改是 **Telegram API 的限制**（`editMessageText`
 只能改文字），不是政策 —— 撤回照樣可以。
+
+---
+
+## ⚠ v4.26（2026-12-03）：氣泡上不再放編輯／撤回的小按鈕
+
+> 需求方：「我電腦版只需要留回覆的圈圈按鈕，不用收回的按鈕，
+> 因為我點右鍵，他就可以收回了」
+
+氣泡上現在只剩 **↩ 引用回覆** 一顆。編輯與撤回**只從右鍵（桌面）／
+長按（手機）選單**進去。
+
+### ⚠ 這其實一直都只是桌面的事
+
+`.tg-quote-btn` 在 **`max-width: 767.98px` 底下本來就是 `display:none`**
+（註解寫著「手機改用滑動引用，按鈕就不必再占氣泡的空間」）——
+所以那兩顆按鈕**從來沒有在手機上出現過**，手機一直是靠長按選單。
+這次拿掉等於只動到桌面，**手機沒有任何行為變化**。
+
+### ⚠⚠ 拿掉按鈕但**不要拿掉那四個 data 屬性**
+
+`data-can-edit`／`data-can-recall`／`data-mine`／`data-auto` 是
+**長按選單**用來決定要畫哪幾個選項的依據（`reactions.js` 的
+`buildActions()`）。看到「這裡不畫按鈕了」就順手把屬性清掉的話，
+選單會變成永遠沒有動作可選。
+
+### ⚠ 同時刪掉的死程式碼
+
+`edit-recall.js` 裡那段綁 `.js-edit-msg`／`.js-recall-msg` 的委派事件
+已經沒有任何元素會命中，一併刪掉 ——
+留著會讓下一個人以為還有第二條進入點。
+`T.openEditSent`／`T.openRecallSent` 仍然保留（選單直接呼叫）。
+
+### 已驗證（2026-12-03，harness）
+
+| 驗了什麼 | 結果 |
+|---|---|
+| 全站已無 `.js-edit-msg`／`.js-recall-msg` 的渲染 | ✓ |
+| 四個 data 屬性仍然輸出 | ✓ |
+| 右鍵選單・機器人訊息（無 `edit_others`） | 編輯訊息＋撤回訊息都在 ✓ |
+| 右鍵選單・其他客服的（無權限） | 沒有任何動作 ✓ |
+| 按選單的編輯／撤回 | 真的呼叫到 `T.openEditSent`／`openRecallSent`，且選單先關 ✓ |
+
+⚠ 瀏覽器當時登出（不自己輸入密碼登入），是載入**真正的
+`reactions.js`** 配替身驗的；**沒有在真實對話上按過**。

@@ -193,22 +193,20 @@
          */
         var mayTouch = mine || m.is_auto || T.canEditOthers;
 
-        var editBtn = (mayTouch && m.can_edit)
-            ? '<button class="tg-quote-btn js-edit-msg" data-id="' + m.id +
-              '" title="' + T.escapeHtml(T.i18n.action_edit_sent) + '">' +
-              '<i class="fas fa-pen"></i></button>'
-            : '';
-
-        var recallBtn = (mayTouch && m.can_recall)
-            ? '<button class="tg-quote-btn js-recall-msg" data-id="' + m.id +
-              '" title="' + T.escapeHtml(T.i18n.action_recall_sent) + '">' +
-              /*
-               * ⚠ 這套後台帶的是 **FontAwesome 5**，沒有 `fa-rotate-left`
-               * （那是 6 才有的名字）—— 寫錯不會報錯，只會畫出一個
-               * **空白方塊**，第一版就是這樣。FA5 的名字是 `fa-undo`。
-               */
-              '<i class="fas fa-undo"></i></button>'
-            : '';
+        /*
+         * ⚠⚠ **氣泡上不再放編輯／撤回的小按鈕**（需求方 2026-12-03：
+         * 「電腦版只需要留回覆的圈圈按鈕，不用收回的按鈕，
+         * 因為我點右鍵，他就可以收回了」）。
+         *
+         * 兩個動作改成只從**右鍵（桌面）／長按（手機）選單**進去 ——
+         * 氣泡上三顆圈圈太吵，而且收回是不可逆的動作，
+         * 擺在手指／游標常經過的地方容易誤觸。
+         *
+         * ⚠ `mayTouch` 與 `m.can_edit`／`m.can_recall` **仍然要算**：
+         * 底下的 `data-can-edit`／`data-can-recall`／`data-mine`／`data-auto`
+         * 是長按選單用來決定選項的依據（見 `reactions.js`）。
+         * 不要因為這裡不畫按鈕就把那幾個屬性一起拿掉。
+         */
 
         var reactBtn = '';
 
@@ -257,7 +255,7 @@
                 '" style="display:flex;justify-content:flex-end">' +
                 '<div style="text-align:right">' +
                 senderLabel +
-                '<div class="chat-box ' + darkBubbleBg + '" style="' + bubbleBg + ';display:inline-block">' + replyHtml + mediaHtml + textHtml + reactBtn + quoteBtn + editBtn + recallBtn + '</div>' +
+                '<div class="chat-box ' + darkBubbleBg + '" style="' + bubbleBg + ';display:inline-block">' + replyHtml + mediaHtml + textHtml + reactBtn + quoteBtn + '</div>' +
                 reactHtml +
                 timeHtml +
                 '</div>' +

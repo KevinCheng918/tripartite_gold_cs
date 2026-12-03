@@ -179,24 +179,11 @@
     T.openRecallSent = openRecall;
 
     /*
-     * ⚠ 綁在 document 上（事件委派）：訊息是每次重畫的，
-     * 直接綁在按鈕上的話一重畫就失效。
+     * ⚠ **氣泡上那兩顆小按鈕已經拿掉了**（需求方 2026-12-03），
+     * 所以這裡不再綁 `.js-edit-msg`／`.js-recall-msg` 的委派事件 ——
+     * 沒有元素會命中，留著只會讓人以為還有第二條進入點。
+     *
+     * 現在唯一的入口是右鍵／長按選單，它直接呼叫上面那兩支
+     * （`T.openEditSent`／`T.openRecallSent`）。
      */
-    document.addEventListener('click', function (e) {
-        var edit = e.target.closest ? e.target.closest('.js-edit-msg') : null;
-        if (edit) {
-            e.preventDefault();
-            e.stopPropagation();
-            openEdit(edit.dataset.id);
-
-            return;
-        }
-
-        var recall = e.target.closest ? e.target.closest('.js-recall-msg') : null;
-        if (recall) {
-            e.preventDefault();
-            e.stopPropagation();
-            openRecall(recall.dataset.id);
-        }
-    });
 })();
