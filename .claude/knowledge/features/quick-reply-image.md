@@ -167,5 +167,55 @@ Telegram 的 caption 上限 **1024 字**，而答案欄位開到 4000。
 
 ### ⚠⚠ 還沒驗到的
 
-- **資料表還沒建**（`php artisan migrate` 要需求方跑）
 - 真的上傳一張、真的送出去
+
+---
+
+## ⚠⚠ 上線順序：**一定要先 migrate 再上程式**
+
+兩個列表查詢都 `with('images')`，所以**表還沒建就整頁 500**：
+
+```
+SQLSTATE[42S02]: Base table or view not found:
+  1146 Table 'tripartite_gold_cs.quick_reply_image' doesn't exist
+```
+
+⚠ 壞掉的不是新功能，是**題庫管理頁**與**對話窗的快速回覆選單** ——
+那是客服每天在用的東西。程式先上、migration 後跑的話，
+那段時間客服等於沒有快速回覆可用。
+
+**正確順序：`php artisan migrate` → 上程式 → `php artisan optimize`。**
+
+⚠ 這跟 [[outbound-edit-recall]] 那次「欄位加進 select 但 migration 還沒跑」
+是同一類（也是整頁 500），只是這次踩到的是既有的高頻頁面。
+
+---
+
+## 稽核時抓到的兩處（v4.24 當天）
+
+### ① ⚠⚠ `QuickReplyItemResource` 漏了 `images` ⇒ 後台縮圖永遠是空的
+
+關聯、上傳、刪除、前端渲染全都做好了，**但東西沒傳到前端** ——
+管理頁整份走 `QuickReplyCategoryResource` → `QuickReplyItemResource`，
+而那支沒有輸出 `images`，所以 `item.images` 永遠是 `undefined`。
+
+**一般化：做完「存得進去」還要確認「傳得出來」。**
+這跟 [[leave-cancel]] v4.18 那次（狀態寫進去了但前端對照表沒加）
+是同一個毛病的不同位置。
+
+修法：新增 `QuickReplyImageResource`，在 item 裡用
+`QuickReplyImageResource::collection($this->whenLoaded('images'))`。
+
+⚠ 用 `whenLoaded` 而不是直接輸出：沒 eager load 時**不要輸出這個 key**，
+輸出空陣列會讓前端以為「這題沒有圖」而把畫面上的縮圖洗掉。
+（`ajaxStoreItem`／`ajaxUpdateItem` 回的那個 item 就沒 load 圖，
+但前端存檔後會 `loadAll()` 重撈，所以沒影響。）
+
+### ② `images()` 關聯是 `SELECT *`
+
+PROMPTS.md 禁止 `SELECT *`，而 `hasMany()` 不指定欄位就是全撈。
+已補 `select(['id', 'quick_reply_item_id', 'path', 'sort'])`。
+
+⚠⚠ **`quick_reply_item_id` 一定要留在 select 裡** ——
+eager load 靠它把圖分配回各自的題目，少了它每一題都會拿到空集合，
+**而且不會報錯**。
