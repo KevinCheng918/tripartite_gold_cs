@@ -69,6 +69,31 @@ scrollTop + clientHeight === scrollHeight
 
 ⚠ 一般化：**平滑捲動是非同步的**，捲完的狀態不要在呼叫的當下問。
 
+### ⚠⚠ 同一個坑我在驗證時又踩了第二次
+
+稽核時重驗，④⑤ 又失敗了 —— 這次我懷疑是自己剛刪掉的兩行造成的。
+查下去才發現**功能完全正常**，是**測試等固定時間不夠**：
+捲動距離隨資料量變動（41 則混合氣泡比純 inbound 高很多），
+2200ms 在那個資料量下不夠。
+
+⇒ 驗證平滑捲動**不要 `sleep(固定毫秒)`，要輪詢等它真的停下來**：
+
+```js
+// 連續三次 scrollTop 沒變 ＝ 捲完了
+const settle = async () => {
+  let last = -1, same = 0;
+  for (let i = 0; i < 40; i++) {
+    await sleep(100);
+    if (Math.round(c.scrollTop) === last) { if (++same >= 3) return; }
+    else { same = 0; last = Math.round(c.scrollTop); }
+  }
+};
+```
+
+⚠ 第一次踩的時候我以為是「等太短」的偶發，第二次才確認這是
+**固定等待本身的問題** —— 同一支測試在不同資料量下會時過時不過，
+那種測試比沒測更危險。
+
 ---
 
 ## 已驗證（2026-12-04，harness）

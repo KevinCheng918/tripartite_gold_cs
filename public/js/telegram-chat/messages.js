@@ -358,8 +358,6 @@
         }
     }
 
-    T.refreshToBottom = refreshToBottom;
-
     /**
      * 捲到最底
      *
@@ -389,7 +387,11 @@
         container.scrollTop = container.scrollHeight;
     }
 
-    T.scrollToBottom = scrollToBottom;
+    /*
+     * ⚠ `refreshToBottom()` 與 `scrollToBottom()` **刻意不掛到 `T` 上** ——
+     * 目前只有這支檔案自己用得到。掛上去就是對外承諾，之後改簽章
+     * 得考慮相容，而沒人用的公開 API 只是雜訊。真的有別支要用再加。
+     */
 
     /*
      * ⚠ 綁在 document 上（事件委派）：`#tg-messages` 與那顆按鈕是
