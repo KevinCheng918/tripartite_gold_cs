@@ -42,7 +42,8 @@ return [
     'remind_max_hint'      => 'Stops reminding at this count and sends one final notice to managers and owners.',
     // Cap while nobody is on shift (2026-12-04: the night shift is currently unstaffed)
     'remind_no_on_duty_max'      => 'Max reminders with nobody on shift',
-    'remind_no_on_duty_max_hint' => 'Nobody can be tagged during those hours, so extra reminders only flood the group. Goes quiet after this count and resumes automatically once someone is on shift; the morning handover list covers the gap.',
+    // ⚠ Sits beside three other fields (col-md-3) — a long hint makes that column taller
+    'remind_no_on_duty_max_hint' => 'Nobody can be tagged then, so extra reminders only flood the group. Goes quiet after this count and resumes when someone is on shift.',
 
     // ===== Daily summary =====
     'report_title'     => 'Overdue reminder summary',

@@ -164,26 +164,29 @@
                             {{ trans('notification.remind_desc', ['escalate' => config('constants.AUTO_REPLY.REMIND.ESCALATE_AT')]) }}
                         </p>
                         <form id="form-remind">
+                            {{-- ⚠ 四個欄位 ⇒ col-md-3（4×3=12）。
+                                 2026-12-04 加第四個時曾經沿用 col-md-4，
+                                 那是 4×4=16 > 12，第四欄會掉到下一行獨佔左邊 1/3。 --}}
                             <div class="row">
-                                <div class="col-md-4 mb-3">
+                                <div class="col-md-3 mb-3">
                                     <label class="form-label" for="support-remind-first">{{ trans('notification.remind_first') }}</label>
                                     <input type="number" class="form-control" id="support-remind-first" min="1" max="1440" step="1">
                                     <small class="form-text text-muted">{{ trans('notification.remind_first_hint') }}</small>
                                 </div>
-                                <div class="col-md-4 mb-3">
+                                <div class="col-md-3 mb-3">
                                     <label class="form-label" for="support-remind-interval">{{ trans('notification.remind_interval') }}</label>
                                     <input type="number" class="form-control" id="support-remind-interval" min="1" max="1440" step="1">
                                     <small class="form-text text-muted">
                                         {{ trans('notification.remind_interval_hint', ['escalate' => config('constants.AUTO_REPLY.REMIND.ESCALATE_AT')]) }}
                                     </small>
                                 </div>
-                                <div class="col-md-4 mb-3">
+                                <div class="col-md-3 mb-3">
                                     <label class="form-label" for="support-remind-max">{{ trans('notification.remind_max') }}</label>
                                     <input type="number" class="form-control" id="support-remind-max" min="1" max="200" step="1">
                                     <small class="form-text text-muted">{{ trans('notification.remind_max_hint') }}</small>
                                 </div>
                                 {{-- 沒人當班時的上限（需求方 2026-12-04：大夜班現在沒人） --}}
-                                <div class="col-md-4 mb-3">
+                                <div class="col-md-3 mb-3">
                                     <label class="form-label" for="support-remind-no-duty">{{ trans('notification.remind_no_on_duty_max') }}</label>
                                     <input type="number" class="form-control" id="support-remind-no-duty" min="1" max="200" step="1">
                                     <small class="form-text text-muted">{{ trans('notification.remind_no_on_duty_max_hint') }}</small>
