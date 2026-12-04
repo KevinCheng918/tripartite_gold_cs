@@ -10,6 +10,8 @@ return [
     'group_list'         => '对话列表',
     'no_groups'          => '目前没有对话群组',
     'no_messages'        => '尚无消息',
+    // 往上卷时浮出来的那颗圆钮（需求方 2026-12-04）
+    'to_bottom'          => '回到最新讯息',
     'input_placeholder'  => '输入回复消息...',
     'input_placeholder_wide' => '输入回复消息...（可直接粘贴截图）',
     'btn_send'           => '发送',

@@ -33,8 +33,21 @@
             '<div class="app-inner-layout__top-pane border-bottom" id="tg-header">' +
             '<div class="p-3 text-muted">' + T.i18n.select_group + '</div>' +
             '</div>' +
+            /*
+             * ⚠ 外面多包一層 `position:relative` 的殼：
+             * 「回到底部」那顆按鈕要浮在訊息上，而它**不能放進
+             * `#tg-messages` 裡面** —— 那一層是捲動容器，
+             * 放進去按鈕會跟著訊息一起捲走。
+             */
+            '<div style="flex:1;position:relative;display:flex;min-height:0">' +
             '<div class="chat-wrapper p-3" id="tg-messages" style="flex:1;overflow-y:auto">' +
             '<div class="text-center text-muted py-5">' + T.i18n.select_group + '</div>' +
+            '</div>' +
+            '<button type="button" class="tg-to-bottom" id="tg-to-bottom" style="display:none" ' +
+            'title="' + T.escapeAttr(T.i18n.to_bottom) + '">' +
+            '<i class="fas fa-arrow-down"></i>' +
+            '<span class="tg-to-bottom__dot" id="tg-to-bottom-dot" style="display:none"></span>' +
+            '</button>' +
             '</div>' +
             '<div id="tg-typing-indicator" style="display:none;padding:0.25rem 1rem;font-size:0.8125rem;color:#6c757d;font-style:italic"></div>' +
             // 不與 typing 共用同一個元素：typing 收到就顯示、4 秒後自動隱藏，

@@ -10,6 +10,8 @@ return [
     'group_list'         => 'Conversations',
     'no_groups'          => 'No conversations yet',
     'no_messages'        => 'No messages',
+    // The floating button that appears once you scroll up (2026-12-04)
+    'to_bottom'          => 'Back to latest',
     'input_placeholder'  => 'Type a reply...',
     'input_placeholder_wide' => 'Type a reply... (you can paste screenshots)',
     'btn_send'           => 'Send',

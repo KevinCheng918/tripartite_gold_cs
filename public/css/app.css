@@ -1884,6 +1884,72 @@ input[type="time"].form-control {
 }
 
 /* ================================================================
+   「回到底部」按鈕（需求方 2026-12-04）
+   ----------------------------------------------------------------
+   ⚠ 它**不在 `#tg-messages` 裡面** —— 那是捲動容器，放進去會跟著
+   訊息一起捲走。外面那層殼是 `position:relative`，見 layout.js。
+   ================================================================ */
+.tg-to-bottom {
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: none;
+    border-radius: 50%;
+    background: #fff;
+    color: #6c757d;
+    box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+    /* ⚠ 要壓過訊息氣泡，但**不能蓋過 modal 與長按選單**（那兩個是 100 起跳） */
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.875rem;
+    transition: background 0.15s, color 0.15s;
+}
+
+.tg-to-bottom:hover {
+    background: #f3f4f6;
+    color: #212529;
+}
+
+/*
+ * 有新訊息沒看到時的紅點。
+ *
+ * ⚠ 往上捲時我們**刻意不把人拉回底部**，所以一定要有東西告訴他
+ * 下面有新的 —— 否則他會完全不知道，那比原本硬拉回去更糟。
+ */
+.tg-to-bottom__dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #d92550;
+    border: 2px solid #fff;
+}
+
+[data-theme="dark"] .tg-to-bottom {
+    background: #2d3039;
+    color: #9aa3ad;
+    box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="dark"] .tg-to-bottom:hover {
+    background: #3d4049;
+    color: #e0e0e0;
+}
+
+/* ⚠ 紅點的外框要跟著按鈕底色，不然深色下會有一圈白邊 */
+[data-theme="dark"] .tg-to-bottom__dot {
+    background: #f87171;
+    border-color: #2d3039;
+}
+
+/* ================================================================
    氣泡裡的引用區塊
    ----------------------------------------------------------------
    需求方 2026-12-03：「如果有引用的話，點下去可以跳到當初的訊息」

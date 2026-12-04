@@ -10,6 +10,8 @@ return [
     'group_list'         => '對話列表',
     'no_groups'          => '目前沒有對話群組',
     'no_messages'        => '尚無訊息',
+    // 往上捲時浮出來的那顆圓鈕（需求方 2026-12-04）
+    'to_bottom'          => '回到最新訊息',
     'input_placeholder'  => '輸入回覆訊息...',
     'input_placeholder_wide' => '輸入回覆訊息...（可直接貼上截圖）',
     'btn_send'           => '發送',

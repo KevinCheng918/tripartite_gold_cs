@@ -311,6 +311,116 @@
             });
     };
 
+    /*
+     * 「離底部多近才算在底部」（px）。
+     *
+     * ⚠ 不能用 `scrollTop + clientHeight === scrollHeight` 這種剛好相等 ——
+     * 瀏覽器縮放、子像素、以及圖片載入後高度變動都會讓它差個一兩 px，
+     * 結果就是「明明在最底下，按鈕卻一直浮著」。
+     */
+    var BOTTOM_SLACK = 80;
+
+    /**
+     * 現在是不是貼在底部
+     *
+     * @param {HTMLElement} container
+     * @returns {boolean}
+     */
+    function isAtBottom(container) {
+        return container.scrollHeight - container.scrollTop - container.clientHeight <= BOTTOM_SLACK;
+    }
+
+    /**
+     * 更新「回到底部」那顆按鈕要不要出現
+     *
+     * @param {boolean} [hasNew] 有沒有「沒看到的新訊息」；不傳就維持原狀
+     * @returns {void}
+     */
+    function refreshToBottom(hasNew) {
+        var container = document.getElementById('tg-messages');
+        var button = document.getElementById('tg-to-bottom');
+
+        if (!container || !button) { return; }
+
+        var atBottom = isAtBottom(container);
+
+        button.style.display = atBottom ? 'none' : '';
+
+        var dot = document.getElementById('tg-to-bottom-dot');
+
+        if (!dot) { return; }
+
+        // 回到底部就把紅點清掉；否則只在明確說「有新的」時才點亮
+        if (atBottom) {
+            dot.style.display = 'none';
+        } else if (hasNew) {
+            dot.style.display = '';
+        }
+    }
+
+    T.refreshToBottom = refreshToBottom;
+
+    /**
+     * 捲到最底
+     *
+     * @param {boolean} [smooth] 要不要有動畫
+     * @returns {void}
+     */
+    function scrollToBottom(smooth) {
+        var container = document.getElementById('tg-messages');
+
+        if (!container) { return; }
+
+        /*
+         * ⚠ **捲完之後不用自己更新按鈕狀態** —— 兩種捲法都會觸發
+         * `scroll` 事件，狀態由那邊統一維護。
+         *
+         * ⚠ 尤其 `smooth` 是**非同步**的：在這裡呼叫
+         * `refreshToBottom()` 等於在「還沒開始捲」的瞬間問「到底了沒」，
+         * 答案一定是「還沒」—— 看起來像按了沒反應。
+         * 驗證時就是這樣被騙過一次（實測捲 3179px 要約 800ms）。
+         */
+        if (smooth) {
+            container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+
+            return;
+        }
+
+        container.scrollTop = container.scrollHeight;
+    }
+
+    T.scrollToBottom = scrollToBottom;
+
+    /*
+     * ⚠ 綁在 document 上（事件委派）：`#tg-messages` 與那顆按鈕是
+     * `renderLayout()` 動態產生的，直接綁會在重畫版面後失效。
+     *
+     * ⚠ 捲動事件**不會冒泡**，所以不能用委派 —— 改成在容器出現時才綁，
+     * 並用旗標避免重複綁（見 `bindScrollWatcher()`）。
+     */
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest ? e.target.closest('#tg-to-bottom') : null;
+
+        if (!button) { return; }
+
+        e.preventDefault();
+        scrollToBottom(true);
+    });
+
+    /**
+     * 監看捲動位置（容器是動態產生的，所以要在用到時才綁）
+     *
+     * @returns {void}
+     */
+    function bindScrollWatcher() {
+        var container = document.getElementById('tg-messages');
+
+        if (!container || container.dataset.scrollWatch === '1') { return; }
+
+        container.dataset.scrollWatch = '1';
+        container.addEventListener('scroll', function () { refreshToBottom(); }, { passive: true });
+    }
+
     /**
      * 渲染所有訊息
      */
@@ -325,7 +435,14 @@
         container.innerHTML = messages.map(buildMessageHtml).join('');
 
         requestAnimationFrame(function () {
+            /*
+             * ⚠ 整份重畫一律回到底部，**不沿用「原本在哪」** ——
+             * 重畫的時機是切換對話或送出訊息，那兩種本來就該看最新的。
+             * （往上捲時來新訊息走的是 `appendMessage()`，那支才要留住位置。）
+             */
             container.scrollTop = container.scrollHeight;
+            bindScrollWatcher();
+            refreshToBottom(false);
         });
         T.bindReactionButtons();
         if (T.bindSwipeReply) { T.bindSwipeReply(); }
@@ -356,8 +473,30 @@
         var empty = container.querySelector('.text-center.text-muted');
         if (empty) { empty.remove(); }
 
+        /*
+         * ⚠⚠ **要先判斷「插進去之前在不在底部」**，插完再問就來不及了
+         * —— 新訊息會把 scrollHeight 撐高，原本貼底的也會變成「不在底部」。
+         */
+        var wasAtBottom = isAtBottom(container);
+
         container.insertAdjacentHTML('beforeend', buildMessageHtml(msg));
-        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+
+        /*
+         * ⚠⚠ **往上捲在看舊訊息時，不要把人拉回底部。**
+         *
+         * 原本是無條件 `scrollTo(底部)` —— 正在往回查上一筆對話時
+         * 來一則新訊息，畫面就被拽走。而且那會讓「回到底部」那顆按鈕
+         * 在**最需要它的時候**（有新訊息進來）自己消失。
+         *
+         * 改成：貼在底部才跟著走，否則留在原地、用按鈕上的紅點告訴他
+         * 下面有新的（需求方 2026-12-04）。
+         */
+        if (wasAtBottom) {
+            container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        }
+
+        bindScrollWatcher();
+        refreshToBottom(!wasAtBottom);
         T.bindReactionButtons();
         if (T.bindSwipeReply) { T.bindSwipeReply(); }
     };
