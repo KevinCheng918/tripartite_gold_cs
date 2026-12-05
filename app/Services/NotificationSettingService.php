@@ -281,6 +281,22 @@ class NotificationSettingService
             ),
             // ⚠ 這個只是給人看的字（hint 要寫出第幾次開始叫主管），真正的值在 config
             'escalate_at' => (int) config('constants.SHIFT_HANDOVER_TOPIC.ESCALATE_AT'),
+
+            /*
+             * 交接總覽與雙邊確認（需求方 2026-12-06）。
+             *
+             * ⚠ 跟上面那個開關**各自獨立**：這一層兩邊都催而且沒有上限，
+             * 要能單獨關掉而不影響交接本身。
+             */
+            'confirm_enabled' => $this->appSettingService->getBool(
+                AppSettingService::KEY_HANDOVER_CONFIRM_ENABLED,
+                (bool) config('constants.HANDOVER_CONFIRM.ENABLED')
+            ),
+            'confirm_interval_minutes' => $this->appSettingService->getInt(
+                AppSettingService::KEY_HANDOVER_CONFIRM_INTERVAL_MINUTES,
+                (int) config('constants.HANDOVER_CONFIRM.INTERVAL_MINUTES')
+            ),
+            'confirm_escalate_at' => (int) config('constants.HANDOVER_CONFIRM.ESCALATE_AT'),
             /*
              * 交接話題勾了沒 —— 沒勾的話整個功能不會動作，設定頁要講出來。
              *
@@ -484,6 +500,10 @@ class NotificationSettingService
             AppSettingService::KEY_SHIFT_HANDOVER_ENABLED => (bool) Arr::get($params, 'enabled') ? '1' : '0',
             AppSettingService::KEY_SHIFT_HANDOVER_LEAD_MINUTES => (string) Arr::get($params, 'lead_minutes'),
             AppSettingService::KEY_SHIFT_HANDOVER_INTERVAL_MINUTES => (string) Arr::get($params, 'interval_minutes'),
+
+            // 總覽與雙邊確認（2026-12-06）。同樣**預設開**，所以沒勾要存成明確的 '0'
+            AppSettingService::KEY_HANDOVER_CONFIRM_ENABLED => (bool) Arr::get($params, 'confirm_enabled') ? '1' : '0',
+            AppSettingService::KEY_HANDOVER_CONFIRM_INTERVAL_MINUTES => (string) Arr::get($params, 'confirm_interval_minutes'),
         ], $userId);
     }
 

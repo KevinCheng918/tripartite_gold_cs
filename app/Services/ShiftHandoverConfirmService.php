@@ -1,0 +1,1227 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ShiftHandover;
+use App\Models\ShiftHandoverConfirmation;
+use App\Models\ShiftHandoverNote;
+use App\Presenters\TelegramUsernamePresenter;
+use App\Repositories\ShiftAssignmentRepository;
+use App\Repositories\ShiftHandoverConfirmationRepository;
+use App\Repositories\ShiftHandoverGapRepository;
+use App\Repositories\ShiftHandoverNoteRepository;
+use App\Repositories\ShiftHandoverRepository;
+use App\Repositories\UserRepository;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * 交接總覽與雙邊確認 Service
+ *
+ * 交接的**第三層**（需求方 2026-12-06）：
+ *
+ * > 「各班交接最後要總列出來，做確認或補充，補充完後，再總列出來確認，
+ * > 確認完沒問題後，在同一段話標記下一班說這是上一班的交接內容，請確認，
+ * > 要按下確認按鈕才叫確認，沒按的話，要提醒確認，提醒是每 10 分鐘
+ * > 提醒一次，直到按下確認」
+ *
+ * | 功能 | 管什麼 |
+ * |---|---|
+ * | `ShiftHandoverService`（v3.81）| **有沒有打** |
+ * | `ShiftHandoverReviewService`（v4.00）| **打的內容夠不夠** |
+ * | 這一支 | **這一份確定了沒、下一班收到了沒** |
+ *
+ * 詳見 .claude/knowledge/features/handover-confirm.md
+ */
+class ShiftHandoverConfirmService
+{
+    /**
+     * 通知類型（`constants.SUPPORT_TOPIC.TYPES` 的 key）
+     *
+     * ⚠ 沿用交接本身那一個，不另開一個 —— 這三層講的是同一件事，
+     * 分開讓人勾兩個話題的話，總覽會跑到另一個話題去，跟交接內容分家。
+     *
+     * @var string
+     */
+    const NOTICE_TYPE = ShiftHandoverService::NOTICE_TYPE;
+
+    private $handoverRepository;
+    private $noteRepository;
+    private $confirmationRepository;
+    private $gapRepository;
+    private $assignmentRepository;
+    private $userRepository;
+    private $supportGroup;
+    private $appSettingService;
+
+    /**
+     * 同一輪裡查過的使用者（避免逐則重查）
+     *
+     * @var array<int, \App\Models\User|null>
+     */
+    private $users = [];
+
+    public function __construct(
+        ShiftHandoverRepository $handoverRepository,
+        ShiftHandoverNoteRepository $noteRepository,
+        ShiftHandoverConfirmationRepository $confirmationRepository,
+        ShiftHandoverGapRepository $gapRepository,
+        ShiftAssignmentRepository $assignmentRepository,
+        UserRepository $userRepository,
+        SupportGroupService $supportGroup,
+        AppSettingService $appSettingService
+    ) {
+        $this->handoverRepository = $handoverRepository;
+        $this->noteRepository = $noteRepository;
+        $this->confirmationRepository = $confirmationRepository;
+        // 盤點答完了沒、說要補的補完了沒 —— 決定可不可以總列
+        $this->gapRepository = $gapRepository;
+        $this->assignmentRepository = $assignmentRepository;
+        $this->userRepository = $userRepository;
+        $this->supportGroup = $supportGroup;
+        $this->appSettingService = $appSettingService;
+    }
+
+    // ---------------------------------------------------------------
+    //  設定
+    // ---------------------------------------------------------------
+
+    /**
+     * 總覽與確認是否啟用
+     *
+     * ⚠ **預設開**，但要能單獨關：這一層的催促沒有次數上限也沒有時間上限
+     * （需求方指定「直到按下確認」），比前兩層都會吵。
+     *
+     * @return bool
+     */
+    public function isEnabled()
+    {
+        return $this->appSettingService->getBool(
+            AppSettingService::KEY_HANDOVER_CONFIRM_ENABLED,
+            (bool) config('constants.HANDOVER_CONFIRM.ENABLED')
+        );
+    }
+
+    /**
+     * 沒按確認時每隔幾分鐘催一次
+     *
+     * @return int
+     */
+    public function intervalMinutes()
+    {
+        return $this->appSettingService->getInt(
+            AppSettingService::KEY_HANDOVER_CONFIRM_INTERVAL_MINUTES,
+            (int) config('constants.HANDOVER_CONFIRM.INTERVAL_MINUTES')
+        );
+    }
+
+    // ---------------------------------------------------------------
+    //  一、收交接內容
+    // ---------------------------------------------------------------
+
+    /**
+     * 把這一句話記進交接內容
+     *
+     * ⚠ **這是整個功能的地基。** 在這之前交接內容完全沒有存下來
+     * （只當參數傳給 `HandoverReviewJob`，用完就丟），而支援群組的訊息
+     * 也沒有進 `telegram_message` —— 不記就總列不出來。
+     *
+     * ⚠ 不消耗這則訊息，呼叫端後面那幾支判斷照跑（同 `detect()` 的原則）。
+     *
+     * @param ShiftHandover $handover
+     * @param array         $message Telegram message
+     * @param int|null      $userId
+     * @param int           $kind    見 constants.HANDOVER_CONFIRM.NOTE_KIND
+     * @return ShiftHandoverNote|null
+     */
+    public function recordNote(ShiftHandover $handover, array $message, $userId, $kind)
+    {
+        // 短路：設定層先判，連使用者都不必查
+        if (!$this->isEnabled()) {
+            return null;
+        }
+
+        $text = trim((string) Arr::get($message, 'text', ''));
+
+        if (blank($text)) {
+            return null;
+        }
+
+        $user = $this->userOf($userId);
+
+        return $this->noteRepository->firstOrCreateNote(
+            (int) $handover->id,
+            (int) Arr::get($message, 'message_id'),
+            [
+                'user_id'   => filled($userId) ? (int) $userId : null,
+                'user_name' => filled($user) ? (string) $user->nickname : null,
+                'text'      => $text,
+                'kind'      => (int) $kind,
+            ]
+        );
+    }
+
+    // ---------------------------------------------------------------
+    //  二、總列
+    // ---------------------------------------------------------------
+
+    /**
+     * 條件到齊的話就總列一版
+     *
+     * 三條岔路都接得住（少任何一條都會有班永遠等不到總覽）：
+     *
+     * | 情況 | 什麼時候走到這裡 |
+     * |---|---|
+     * | 有「要補上」的項目 | 最後一項補完之後 |
+     * | 盤點問完、一件都不用補 | 盤點總結發完之後 |
+     * | **盤點關閉或比對失敗** | 交接完成之後 |
+     *
+     * ⚠ 第三列最容易漏：`HANDOVER_REVIEW.ENABLED` 是可以關的總開關，
+     * 總列如果只掛在盤點結束，**關掉盤點等於順手關掉確認流程** ——
+     * 而那兩件事需求方從來沒說要綁在一起。
+     *
+     * @param ShiftHandover $handover
+     * @return bool 有沒有真的總列
+     */
+    public function maybeStart(ShiftHandover $handover)
+    {
+        if (!$this->isEnabled() || !$this->readyToSummarize($handover)) {
+            return false;
+        }
+
+        return $this->publishSummary($handover);
+    }
+
+    /**
+     * 可以總列了嗎
+     *
+     * @param ShiftHandover $handover
+     * @return bool
+     */
+    private function readyToSummarize(ShiftHandover $handover)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+
+        // 已經總列過了（或已經收工）—— 這支只負責「第一次」
+        if ((int) $handover->confirm_status !== (int) Arr::get($status, 'NONE')) {
+            return false;
+        }
+
+        /*
+         * ⚠ 上一班今天沒人（`NO_STAFF`）那一窗不啟動：根本沒有人交接，
+         * 總列出來是一份空的，催誰都不對。
+         */
+        if ((int) $handover->status !== (int) config('constants.SHIFT_HANDOVER_TOPIC.STATUS.HANDED')) {
+            return false;
+        }
+
+        if (!$this->noteRepository->hasAny($handover)) {
+            return false;
+        }
+
+        $hasGaps = $this->gapRepository->existsForHandover((int) $handover->id);
+
+        /*
+         * ⚠⚠ **盤點是非同步的（`HandoverReviewJob`），所以「現在沒有題目」
+         * 不等於「不會有題目」。**
+         *
+         * `markHanded()` 收完交接就會問一次「可以總列了嗎」，而那一刻 Job
+         * 通常還在佇列裡排隊 —— 只看「有沒有 gap」的話會判成「盤點沒跑」
+         * 而**搶在盤點之前先把總覽發出去**，接著題目才一題一題冒出來，
+         * 話題的順序整個顛倒。
+         *
+         * 所以：盤點**開著**的時候，一律等它自己把人帶回來
+         * （`ShiftHandoverReviewService` 的三個收尾點都會呼叫 `maybeStart()`）。
+         * 只有盤點**關著**時才由這裡直接放行。
+         */
+        if (!$hasGaps) {
+            return !(bool) config('constants.HANDOVER_REVIEW.ENABLED');
+        }
+
+        // 還有題目沒答
+        if (filled($this->gapRepository->getPendingByHandover((int) $handover->id))) {
+            return false;
+        }
+
+        // 說了要補、還沒補（需求方選「要補的都補完才總列」）
+        return blank($this->gapRepository->firstUnfilled((int) $handover->id));
+    }
+
+    /**
+     * 發一版總覽（第 1 版，或補充之後的第 N 版）
+     *
+     * ⚠⚠ **補充之後發「新的一則」，不是改掉舊的那一則**（需求方
+     * 2026-12-06 選）。改掉的話，話題捲一遍看不出他補了什麼、改過幾輪 ——
+     * 那正是 v4.00 把整批選單改成一問一答的理由（「回過頭來看才知道
+     * 斷在哪裡」）。舊那一則改成「已由第 N 版取代 ↓」並撤掉按鈕。
+     *
+     * @param ShiftHandover $handover
+     * @return bool
+     */
+    public function publishSummary(ShiftHandover $handover)
+    {
+        $version = (int) $handover->summary_version + 1;
+
+        // 舊版先收尾，新版才發 —— 顛倒的話中間那一瞬間會有兩顆都能按的按鈕
+        $this->supersedePrevious($handover, $version);
+
+        $result = $this->supportGroup->send(
+            $this->buildSummaryText($handover, $version),
+            $this->fromKeyboard($handover),
+            (int) $handover->handed_message_id,
+            self::NOTICE_TYPE
+        );
+
+        $messageId = (int) Arr::get((array) $result, 'result.message_id');
+
+        if ($messageId < 1) {
+            Log::warning('交接總覽未送達', ['handover_id' => $handover->id, 'response' => $result]);
+
+            return false;
+        }
+
+        $this->handoverRepository->update($handover, [
+            'summary_message_id' => $messageId,
+            'summary_version'    => $version,
+            'confirm_status'     => config('constants.HANDOVER_CONFIRM.STATUS.WAIT_FROM'),
+            /*
+             * ⚠ 催促計數器歸零：這是新的一段等待。不歸零的話，補充前
+             * 已經催過兩次，補完重新總列會**第一次催就 tag 主管**。
+             */
+            'confirm_remind_count'     => 0,
+            'confirm_last_reminded_at' => null,
+        ]);
+
+        Log::info('交接總覽已送出', ['handover_id' => $handover->id, 'version' => $version]);
+
+        return true;
+    }
+
+    /**
+     * 把上一版總覽標成「已被取代」並撤掉按鈕
+     *
+     * ⚠ 不撤的話，話題裡會有好幾顆長得一樣的「確認無誤」都還能按，
+     * 而只有最新那一版連著正確的狀態。
+     *
+     * @param ShiftHandover $handover
+     * @param int           $version 新版的版次
+     * @return void
+     */
+    private function supersedePrevious(ShiftHandover $handover, $version)
+    {
+        $previous = (int) $handover->summary_message_id;
+
+        if ($previous < 1) {
+            return;
+        }
+
+        $this->supportGroup->editMessage(
+            $previous,
+            $this->buildSummaryText($handover, (int) $handover->summary_version)
+                . strtr($this->text('SUPERSEDED'), ['{version}' => $version]),
+            null
+        );
+    }
+
+    // ---------------------------------------------------------------
+    //  三、按鈕
+    // ---------------------------------------------------------------
+
+    /**
+     * 處理總覽上的按鈕
+     *
+     * ⚠ `callback_data` 只帶 `hc:<action>:<handover_id>` —— **不帶狀態**。
+     * 狀態一律當場去 DB 讀：舊訊息上那顆按鈕會帶著過期的狀態回來，
+     * 照它走就會把已經結束的那一段重跑一次。
+     *
+     * ⚠ **刻意不吃 `$messageId`**（跟隔壁幾支 `handleCallback()` 不一樣）：
+     * 要編輯的一律是 DB 記著的 `summary_message_id`，也就是**目前這一版**。
+     * 用按鈕所在的那一則的話，萬一按到的是舊版（理論上按鈕已經撤掉，
+     * 但 Telegram 的編輯偶爾會失敗），就會把舊版改成新狀態 ——
+     * 話題裡於是有兩則都寫著「等下一班確認」。
+     *
+     * @param array<string> $parts callback_data **去掉前綴後**的片段：[action, handover_id]
+     * @param array         $from  Telegram 的 from
+     * @return string|null 要跳給按的人看的提示（null ＝ 不跳）
+     */
+    public function handleCallback(array $parts, array $from)
+    {
+        if (!$this->isEnabled()) {
+            return $this->text('ACTION_GONE');
+        }
+
+        $action = (string) Arr::get($parts, 0, '');
+        $handover = $this->handoverRepository->find((int) Arr::get($parts, 1, 0));
+
+        if (blank($handover)) {
+            return $this->text('ACTION_GONE');
+        }
+
+        $actions = (array) config('constants.HANDOVER_CONFIRM.ACTION');
+
+        if ($action === Arr::get($actions, 'CONFIRM_TO')) {
+            return $this->confirmByNextShift($handover, $from);
+        }
+
+        // 其餘三顆都是上一班（打交接的那個人）的
+        if (!$this->isOwner($handover, $from)) {
+            return $this->text('NOT_OWNER');
+        }
+
+        if ($action === Arr::get($actions, 'CONFIRM_FROM')) {
+            return $this->confirmByOwner($handover);
+        }
+
+        if ($action === Arr::get($actions, 'SUPPLEMENT')) {
+            return $this->enterSupplementing($handover);
+        }
+
+        if ($action === Arr::get($actions, 'SUPPLEMENTED')) {
+            return $this->leaveSupplementing($handover);
+        }
+
+        return $this->text('ACTION_GONE');
+    }
+
+    /**
+     * 上一班按「確認無誤」→ 同一則接上「@下一班 請確認」
+     *
+     * ⚠⚠ **需求方指定「在同一段話標記下一班」**，所以這裡是
+     * `editMessageText` 接在總覽後面，不是另發一則。分兩則的話下一班
+     * 看到的是一句光禿禿的「請確認」，交接內容在上面某處要自己往回捲。
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function confirmByOwner(ShiftHandover $handover)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+
+        /*
+         * ⚠ 冪等：Telegram 會重送 callback，同仁在網路慢的時候也會連點。
+         * 狀態不是預期的那一個就什麼都不做 —— 再跑一次會把下一班的
+         * 名單重建、把已經按過的紀錄洗掉。
+         */
+        if ((int) $handover->confirm_status !== (int) Arr::get($status, 'WAIT_FROM')) {
+            return $this->text('ALREADY_DONE');
+        }
+
+        $nextUsers = $this->nextShiftUsers($handover);
+
+        /*
+         * 多表寫入（`shift_handover` ＋ `shift_handover_confirmation`）
+         * 包在同一個 transaction：只寫到一半的話，狀態說「等下一班確認」
+         * 而名單是空的 —— 排程會判成「全員已確認」直接收工。
+         */
+        DB::transaction(function () use ($handover, $nextUsers, $status) {
+            $this->handoverRepository->update($handover, [
+                'from_confirmed_at' => now(),
+                'from_confirmed_by' => (int) $handover->handed_by_user_id ?: null,
+                'confirm_status'    => filled($nextUsers)
+                    ? Arr::get($status, 'WAIT_TO')
+                    : Arr::get($status, 'NO_NEXT_STAFF'),
+                // 換一段等待，計數器歸零（理由見 publishSummary）
+                'confirm_remind_count'     => 0,
+                'confirm_last_reminded_at' => null,
+            ]);
+
+            foreach ($nextUsers as $user) {
+                $this->confirmationRepository->firstOrCreateFor(
+                    (int) $handover->id,
+                    (int) $user->id,
+                    (string) $user->nickname
+                );
+            }
+        });
+
+        $this->refreshSummary($handover->refresh());
+
+        return $this->text('CONFIRM_OK');
+    }
+
+    /**
+     * 上一班按「我要補充」
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function enterSupplementing(ShiftHandover $handover)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+
+        if ((int) $handover->confirm_status !== (int) Arr::get($status, 'WAIT_FROM')) {
+            return $this->text('ALREADY_DONE');
+        }
+
+        $this->handoverRepository->update($handover, [
+            'confirm_status' => Arr::get($status, 'SUPPLEMENTING'),
+            /*
+             * ⚠ 補充期間**不要催**（狀態不在 `getDueForConfirmRemind()` 的
+             * 範圍內），但計數器要歸零 —— 補完重新總列是新的一段等待。
+             */
+            'confirm_remind_count'     => 0,
+            'confirm_last_reminded_at' => null,
+        ]);
+
+        $this->refreshSummary($handover->refresh());
+
+        return $this->text('CONFIRM_OK');
+    }
+
+    /**
+     * 上一班按「補充完了」→ 重新總列一版
+     *
+     * ⚠ **一個字都沒補就擋下來**：照發新版的話，話題會多一則跟上一版
+     * 一模一樣的總覽，看的人會以為自己漏看了什麼。
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function leaveSupplementing(ShiftHandover $handover)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+
+        if ((int) $handover->confirm_status !== (int) Arr::get($status, 'SUPPLEMENTING')) {
+            return $this->text('ALREADY_DONE');
+        }
+
+        $added = $this->noteRepository->countSince(
+            (int) $handover->id,
+            $handover->updated_at
+        );
+
+        if ($added < 1) {
+            return $this->text('NOTHING_ADDED');
+        }
+
+        $this->publishSummary($handover);
+
+        return $this->text('CONFIRM_OK');
+    }
+
+    /**
+     * 下一班的某一位按「我已確認」
+     *
+     * ⚠ 需求方 2026-12-06 選「**全部都要按**」—— 所以這裡只標記這一位，
+     * 要全部都按完才收工。
+     *
+     * @param ShiftHandover $handover
+     * @param array         $from
+     * @return string
+     */
+    private function confirmByNextShift(ShiftHandover $handover, array $from)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+
+        if ((int) $handover->confirm_status !== (int) Arr::get($status, 'WAIT_TO')) {
+            return $this->text('ALREADY_DONE');
+        }
+
+        $mine = $this->confirmationFor($handover, $from);
+
+        /*
+         * ⚠ **不是下一班的人就擋下來**（需求方 2026-12-06 指定
+         * 「下一班的人按」）。主管也不能代按 —— 「下一班確認了」要能
+         * 代表「接手的人真的看過了」，代按會讓這個保證失效。
+         */
+        if (blank($mine)) {
+            return $this->text('NOT_NEXT_SHIFT');
+        }
+
+        if (filled($mine->confirmed_at)) {
+            return $this->text('ALREADY_DONE');
+        }
+
+        $this->confirmationRepository->markConfirmed($mine);
+
+        // 全部按完才收工
+        if (!$this->confirmationRepository->hasPending((int) $handover->id)) {
+            $this->handoverRepository->update($handover, [
+                'to_confirmed_at' => now(),
+                'confirm_status'  => Arr::get($status, 'CONFIRMED'),
+            ]);
+        }
+
+        $this->refreshSummary($handover->refresh());
+
+        return $this->text('CONFIRM_OK');
+    }
+
+    /**
+     * 按鈕的人在不在下一班的名單裡
+     *
+     * ⚠ 比 `user.telegram_user_id`，**不比顯示名稱** —— 名稱隨時可以改
+     * （同 `ShiftHandoverReviewService::isOwner()` 的原則）。
+     *
+     * @param ShiftHandover $handover
+     * @param array         $from
+     * @return ShiftHandoverConfirmation|null
+     */
+    private function confirmationFor(ShiftHandover $handover, array $from)
+    {
+        $telegramId = (int) Arr::get($from, 'id', 0);
+
+        if ($telegramId < 1) {
+            return null;
+        }
+
+        foreach ($this->confirmationRepository->getByHandover((int) $handover->id) as $row) {
+            if (filled($row->user) && (int) $row->user->telegram_user_id === $telegramId) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * 按按鈕的是不是打交接的那個人
+     *
+     * ⚠ 查不到交接人時一律放行：那是舊資料或帳號被刪，擋下來只會讓
+     * 這組按鈕永遠按不動（同 `ShiftHandoverReviewService` 的處理）。
+     *
+     * @param ShiftHandover $handover
+     * @param array         $from
+     * @return bool
+     */
+    private function isOwner(ShiftHandover $handover, array $from)
+    {
+        $user = $this->userOf($handover->handed_by_user_id);
+
+        if (blank($user) || blank($user->telegram_user_id)) {
+            return true;
+        }
+
+        return (int) $user->telegram_user_id === (int) Arr::get($from, 'id', 0);
+    }
+
+    // ---------------------------------------------------------------
+    //  四、催促
+    // ---------------------------------------------------------------
+
+    /**
+     * 催「還沒確認」的那幾筆（排程每分鐘呼叫）
+     *
+     * ⚠ **沒有次數上限也沒有時間上限**（需求方 2026-12-06：
+     * 「提醒是每 10 分鐘提醒一次，直到按下確認」）。所以控制「會不會吵」
+     * 的唯一旋鈕就是間隔 —— 跟 v3.81 交接本體同一個處境。
+     *
+     * @return int 送出幾則
+     */
+    public function remindUnconfirmed()
+    {
+        // 短路：設定層先判，連查詢都不必下
+        if (!$this->isEnabled()) {
+            return 0;
+        }
+
+        $due = $this->handoverRepository->getDueForConfirmRemind($this->intervalMinutes());
+
+        if (blank($due)) {
+            return 0;
+        }
+
+        $sent = 0;
+
+        foreach ($due as $handover) {
+            $sent += $this->remindOne($handover) ? 1 : 0;
+        }
+
+        return $sent;
+    }
+
+    /**
+     * 催一筆
+     *
+     * @param ShiftHandover $handover
+     * @return bool
+     */
+    private function remindOne(ShiftHandover $handover)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+        $waitingFrom = (int) $handover->confirm_status === (int) Arr::get($status, 'WAIT_FROM');
+
+        $mention = $waitingFrom
+            ? $this->ownerMention($handover)
+            : $this->pendingMention($handover);
+
+        /*
+         * 等下一班、但一個待確認的人都不剩了 —— 名單被重算光了
+         * （全員都已經不排這一班）。收工，不要空催。
+         */
+        if (!$waitingFrom && blank($mention)) {
+            $this->handoverRepository->update($handover, [
+                'confirm_status' => Arr::get($status, 'NO_NEXT_STAFF'),
+            ]);
+
+            return false;
+        }
+
+        $seq = (int) $handover->confirm_remind_count + 1;
+
+        // 催到第 N 次還沒按，連主管一起 tag（名單延後到這裡才查）
+        if ($seq >= (int) config('constants.HANDOVER_CONFIRM.ESCALATE_AT')) {
+            $mention = trim("{$mention} {$this->managerMention($handover)}");
+        }
+
+        // 發新的之前先撤掉上一則 —— 這個催促沒有上限，不收拾一晚就是幾十則
+        $this->removePreviousRemind($handover);
+
+        $result = $this->supportGroup->send(
+            strtr($this->text($waitingFrom ? 'REMIND_FROM' : 'REMIND_TO'), [
+                '{mention}' => $mention,
+                '{from}'    => $this->shiftName($handover->fromShift),
+                '{to}'      => $this->shiftName($handover->toShift),
+                '{times}'   => $seq,
+            ]),
+            null,
+            (int) $handover->summary_message_id,
+            self::NOTICE_TYPE
+        );
+
+        $this->handoverRepository->update($handover, [
+            'confirm_remind_count'      => $seq,
+            'confirm_last_reminded_at'  => now(),
+            'confirm_remind_message_id' => (int) Arr::get((array) $result, 'result.message_id') ?: null,
+        ]);
+
+        Log::info('交接確認催促已送出', [
+            'handover_id' => $handover->id,
+            'stage'       => $waitingFrom ? 'from' : 'to',
+            'times'       => $seq,
+        ]);
+
+        return true;
+    }
+
+    /**
+     * 撤掉上一則催促
+     *
+     * @param ShiftHandover $handover
+     * @return void
+     */
+    private function removePreviousRemind(ShiftHandover $handover)
+    {
+        $previous = (int) $handover->confirm_remind_message_id;
+
+        if ($previous < 1) {
+            return;
+        }
+
+        $this->supportGroup->deleteMessages([$previous]);
+    }
+
+    // ---------------------------------------------------------------
+    //  五、名單
+    // ---------------------------------------------------------------
+
+    /**
+     * 下一班當天排班的人
+     *
+     * ⚠⚠ **要用 `handover->date` 去查，不是 `now()`**：大夜班那一窗的
+     * 交接在隔天早上，排班紀錄還掛在前一天 —— `shift_handover.date`
+     * 這個欄位當初就是為了這件事存的。
+     *
+     * @param ShiftHandover $handover
+     * @return \Illuminate\Support\Collection
+     */
+    private function nextShiftUsers(ShiftHandover $handover)
+    {
+        $date = $handover->date->format('Y-m-d');
+
+        $map = $this->assignmentRepository->getShiftUserMapByDateRange($date, $date);
+        $userIds = (array) Arr::get($map, "{$date}." . (int) $handover->to_shift_id, []);
+
+        if (blank($userIds)) {
+            return collect();
+        }
+
+        return collect($this->userRepository->getMentionableByIds(array_unique($userIds)));
+    }
+
+    /**
+     * 還沒按的那幾位的 `@mention`，順便把已經不排這一班的人移出名單
+     *
+     * ⚠⚠ **這一段是防死結用的。** 「全部都要按」＋「催促沒有上限」
+     * 合起來有一個死結：某一位那天其實請假或換班了，名單卻還留著他 ——
+     * 那就永遠滿不了，而且每十分鐘催一次到天荒地老。
+     * 所以每一輪催促都拿當下的排班重新對一次。
+     *
+     * @param ShiftHandover $handover
+     * @return string 一個都不剩時回空字串
+     */
+    private function pendingMention(ShiftHandover $handover)
+    {
+        $current = $this->nextShiftUsers($handover);
+
+        $this->confirmationRepository->removeStalePending(
+            (int) $handover->id,
+            $current->pluck('id')->map('intval')->all()
+        );
+
+        $names = [];
+
+        foreach ($this->confirmationRepository->getByHandover((int) $handover->id) as $row) {
+            if (filled($row->confirmed_at)) {
+                continue;
+            }
+
+            /*
+             * ⚠ 認不出來的人**用名稱快照頂著，不要整列跳過** ——
+             * 跳過的話這一輪會以為「沒有人在等了」而把窗口收掉，
+             * 而他其實還沒確認。
+             */
+            $named = $this->mentionOne($row->user);
+
+            $names[] = filled($named)
+                ? $named
+                : (filled($row->user_name) ? (string) $row->user_name : $this->text('FALLBACK_OWNER'));
+        }
+
+        return implode(' ', $names);
+    }
+
+    /**
+     * 主管的 `@mention`（把當事人自己剔掉）
+     *
+     * ⚠⚠ **交接的人自己就是主管的情況很常見**（小團隊、組長輪班）。
+     * 不剔掉的話第 3 次提醒會變成「@他 @他 @別的主管」—— 同一個人被
+     * tag 兩次，看起來像系統壞掉。`ShiftHandoverReviewService` 線上實測
+     * 就是這樣抓到的。
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function managerMention(ShiftHandover $handover)
+    {
+        $exclude = [(int) $handover->handed_by_user_id];
+
+        foreach ($this->confirmationRepository->getByHandover((int) $handover->id) as $row) {
+            $exclude[] = (int) $row->user_id;
+        }
+
+        $usernames = [];
+
+        foreach ($this->userRepository->getManagersForMention() as $manager) {
+            if (in_array((int) $manager->id, $exclude, true)) {
+                continue;
+            }
+
+            $usernames[] = $manager->telegram_username;
+        }
+
+        return (string) TelegramUsernamePresenter::mentionLine($usernames);
+    }
+
+    // ---------------------------------------------------------------
+    //  六、文字
+    // ---------------------------------------------------------------
+
+    /**
+     * 把總覽那一則重組一次（狀態變了就要重畫）
+     *
+     * ⚠ Telegram 的 `editMessageText` 要**整則重送**，沒有「接一段上去」
+     * 的 API —— 所以 `buildSummaryText()` 必須是「同一份資料 → 同一段文字」。
+     * 文字裡摻進任何「只有發送那一刻才知道」的東西，一編輯就會被重組掉
+     * （`ShiftHandoverReviewService::buildQuestionText()` 已經踩過一次）。
+     *
+     * @param ShiftHandover $handover
+     * @return void
+     */
+    private function refreshSummary(ShiftHandover $handover)
+    {
+        $this->supportGroup->editMessage(
+            (int) $handover->summary_message_id,
+            $this->buildSummaryText($handover, (int) $handover->summary_version),
+            $this->keyboardFor($handover)
+        );
+    }
+
+    /**
+     * 總覽的完整文字
+     *
+     * @param ShiftHandover $handover
+     * @param int           $version
+     * @return string
+     */
+    private function buildSummaryText(ShiftHandover $handover, $version)
+    {
+        $text = strtr($this->text('SUMMARY_HEADER'), [
+            '{from}'    => $this->shiftName($handover->fromShift),
+            '{to}'      => $this->shiftName($handover->toShift),
+            '{version}' => $version,
+        ]);
+
+        return $text
+            . $this->notesSection($handover)
+            . $this->reviewSection($handover)
+            . $this->stageSection($handover);
+    }
+
+    /**
+     * 【交接內容】那一段
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function notesSection(ShiftHandover $handover)
+    {
+        $kinds = (array) config('constants.HANDOVER_CONFIRM.NOTE_KIND');
+        $text = $this->text('SECTION_NOTES');
+
+        foreach ($this->noteRepository->getByHandover((int) $handover->id) as $note) {
+            $template = (int) $note->kind === (int) Arr::get($kinds, 'SUPPLEMENT')
+                ? 'NOTE_LINE_SUPP'
+                : 'NOTE_LINE';
+
+            /*
+             * ⚠ **不要在這裡 `e()`。** `TelegramBotService::escapeHtml()`
+             * 會先把整段 `htmlspecialchars()` 再還原 Telegram 允許的標籤 ——
+             * 這裡先跳脫一次的話，同仁打的 `&` 會變成 `&amp;amp;`。
+             * 全專案的 Telegram 文案都是把原文直接帶進模板
+             * （見 `ShiftHandoverReviewService::buildQuestionText()`）。
+             */
+            $text .= strtr($this->text($template), [
+                '{name}' => filled($note->user_name) ? $note->user_name : $this->text('FALLBACK_OWNER'),
+                '{time}' => filled($note->created_at) ? $note->created_at->format('H:i') : '',
+                '{text}' => (string) $note->text,
+            ]);
+        }
+
+        return $text;
+    }
+
+    /**
+     * 【盤點結果】那一段
+     *
+     * ⚠ 需求方 2026-12-06 要「不用補」的那幾件**完整列出來**：
+     * 下一班知道「這幾件被看過了、判定不用交接」，跟「根本沒人注意到」
+     * 是兩回事。
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function reviewSection(ShiftHandover $handover)
+    {
+        $gaps = $this->gapRepository->getByHandover((int) $handover->id);
+
+        // 盤點沒跑過就整段不印 —— 空的標題比沒有標題更讓人困惑
+        if (blank($gaps)) {
+            return '';
+        }
+
+        $status = (array) config('constants.HANDOVER_REVIEW.STATUS');
+
+        return $this->text('SECTION_REVIEW')
+            . $this->gapLines($gaps, Arr::get($status, 'FILLED'), 'REVIEW_FILL')
+            . $this->gapLines($gaps, Arr::get($status, 'SKIPPED'), 'REVIEW_SKIP');
+    }
+
+    /**
+     * 盤點結果的一段
+     *
+     * @param \Illuminate\Support\Collection $gaps
+     * @param int                            $status
+     * @param string                         $headerKey
+     * @return string
+     */
+    private function gapLines($gaps, $status, $headerKey)
+    {
+        $matched = $gaps->filter(function ($gap) use ($status) {
+            return (int) $gap->status === (int) $status;
+        });
+
+        if (blank($matched)) {
+            return '';
+        }
+
+        $text = strtr($this->text($headerKey), ['{count}' => $matched->count()]);
+
+        foreach ($matched as $gap) {
+            $title = filled($gap->title)
+                ? $gap->title
+                : (string) config('constants.HANDOVER_REVIEW.TEXT.MANAGER_LABEL');
+
+            // 同 notesSection()：跳脫交給 escapeHtml()，這裡帶原文
+            $text .= strtr($this->text('REVIEW_LINE'), ['{title}' => $title]);
+        }
+
+        return $text;
+    }
+
+    /**
+     * 目前這一段要對誰說什麼
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function stageSection(ShiftHandover $handover)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+        $current = (int) $handover->confirm_status;
+
+        if ($current === (int) Arr::get($status, 'SUPPLEMENTING')) {
+            return strtr($this->text('SUPPLEMENTING'), [
+                '{mention}' => $this->ownerMention($handover),
+            ]);
+        }
+
+        // 還沒確認 —— 問上一班
+        if (blank($handover->from_confirmed_at)) {
+            return strtr($this->text('ASK_FROM'), ['{mention}' => $this->ownerMention($handover)]);
+        }
+
+        $text = strtr($this->text('CONFIRMED_FROM'), [
+            '{from}' => $this->shiftName($handover->fromShift),
+            '{name}' => filled($handover->handed_by_name)
+                ? $handover->handed_by_name
+                : $this->text('FALLBACK_OWNER'),
+            '{time}' => $handover->from_confirmed_at->format('H:i'),
+        ]);
+
+        if ($current === (int) Arr::get($status, 'NO_NEXT_STAFF')) {
+            return $text . strtr($this->text('NO_NEXT_STAFF'), [
+                '{to}' => $this->shiftName($handover->toShift),
+            ]);
+        }
+
+        return $text . $this->toSection($handover);
+    }
+
+    /**
+     * 下一班那一段（已確認幾位、還等誰）
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function toSection(ShiftHandover $handover)
+    {
+        $rows = $this->confirmationRepository->getByHandover((int) $handover->id);
+        $done = [];
+        $waiting = [];
+
+        foreach ($rows as $row) {
+            if (filled($row->confirmed_at)) {
+                $done[] = filled($row->user_name) ? $row->user_name : $this->text('FALLBACK_OWNER');
+
+                continue;
+            }
+
+            $named = $this->mentionOne($row->user);
+
+            $waiting[] = filled($named)
+                ? $named
+                : (filled($row->user_name) ? (string) $row->user_name : $this->text('FALLBACK_OWNER'));
+        }
+
+        // 全員都按完了
+        if (blank($waiting)) {
+            return strtr($this->text('CONFIRMED_ALL'), [
+                '{to}'   => $this->shiftName($handover->toShift),
+                '{time}' => filled($handover->to_confirmed_at)
+                    ? $handover->to_confirmed_at->format('H:i')
+                    : now()->format('H:i'),
+            ]);
+        }
+
+        $text = strtr($this->text('ASK_TO'), ['{mention}' => implode(' ', $waiting)]);
+
+        /*
+         * ⚠ 一位都還沒按的時候不印進度條 ——「已確認 0/3」是一句廢話，
+         * 而上面那一行已經把三位都 tag 出來了。
+         */
+        if (filled($done)) {
+            $text .= strtr($this->text('PROGRESS_TO'), [
+                '{done}'  => count($done),
+                '{total}' => $rows->count(),
+                '{names}' => implode('、', $done),
+            ]);
+        }
+
+        return $text . strtr($this->text('WAITING_TO'), ['{mention}' => implode(' ', $waiting)]);
+    }
+
+    // ---------------------------------------------------------------
+    //  七、按鈕排版
+    // ---------------------------------------------------------------
+
+    /**
+     * 目前這一段該掛哪些按鈕
+     *
+     * @param ShiftHandover $handover
+     * @return array|null null ＝ 不掛按鈕（流程已結束）
+     */
+    private function keyboardFor(ShiftHandover $handover)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+        $current = (int) $handover->confirm_status;
+
+        if ($current === (int) Arr::get($status, 'WAIT_FROM')) {
+            return $this->fromKeyboard($handover);
+        }
+
+        if ($current === (int) Arr::get($status, 'SUPPLEMENTING')) {
+            return $this->button('BUTTON_SUPPLEMENTED', 'SUPPLEMENTED', $handover);
+        }
+
+        if ($current === (int) Arr::get($status, 'WAIT_TO')) {
+            return $this->button('BUTTON_CONFIRM_TO', 'CONFIRM_TO', $handover);
+        }
+
+        // CONFIRMED / NO_NEXT_STAFF —— 沒有人需要再按了
+        return null;
+    }
+
+    /**
+     * 上一班那兩顆
+     *
+     * ⚠⚠ **回傳的是「列的陣列」，不要自己包 `inline_keyboard`。**
+     * `TelegramBotService::editMessageText()` / `sendMessage()` 收到之後
+     * 自己會包一層（`['inline_keyboard' => $keyboard]`）——
+     * 這裡再包一次就變成巢狀兩層，Telegram 會回 400 而**按鈕整組不見**。
+     * 形狀對齊 `ShiftHandoverReviewService::questionKeyboard()`。
+     *
+     * @param ShiftHandover $handover
+     * @return array
+     */
+    private function fromKeyboard(ShiftHandover $handover)
+    {
+        $actions = (array) config('constants.HANDOVER_CONFIRM.ACTION');
+        $prefix = (string) config('constants.HANDOVER_CONFIRM.CALLBACK');
+        $id = (int) $handover->id;
+
+        $confirm = (string) Arr::get($actions, 'CONFIRM_FROM');
+        $supplement = (string) Arr::get($actions, 'SUPPLEMENT');
+
+        return [[
+            [
+                'text'          => $this->text('BUTTON_CONFIRM_FROM'),
+                'callback_data' => "{$prefix}:{$confirm}:{$id}",
+            ],
+            [
+                'text'          => $this->text('BUTTON_SUPPLEMENT'),
+                'callback_data' => "{$prefix}:{$supplement}:{$id}",
+            ],
+        ]];
+    }
+
+    /**
+     * 單顆按鈕（一樣只回「列的陣列」，理由見 `fromKeyboard()`）
+     *
+     * @param string        $textKey
+     * @param string        $actionKey
+     * @param ShiftHandover $handover
+     * @return array
+     */
+    private function button($textKey, $actionKey, ShiftHandover $handover)
+    {
+        $action = (string) Arr::get((array) config('constants.HANDOVER_CONFIRM.ACTION'), $actionKey);
+        $prefix = (string) config('constants.HANDOVER_CONFIRM.CALLBACK');
+        $id = (int) $handover->id;
+
+        return [[[
+            'text'          => $this->text($textKey),
+            'callback_data' => "{$prefix}:{$action}:{$id}",
+        ]]];
+    }
+
+    // ---------------------------------------------------------------
+    //  八、小工具
+    // ---------------------------------------------------------------
+
+    /**
+     * 交接那個人的 `@mention`
+     *
+     * ⚠ **不能回空字串**：那句會變成「　以上是這一班的交接」，開頭空一格
+     * 而且沒有人知道是在對誰說（同 `ShiftHandoverReviewService` 的理由）。
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function ownerMention(ShiftHandover $handover)
+    {
+        $named = $this->mentionOne($this->userOf($handover->handed_by_user_id));
+
+        if (filled($named)) {
+            return $named;
+        }
+
+        return filled($handover->handed_by_name)
+            ? (string) $handover->handed_by_name
+            : $this->text('FALLBACK_OWNER');
+    }
+
+    /**
+     * 一個人的 `@mention`，沒填 Telegram 帳號就退回暱稱
+     *
+     * ⚠ 退回暱稱是刻意的：tag 不到他，但看的人至少知道在講誰。
+     * 兩層都空就回空字串，由呼叫端決定要不要補一個泛稱 ——
+     * 名單類的地方（還等誰）空字串就是「這一位認不出來」，直接略過；
+     * 單人的地方（交接人）則一定要補，否則句子會開頭空一格。
+     *
+     * @param \App\Models\User|null $user
+     * @return string
+     */
+    private function mentionOne($user)
+    {
+        if (blank($user)) {
+            return '';
+        }
+
+        $mention = TelegramUsernamePresenter::mentionLine([$user->telegram_username]);
+
+        if (filled($mention)) {
+            return $mention;
+        }
+
+        return filled($user->nickname) ? (string) $user->nickname : '';
+    }
+
+    /**
+     * 查一次就記住（同一輪裡不重查）
+     *
+     * @param int|null $userId
+     * @return \App\Models\User|null
+     */
+    private function userOf($userId)
+    {
+        $id = (int) $userId;
+
+        if ($id < 1) {
+            return null;
+        }
+
+        if (!array_key_exists($id, $this->users)) {
+            $this->users[$id] = $this->userRepository->find($id);
+        }
+
+        return $this->users[$id];
+    }
+
+    /**
+     * 班別顯示名稱（關聯撈不到時的退路）
+     *
+     * @param \App\Models\Shift|null $shift
+     * @return string
+     */
+    private function shiftName($shift)
+    {
+        if (blank($shift)) {
+            return '';
+        }
+
+        return filled($shift->display_name) ? (string) $shift->display_name : (string) $shift->name;
+    }
+
+    /**
+     * 取文案
+     *
+     * @param string $key
+     * @return string
+     */
+    private function text($key)
+    {
+        return (string) config("constants.HANDOVER_CONFIRM.TEXT.{$key}");
+    }
+}

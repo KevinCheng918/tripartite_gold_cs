@@ -35,6 +35,7 @@ class ShiftHandoverService
     private $supportGroup;
     private $staffIgnoreService;
     private $escalating;
+    private $confirmService;
 
     public function __construct(
         ShiftHandoverRepository $repository,
@@ -44,7 +45,8 @@ class ShiftHandoverService
         AppSettingService $appSettingService,
         SupportGroupService $supportGroup,
         StaffIgnoreService $staffIgnoreService,
-        EscalatingReminder $escalating
+        EscalatingReminder $escalating,
+        ShiftHandoverConfirmService $confirmService
     ) {
         $this->repository = $repository;
         $this->shiftRepository = $shiftRepository;
@@ -56,6 +58,8 @@ class ShiftHandoverService
         $this->staffIgnoreService = $staffIgnoreService;
         // 主管名單沿用求助單那一份（需求方 2026-11-08 指定）
         $this->escalating = $escalating;
+        // 交接內容落庫與總覽（2026-12-06）。這一支只負責「把話收進去」與「發動」
+        $this->confirmService = $confirmService;
     }
 
     /**
@@ -795,7 +799,58 @@ class ShiftHandoverService
             return false;
         }
 
-        return $this->markHanded($userId, $message);
+        if ($this->markHanded($userId, $message)) {
+            return true;
+        }
+
+        /*
+         * 已經交接過了 —— 這一句是**補充**（需求方 2026-12-06）。
+         *
+         * ⚠ 在這之前，交接完之後打的每一句話系統是**完全看不到的**：
+         * `markHanded()` 只在第一次發言時進得來，之後就直接 return false。
+         * 總覽要列得出「他後來補了什麼」，就得在這裡接住。
+         */
+        return $this->collectSupplement($userId, $message);
+    }
+
+    /**
+     * 交接完之後又打的那幾句，記成補充
+     *
+     * @param int   $userId
+     * @param array $message
+     * @return bool 有記到才回 true
+     */
+    private function collectSupplement($userId, array $message)
+    {
+        // 短路：功能關掉就不必查排班
+        if (!$this->confirmService->isEnabled()) {
+            return false;
+        }
+
+        /*
+         * 同 `markHanded()`：排班要從**昨天到今天**撈，大夜班的交接窗口
+         * 在隔天早上，那時他的排班紀錄還掛在前一天。
+         */
+        $shiftIds = $this->assignmentRepository->getShiftIdsByUserAndDateRange(
+            $userId,
+            now()->copy()->subDay()->format('Y-m-d'),
+            now()->format('Y-m-d')
+        );
+
+        $handover = $this->repository->findCollectingForShifts($shiftIds);
+
+        if (blank($handover)) {
+            return false;
+        }
+
+        $note = $this->confirmService->recordNote(
+            $handover,
+            $message,
+            $userId,
+            config('constants.HANDOVER_CONFIRM.NOTE_KIND.SUPPLEMENT')
+        );
+
+        return filled($note);
     }
 
     /**
@@ -856,6 +911,24 @@ class ShiftHandoverService
         );
 
         /*
+         * 交接原文落庫（需求方 2026-12-06 的「總列出來」要用）。
+         *
+         * ⚠⚠ **在這之前交接內容根本沒有存下來** —— 只當參數傳給下面那個
+         * Job，用完就丟；支援群組的訊息也沒有進 `telegram_message`。
+         * 所以這一行是「總覽」整個功能的地基，不是順手加的。
+         *
+         * ⚠ **一定要在 dispatch 之前**：佇列若是 `sync`（`.env` 可以設，
+         * 測試環境就是），Job 會當場跑完並接著判斷「可以總列了嗎」——
+         * 那時這一則還沒落庫的話，總覽會是空的而且不會再補發。
+         */
+        $this->confirmService->recordNote(
+            $handover,
+            $message,
+            $userId,
+            config('constants.HANDOVER_CONFIRM.NOTE_KIND.HANDOVER')
+        );
+
+        /*
          * 盤點他漏掉什麼，用選單問要不要補（`ShiftHandoverReviewService`）。
          *
          * ⚠ **丟背景**：比對要叫模型，幾秒到十幾秒，而這裡還在 webhook 裡
@@ -866,6 +939,16 @@ class ShiftHandoverService
          * 否則話題會被一組又一組的選單洗版。
          */
         HandoverReviewJob::dispatch($handover->id, (string) Arr::get($message, 'text', ''));
+
+        /*
+         * ⚠ **盤點關掉或比對不會跑時，總列要在這裡發動。**
+         * 只把總列掛在盤點結束的話，`HANDOVER_REVIEW.ENABLED` 一關
+         * 就等於順手關掉確認流程 —— 而那兩件事需求方從來沒說要綁在一起。
+         *
+         * 盤點有跑的話這支會因為「還有題目沒答」而不動作（`readyToSummarize()`
+         * 擋住），真正的發動點在 `ShiftHandoverReviewService`。
+         */
+        $this->confirmService->maybeStart($handover->refresh());
 
         return true;
     }

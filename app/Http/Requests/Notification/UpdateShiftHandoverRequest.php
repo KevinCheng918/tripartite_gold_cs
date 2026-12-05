@@ -40,6 +40,22 @@ class UpdateShiftHandoverRequest extends FormRequest
              * 等於每分鐘 tag 一群人直到有人交接 —— 那不是提醒，是攻擊。
              */
             'interval_minutes' => 'required|integer|min:5|max:1440',
+
+            /*
+             * 交接總覽與雙邊確認（需求方 2026-12-06）。
+             *
+             * ⚠ 放在同一個表單而不是另開一區：它是交接的第三層，
+             * 設定頁上分家的話，調間隔的人得在兩個卡片之間找。
+             */
+            'confirm_enabled' => 'nullable|boolean',
+
+            /*
+             * 沒按確認時每隔幾分鐘再催（需求方指定預設 10）。
+             *
+             * ⚠ min 同樣是 **5 而不是 1**，而且理由更強：這一段**兩邊都催**
+             * （上一班不確認也催、下一班每一位都要按），而且一樣沒有次數上限。
+             */
+            'confirm_interval_minutes' => 'required|integer|min:5|max:1440',
         ];
     }
 
@@ -54,6 +70,10 @@ class UpdateShiftHandoverRequest extends FormRequest
             'interval_minutes.integer'  => trans('notification.msg.handover_interval_invalid'),
             'interval_minutes.min'      => trans('notification.msg.handover_interval_invalid'),
             'interval_minutes.max'      => trans('notification.msg.handover_interval_invalid'),
+            'confirm_interval_minutes.required' => trans('notification.msg.handover_confirm_interval_required'),
+            'confirm_interval_minutes.integer'  => trans('notification.msg.handover_confirm_interval_invalid'),
+            'confirm_interval_minutes.min'      => trans('notification.msg.handover_confirm_interval_invalid'),
+            'confirm_interval_minutes.max'      => trans('notification.msg.handover_confirm_interval_invalid'),
         ];
     }
 }

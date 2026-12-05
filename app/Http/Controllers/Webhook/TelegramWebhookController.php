@@ -11,6 +11,7 @@ use App\Services\CreditAlertResendService;
 use App\Services\ScheduledBroadcastCommandService;
 use App\Services\TaskCreateCommandService;
 use App\Services\ScheduledReminderService;
+use App\Services\ShiftHandoverConfirmService;
 use App\Services\ShiftHandoverReviewService;
 use App\Services\ShiftHandoverService;
 use App\Services\StationCreditCommandService;
@@ -43,6 +44,7 @@ class TelegramWebhookController extends Controller
     private $botService;
     private $handoverService;
     private $handoverReviewService;
+    private $handoverConfirmService;
 
     public function __construct(
         TelegramChatService $chatService,
@@ -58,7 +60,8 @@ class TelegramWebhookController extends Controller
         CreditAlertResendService $alertResendService,
         TelegramBotService $botService,
         ShiftHandoverService $handoverService,
-        ShiftHandoverReviewService $handoverReviewService
+        ShiftHandoverReviewService $handoverReviewService,
+        ShiftHandoverConfirmService $handoverConfirmService
     ) {
         $this->chatService = $chatService;
         $this->supportService = $supportService;
@@ -88,6 +91,8 @@ class TelegramWebhookController extends Controller
         $this->handoverService = $handoverService;
         // 交接漏項選單的三種按鈕（前綴 hr:）
         $this->handoverReviewService = $handoverReviewService;
+        // 交接總覽的四種按鈕（前綴 hc:）——【確認無誤】【我要補充】【補充完了】【我已確認】
+        $this->handoverConfirmService = $handoverConfirmService;
     }
 
     /**
@@ -273,6 +278,30 @@ class TelegramWebhookController extends Controller
                 Arr::get($callback, 'message.message_id'),
                 (array) Arr::get($callback, 'from', [])
             );
+
+            return;
+        }
+
+        /*
+         * 交接總覽的【確認無誤】【我要補充】【補充完了】【我已確認】。
+         *
+         * ⚠⚠ **這一支的 `answerCallbackQuery()` 在後面，不在前面** ——
+         * 跟隔壁那幾支相反，是刻意的：它要把 service 判斷出來的那句話
+         * （「您不是這一班的接手人」「還沒看到您補充的內容」）跳給按的人看，
+         * 而 `answerCallbackQuery` **一次 callback 只能回一次**。
+         * 先回一個空的就再也補不上那句話，按的人只會看到按鈕沒反應。
+         *
+         * 代價是轉圈會多轉一下（service 會去 Telegram 編輯訊息）——
+         * 那比「被擋下來卻不知道為什麼」好。
+         */
+        if ($prefix === (string) config('constants.HANDOVER_CONFIRM.CALLBACK')) {
+            $notice = $this->handoverConfirmService->handleCallback(
+                array_slice(explode(':', $data), 1),
+                // 按的人是誰決定他能不能按 —— 上一班那三顆與下一班那一顆各有規則
+                (array) Arr::get($callback, 'from', [])
+            );
+
+            $this->botService->answerCallbackQuery(Arr::get($callback, 'id'), $notice);
 
             return;
         }

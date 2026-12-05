@@ -91,6 +91,9 @@ class ShiftHandoverReviewService
      */
     private $managers = [];
 
+    /** @var ShiftHandoverConfirmService 盤點收尾後接手的「總覽與雙邊確認」 */
+    private $confirmService;
+
     public function __construct(
         ShiftHandoverRepository $handoverRepository,
         ShiftHandoverGapRepository $gapRepository,
@@ -100,7 +103,8 @@ class ShiftHandoverReviewService
         UserRepository $userRepository,
         SupportGroupService $supportGroup,
         ClaudeCodeMatcher $matcher,
-        NoticeText $noticeText
+        NoticeText $noticeText,
+        ShiftHandoverConfirmService $confirmService
     ) {
         $this->handoverRepository = $handoverRepository;
         $this->gapRepository = $gapRepository;
@@ -114,6 +118,14 @@ class ShiftHandoverReviewService
         $this->matcher = $matcher;
         // 「已等多久」的排版跟其他幾支通知共用
         $this->noticeText = $noticeText;
+        /*
+         * 盤點收尾之後要接「總覽與雙邊確認」（2026-12-06）。
+         *
+         * ⚠ 單向相依：`ShiftHandoverConfirmService` **不認識**這一支，
+         * 它只問 `ShiftHandoverGapRepository`「答完了沒、補完了沒」——
+         * 互相注入會變成循環相依，Laravel 解不出來。
+         */
+        $this->confirmService = $confirmService;
     }
 
     /**
@@ -149,6 +161,12 @@ class ShiftHandoverReviewService
         }
 
         /*
+         * ⚠ 走到這裡代表這一輪**真的要盤**（還沒盤過、紀錄也還在）。
+         * 後面每一條路都會收尾到總覽：有題目 → 答完／補完；
+         * 沒題目 → 下面那個 `blank($gaps)` 分支。
+         */
+
+        /*
          * 「另外還有 N 件」那種補充說明要先抽出來：它不是一件具體的事，
          * **不該佔一個題號** —— 佔了就會多出一題**問不出答案的題目**
          * （沒有東西可以補，他只能卡在那裡），也不該被送去比對。
@@ -169,6 +187,15 @@ class ShiftHandoverReviewService
         $gaps = $this->persist($handover, $candidates, $covered);
 
         if (blank($gaps)) {
+            /*
+             * 一題都沒生出來 —— 盤點這一輪等於沒發生。
+             *
+             * ⚠ **這裡一定要把人交給總覽**：`ShiftHandoverConfirmService`
+             * 看到「盤點開著、但一筆 gap 都沒有」會判定成「還在排隊，再等等」
+             * 而刻意不動作 —— 少了這一行，這一班就永遠等不到總覽了。
+             */
+            $this->startConfirmFor($handoverId);
+
             return false;
         }
 
@@ -552,7 +579,36 @@ class ShiftHandoverReviewService
             '{title}' => $this->gapLabel($gap),
         ]));
 
+        /*
+         * 說要補的**都補完了**就總列（需求方 2026-12-06 選的觸發點）。
+         *
+         * ⚠ 每補一題就問一次，不是只在「我猜這是最後一題」時問 ——
+         * `maybeStart()` 自己會判斷還有沒有欠著的，由它說了算；
+         * 在這裡自己數一次就是同一條規則的第二份實作。
+         */
+        $this->startConfirmFor((int) $gap->shift_handover_id);
+
         return true;
+    }
+
+    /**
+     * 盤點收尾了，試著進入「總覽與雙邊確認」
+     *
+     * ⚠ 條件不在這裡判 —— 一律丟給 `maybeStart()`。它要看的東西
+     * （答完沒、補完沒、有沒有內容）跨了三張表，各處自己判會分岔。
+     *
+     * @param int $handoverId
+     * @return void
+     */
+    private function startConfirmFor($handoverId)
+    {
+        $handover = $this->handoverRepository->find($handoverId);
+
+        if (blank($handover)) {
+            return;
+        }
+
+        $this->confirmService->maybeStart($handover);
     }
 
     /**
@@ -1587,6 +1643,13 @@ class ShiftHandoverReviewService
             $this->handoverRepository->update($handover, [
                 'review_summary_message_id' => $messageId,
             ]);
+
+            /*
+             * 全部答完、而且**一件都不用補**的時候，總列要在這裡發動 ——
+             * 那條路不會經過 `recordFill()`（他沒有任何東西要補），
+             * 少了這一行，那幾班永遠等不到總覽。
+             */
+            $this->startConfirmFor((int) $handover->id);
 
             return true;
         }

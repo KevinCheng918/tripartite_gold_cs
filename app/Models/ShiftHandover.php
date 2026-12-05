@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -28,6 +29,15 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_reminded_at
  * @property Carbon|null $notified_next_at
  * @property int         $status            見 constants.SHIFT_HANDOVER_TOPIC.STATUS
+ * @property int|null    $summary_message_id        目前這一版總覽的 message_id
+ * @property int         $summary_version           總列過幾次；0 ＝ 還沒總列
+ * @property int         $confirm_status            見 constants.HANDOVER_CONFIRM.STATUS
+ * @property Carbon|null $from_confirmed_at
+ * @property int|null    $from_confirmed_by
+ * @property Carbon|null $to_confirmed_at           下一班**全員**確認完成的時間
+ * @property int         $confirm_remind_count      這一段催了幾次（階段轉換時歸零）
+ * @property Carbon|null $confirm_last_reminded_at
+ * @property int|null    $confirm_remind_message_id
  */
 class ShiftHandover extends Model
 {
@@ -47,6 +57,17 @@ class ShiftHandover extends Model
         'last_reminded_at'  => 'datetime',
         'notified_next_at'  => 'datetime',
         'status'            => 'integer',
+
+        // 總覽與雙邊確認（2026-12-06）
+        'summary_message_id'        => 'integer',
+        'summary_version'           => 'integer',
+        'confirm_status'            => 'integer',
+        'from_confirmed_at'         => 'datetime',
+        'from_confirmed_by'         => 'integer',
+        'to_confirmed_at'           => 'datetime',
+        'confirm_remind_count'      => 'integer',
+        'confirm_last_reminded_at'  => 'datetime',
+        'confirm_remind_message_id' => 'integer',
     ];
 
     /**
@@ -71,4 +92,28 @@ class ShiftHandover extends Model
             ->select(['id', 'name', 'display_name', 'reply_start_time', 'reply_end_time']);
     }
 
+    /**
+     * 交接內容的每一則（第一則 ＋ 之後的補充）
+     *
+     * ⚠ **照 `created_at` 排，不要照 `id`**：補充進來的順序才是人看到的順序，
+     * 而 `message_id` 是 Telegram 給的、跨群組遞增，排序意義不同。
+     *
+     * @return HasMany
+     */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(ShiftHandoverNote::class, 'shift_handover_id')
+            ->orderBy('created_at');
+    }
+
+    /**
+     * 下一班每一位的確認狀態
+     *
+     * @return HasMany
+     */
+    public function confirmations(): HasMany
+    {
+        return $this->hasMany(ShiftHandoverConfirmation::class, 'shift_handover_id')
+            ->orderBy('id');
+    }
 }

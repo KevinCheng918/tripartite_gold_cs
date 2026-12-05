@@ -384,6 +384,32 @@
                                             </small>
                                         </div>
                                     </div>
+
+                                    {{--
+                                        交接總覽與雙邊確認（2026-12-06）。
+
+                                        ⚠ 放在同一張表單裡而不是另開一區：它是交接的第三層，
+                                        分家的話調間隔的人得在兩個卡片之間找。
+                                        但開關是**獨立**的 —— 這一層兩邊都催而且沒有次數上限。
+                                    --}}
+                                    <hr>
+                                    <div class="form-check form-switch mb-3">
+                                        <input class="form-check-input" type="checkbox" id="handover-confirm-enabled">
+                                        <label class="form-check-label" for="handover-confirm-enabled">{{ trans('notification.handover_confirm_enabled') }}</label>
+                                        <small class="form-text text-muted d-block">{{ trans('notification.handover_confirm_enabled_hint') }}</small>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-6 mb-3">
+                                            <label class="form-label" for="handover-confirm-interval">{{ trans('notification.handover_confirm_interval') }}</label>
+                                            <input type="number" class="form-control" id="handover-confirm-interval" min="5" max="1440" step="1">
+                                            <small class="form-text text-muted">
+                                                {{ trans('notification.handover_confirm_interval_hint', [
+                                                    'escalate' => config('constants.HANDOVER_CONFIRM.ESCALATE_AT'),
+                                                ]) }}
+                                            </small>
+                                        </div>
+                                    </div>
+
                                     <button type="submit" class="btn btn-primary js-manage-only">{{ trans('notification.action_save') }}</button>
                                 </form>
                             </div>

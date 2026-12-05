@@ -1,0 +1,292 @@
+# 交接總覽與雙邊確認（上一班確認 → 下一班全員按鈕確認）
+
+> **狀態：已實作（v4.30，2026-12-06），待跑 migration。**
+
+## 需求（2026-12-06）
+
+> 「各班交接最後要總列出來，做確認或補充，補充完後，再總列出來確認，
+> 確認完沒問題後，在同一段話標記下一班說這是上一班的交接內容，請確認，
+> 要按下確認按鈕才叫確認，沒按的話，要提醒確認，提醒是每 10 分鐘提醒一次，
+> 直到按下確認」
+
+## 這是交接的第三層
+
+| 版本 | 管什麼 | 結束在哪 |
+|---|---|---|
+| v3.81（[[shift-handover-topic]]）| **有沒有打** —— 在話題發言就算完成，內容一個字都沒看 | 「✅ 已交接」 |
+| v4.00（[[handover-gap-review]]）| **打的內容夠不夠** —— AI 比對漏項，一題一題問 | 「🧾 交接盤點答完了」 |
+| **v4.30（本篇）** | **這一份確定了沒、下一班收到了沒** | 雙邊都按下確認 |
+
+## ⚠⚠ 最大的障礙：交接原文根本沒有存下來
+
+```php
+// 改之前的 ShiftHandoverService::markHanded()
+HandoverReviewJob::dispatch($handover->id, (string) Arr::get($message, 'text', ''));
+```
+
+交接內容**只當參數傳給背景 Job，用完就丟**。`shift_handover` 存的是
+`handed_message_id`（那則的 Telegram 編號），不是文字。而且 ——
+**支援群組的訊息沒有進 `telegram_message`**（webhook 在
+`isFromSupportChat()` 就攔掉，只在記憶體處理，見 [[shift-handover-topic]]）。
+
+更麻煩的是「補充」：`markHanded()` 只在第一次發言時進得來
+（之後 `status` 已是 `HANDED`，`findPendingForShifts()` 撈不到），
+所以他之後打的每一句話，系統**完全看不到**。
+
+> **「總列出來」要能成立，第一件事是開始把交接內容留下來。**
+> 新表 `shift_handover_note` 就是這個功能的地基，不是順手加的。
+
+## 五題裁示（2026-12-06）
+
+| 題目 | 決定 |
+|---|---|
+| 什麼時候總列 | **「要補上」的項目都補完才總列**（總列出來的是完整的一份）|
+| 上一班怎麼確認／補充 | **兩顆按鈕**：`[確認無誤]` `[我要補充]`（＋補充模式的 `[補充完了]`）|
+| 下一班誰按算數 | **下一班每一位排班的人都要按**，而且必須是下一班的人 |
+| 「不用補」的要不要列 | **完整列出來** |
+| 補充後重新總列 | **發新的一則**（標版次），舊那則撤鈕並標「已由第 N 版取代 ↓」|
+| 重新總列次數 | **不設上限** |
+| 催促規則 | 每 10 分鐘／第 3 次起 tag 主管／**上一班不按也催**／下一班沒人排就不催 |
+
+⚠ 需求方**沒有**勾「下一班回訊結束就停催」—— 所以照原話，
+**沒有次數上限也沒有時間上限，催到按下為止**（同 v3.81 的精神）。
+
+## 流程
+
+```
+（既有）交接 → 盤點一問一答 → 🧾 交接盤點答完了
+                                      ↓ 所有「要補上」的都補完了
+┌─ 🧾 交接總覽（早班 → 午班）　第 1 版 ──────────────────┐
+│  【交接內容】                                            │
+│  　mary 13:02：LV 群上游還沒回，客人在等                 │
+│  　mary 13:15（補）：#123 已經請工程看                   │
+│  【盤點結果】                                            │
+│  ✅ 補上 1 件 ／ ⏭ 判定不用補 2 件（逐條列出）           │
+│                                                          │
+│  @mary 以上是這一班的交接，請確認或補充                  │
+│  [確認無誤] [我要補充]                                   │
+└──────────────────────────────────────────────────────────┘
+      ↓ 按「我要補充」                  ↓ 按「確認無誤」
+  ✏️ 補充中（同一則，按鈕換成）        同一則接上（editMessageText）：
+  [補充完了]                            ✅ 早班 mary 已確認（13:58）
+  他直接在話題打字 → 收進 note          ———
+      ↓ 按「補充完了」                  @amy @bob
+  發**新的一則**（第 2 版）             這是上一班的交接內容，請確認
+  舊那則標「已由第 2 版取代 ↓」         ⏳ 還等：@amy @bob
+      ↓ 回到迴圈                        [我已確認]
+                                              ↓ amy 按了
+                                        ☑️ 已確認 1/2：amy
+                                        ⏳ 還等：@bob
+                                              ↓ bob 也按了
+                                        🎉 午班 全員已確認　交接完成
+```
+
+### ⚠ 「同一段話」與「發新的一則」是兩件不同的事
+
+| 動作 | 做法 | 為什麼 |
+|---|---|---|
+| 上一班確認 → 標記下一班 | **edit 同一則** | 需求方原話「在同一段話標記下一班」。內容沒變，只是多了收件人與新按鈕；分兩則的話下一班看到的是光禿禿的「請確認」，交接內容在上面某處要自己往回捲 |
+| 補充 → 重新總列 | **發新的一則** | 內容**變了**。edit 掉的話捲一遍看不出他補了什麼、改過幾輪 —— 那正是 v4.00 把整批選單改成一問一答的理由 |
+
+### ⚠ `buildSummaryText()` 必須是「同一份資料 → 同一段文字」
+
+`editMessageText` 要**整則重送**，沒有「接一段上去」的 API。所以總覽文字
+**不能摻進任何「只有發送那一刻才知道」的東西** —— 一編輯就會被重組掉。
+這個坑 [[handover-gap-review]] 的 `buildQuestionText()` 已經踩過一次。
+
+### ⚠ 補充「不用引用」，漏項補充「一定要引用」
+
+兩邊收訊息的方式**真的不一樣**，說明不能互抄：
+
+| 情境 | 怎麼補 | 為什麼 |
+|---|---|---|
+| 漏項（`HANDOVER_REVIEW`）| **要引用那一題** | 系統得知道這句話是哪一題的答案 |
+| 總覽補充（本篇）| **直接打字** | 整段都收，沒有「對到哪一題」的問題 |
+
+⚠ [[handover-gap-review]] 有過一次事故：四處說明互相矛盾，照著「直接打字」
+做的人其實系統收不到，被催到第 23 次。所以這一版在 `SUPPLEMENTING` 文案裡
+明寫「這裡不用引用，直接打就好」，並在 constants 裡註明不要抄成一樣。
+
+## 資料結構
+
+### 新表 `shift_handover_note` —— 交接內容的每一則
+
+| 欄位 | 說明 |
+|---|---|
+| `shift_handover_id` | FK，`cascadeOnDelete` |
+| `message_id` | Telegram message_id；**與 handover 組成 unique** |
+| `user_id` / `user_name` | 誰打的（FK `nullOnDelete`，所以 nullable）＋名稱快照 |
+| `text` | 原文 |
+| `kind` | 1=第一則交接　2=之後的補充 |
+
+⚠ **為什麼是一張表而不是一個 `text` 欄位**：
+1. 補充是**多則、可能多人**，接成一大段就分不出誰說了什麼。
+2. Telegram webhook **會重送** —— 有 `message_id` 才能 `firstOrCreate` 去重；
+   往字串後面接的話同一句會被貼兩次，看起來像他真的打了兩次。
+3. 「第 2 版」要講得出比上一版多了哪幾則。
+
+### 新表 `shift_handover_confirmation` —— 下一班逐人確認
+
+`(shift_handover_id, user_id)` unique，`confirmed_at` null ＝ 還在等。
+
+⚠ **`user_id` 這裡用 `cascadeOnDelete` 而不是本專案慣用的 `nullOnDelete`**：
+這一列的意義就是「**這個人**要按確認」。帳號刪掉之後要求沒有對象了，
+留著 `user_id = null` 會變成一個**永遠不可能被滿足的待確認項**，
+然後無上限地催下去。
+
+### `shift_handover` 加欄位
+
+`summary_message_id`／`summary_version`／`confirm_status`／
+`from_confirmed_at`／`from_confirmed_by`／`to_confirmed_at`／
+`confirm_remind_count`／`confirm_last_reminded_at`／`confirm_remind_message_id`
+
+`confirm_status`：0 未總列／1 待上一班／2 補充中／3 待下一班／4 已確認／5 下一班沒人
+
+## ⚠⚠ 三個真的會出事的地方
+
+### 1. 盤點是非同步的 —— 總覽會搶在它前面
+
+`markHanded()` 收完交接就問一次「可以總列了嗎」，而那一刻
+`HandoverReviewJob` 通常還在佇列裡排隊。只看「有沒有 gap」的話會判成
+「盤點沒跑」而**搶在盤點之前先把總覽發出去**，接著題目才一題一題冒出來
+—— 話題順序整個顛倒。
+
+```php
+// ShiftHandoverConfirmService::readyToSummarize()
+if (!$hasGaps) {
+    return !(bool) config('constants.HANDOVER_REVIEW.ENABLED');
+}
+```
+
+盤點**開著**就一律等它自己把人帶回來（`ShiftHandoverReviewService` 的
+**三個**收尾點都會呼叫 `maybeStart()`：補完最後一項、全部答完發總結、
+以及「一題都沒生出來」那個早退分支）。**第三個最容易漏** ——
+少了它，那一班就永遠等不到總覽。
+
+### 2. 「全部都要按」＋「沒有上限」＝ 死結
+
+某一位那天其實請假或換班了，名單卻還留著他 ——
+**永遠滿不了，而且每十分鐘催一次到天荒地老**。
+
+解法是**每一輪催促都拿當下的排班重新對一次名單**
+（`removeStalePending()`）：已經不在那一班的人直接移除。
+⚠ **只移除還沒按的** —— 按過的留著當紀錄，刪掉會讓全員數往下掉，
+看起來像有人反悔。名單被清空時直接轉 `NO_NEXT_STAFF`，不要空催。
+
+### 3. 催促計數器要在階段轉換時歸零
+
+上一班卡了 3 次已經 tag 過主管，換到下一班時若不歸零，
+**下一班第一次被催就直接 tag 主管** —— 還沒被催過一次就被升級，
+那是在罰錯人。「第 3 次」要算的是「**這一段**卡了三次」。
+`publishSummary()` / `confirmByOwner()` / `enterSupplementing()` 三處都有歸零。
+
+## 誰可以按
+
+| 按鈕 | 誰按才算 | 別人按了 |
+|---|---|---|
+| `[確認無誤]` `[我要補充]` `[補充完了]` | 打這份交接的人（`handed_by_user_id`）| 跳「這份交接不是您打的」 |
+| `[我已確認]` | 下一班當天排班的**任何一位**（但每位都要按過才收工）| 跳「您不是這一班的接手人」 |
+
+⚠ 比 `user.telegram_user_id`，**不比顯示名稱**（名稱隨時可以改）。
+
+⚠ **主管不能代按**：「下一班確認了」要能代表「接手的人真的看過了」，
+代按會讓這個保證失效。主管看到卡住可以去催人 —— 那正是第 3 次 tag 他的用意。
+
+⚠ **冪等**：Telegram 會重送 callback，同仁網路慢時也會連點。
+每一支都先看 `confirm_status` 是不是預期的那一個，不是就什麼都不做 ——
+再跑一次會把下一班名單重建、把已經按過的紀錄洗掉。
+
+⚠ `handleCallback()` **刻意不吃 `$messageId`**（跟隔壁幾支不一樣）：
+要編輯的一律是 DB 記著的 `summary_message_id`（目前這一版）。
+用按鈕所在那一則的話，萬一按到舊版就會把舊版改成新狀態，
+話題裡於是有兩則都寫著「等下一班確認」。
+
+## Webhook 的 `answerCallbackQuery` 順序相反
+
+隔壁幾支都是**先**回應再處理（停掉轉圈）。這一支是**後**回應 ——
+它要把 service 判斷出來的那句話（「您不是這一班的接手人」
+「還沒看到您補充的內容」）跳給按的人看，而
+`answerCallbackQuery` **一次 callback 只能回一次**。先回一個空的就再也
+補不上那句話，按的人只會看到按鈕沒反應。代價是轉圈多轉一下。
+
+## 催促
+
+掛在既有的 `shift:handover-remind`（已經 `everyMinute()`），
+加第三段 `remindUnconfirmed()`。
+
+| 規則 | 值 |
+|---|---|
+| 間隔 | 10 分鐘（設定頁可改，下限 5） |
+| 上限 | **沒有** |
+| 升級 | 第 3 次起連主管一起 tag（主管名單要把當事人自己剔掉）|
+| 對象 | `WAIT_FROM` 催上一班、`WAIT_TO` 催還沒按的那幾位 |
+| 例外 | 下一班沒人排班 → `NO_NEXT_STAFF`，不催 |
+
+⚠ **催促另發一則、`reply_to` 總覽那一則、不帶按鈕。**
+按鈕只有一顆、永遠在總覽那一則上 —— 每催一次多一顆的話，話題裡會有
+十幾顆長得一樣的 `[我已確認]`，而只有一顆連著正確的狀態。
+
+⚠ **發新的之前先撤掉上一則**（`confirm_remind_message_id` ＋ 新加的
+`SupportGroupService::deleteMessages()`）。沒有上限的催促不收拾，
+一個晚上就是幾十則。撤不掉不當成錯誤 —— Telegram 只讓 Bot 刪 48 小時內
+自己發的訊息，為了收拾舊提醒而讓新提醒發不出去是把順序弄反了。
+
+## 設定
+
+放在「通知設定 → 班表通知 → 班別交接」**同一張表單**（它是交接的第三層，
+分家的話調間隔的人得在兩個卡片之間找），但**開關獨立**：
+
+| key | 預設 | 說明 |
+|---|---|---|
+| `handover_confirm.enabled` | `true` | 總開關 |
+| `handover_confirm.interval_minutes` | `10` | 沒按時每隔幾分鐘再催（下限 5）|
+
+⚠ 開關要能單獨關：這一層**兩邊都催**而且沒有上限，比前兩層更會吵。
+
+## 檔案
+
+**新增**
+```
+database/migrations/2026_12_06_000001_create_shift_handover_note_table.php
+database/migrations/2026_12_06_000002_create_shift_handover_confirmation_table.php
+database/migrations/2026_12_06_000003_add_confirm_to_shift_handover_table.php
+app/Models/ShiftHandoverNote.php
+app/Models/ShiftHandoverConfirmation.php
+app/Repositories/ShiftHandoverNoteRepository.php
+app/Repositories/ShiftHandoverConfirmationRepository.php
+app/Services/ShiftHandoverConfirmService.php
+```
+
+**修改**
+```
+app/Models/ShiftHandover.php                                欄位、casts、notes/confirmations 關聯
+app/Repositories/ShiftHandoverRepository.php                COLUMNS、findCollectingForShifts、getDueForConfirmRemind、findBySummaryMessageId
+app/Services/ShiftHandoverService.php                       收第一則與補充、盤點關閉時發動總列
+app/Services/ShiftHandoverReviewService.php                 三個收尾點接手總覽
+app/Services/SupportGroupService.php                        deleteMessages()
+app/Services/AppSettingService.php                          兩個新 key
+app/Services/NotificationSettingService.php                 設定區塊與存檔
+app/Http/Controllers/Webhook/TelegramWebhookController.php  hc: 前綴（answerCallbackQuery 在後）
+app/Http/Requests/Notification/UpdateShiftHandoverRequest.php
+app/Console/Commands/ShiftHandoverRemindCommand.php         第三段催促
+config/constants.php                                        HANDOVER_CONFIRM
+resources/views/admin/notification/index.blade.php
+public/js/notification-setting.js
+resources/lang/{tw,cn,en}/notification.php
+config/changelog.php                                        v4.30
+```
+
+`config/permissionMap.php` 不動 —— 設定沿用既有的 `notification.manage`，
+Telegram 側沒有新的後台介面。
+
+## 待辦
+
+- [ ] `php artisan migrate`（三張 migration）
+- [x] `php artisan optimize`（改了 `config/constants.php`）
+- [ ] 上線後觀察第一輪：這一層兩邊都催而且沒有上限，間隔覺得吵就在設定頁調大
+
+## 相關
+
+- [[shift-handover-topic]] —— 交接本體（有沒有打、催到完成）
+- [[handover-gap-review]] —— 漏項盤點（一問一答、留下紀錄）
+- [[scheduling]] —— 班表與回訊時間

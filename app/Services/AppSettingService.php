@@ -233,6 +233,22 @@ class AppSettingService
     const KEY_SHIFT_HANDOVER_INTERVAL_MINUTES = 'shift_handover.interval_minutes';
 
     /*
+     * 交接總覽與雙邊確認（需求方 2026-12-06）。
+     *
+     * ENABLED          = 總開關，**預設開**，但要能單獨關
+     * INTERVAL_MINUTES = 沒按確認時每隔幾分鐘催一次（需求方指定 10）
+     *
+     * ⚠ **要能跟交接本身分開關掉**：這一層的催促跟 v3.81 一樣沒有次數上限，
+     * 但催的是**兩邊**（上一班不確認也催、下一班不按也催），比前兩層更會吵。
+     * 上線初期需要一個「先關掉再說」的開關，而不是連交接一起關。
+     *
+     * ⚠ **這裡一樣沒有「催幾次上限」** —— 需求方 2026-12-06 的原話是
+     * 「直到按下確認」，而且明確沒有選「下一班回訊結束就停催」。
+     */
+    const KEY_HANDOVER_CONFIRM_ENABLED          = 'handover_confirm.enabled';
+    const KEY_HANDOVER_CONFIRM_INTERVAL_MINUTES = 'handover_confirm.interval_minutes';
+
+    /*
      * 求助單逾時升級（催到第 N 次就打電話把人叫起來）。
      *
      * ENABLED       = 總開關，**預設關**（這功能會私訊人**而且會撥號**，

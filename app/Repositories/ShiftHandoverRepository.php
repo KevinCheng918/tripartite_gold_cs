@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\ShiftHandover;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 
 /**
  * 交接紀錄 Repository
@@ -22,6 +23,11 @@ class ShiftHandoverRepository
         'handed_at', 'handed_by_user_id', 'handed_by_name', 'handed_message_id',
         'review_opening_message_id', 'review_summary_message_id',
         'remind_count', 'last_reminded_at', 'notified_next_at', 'status',
+
+        // 總覽與雙邊確認（2026-12-06）
+        'summary_message_id', 'summary_version', 'confirm_status',
+        'from_confirmed_at', 'from_confirmed_by', 'to_confirmed_at',
+        'confirm_remind_count', 'confirm_last_reminded_at', 'confirm_remind_message_id',
     ];
 
     /**
@@ -213,6 +219,104 @@ class ShiftHandoverRepository
             ->where('status', config('constants.SHIFT_HANDOVER_TOPIC.STATUS.HANDED'))
             ->whereNotNull('handed_message_id')
             ->orderByDesc('handed_at')
+            ->first();
+    }
+
+    // ---------------------------------------------------------------
+    //  總覽與雙邊確認（2026-12-06）
+    // ---------------------------------------------------------------
+
+    /**
+     * 這個人所屬班別「還在收交接內容」的那一筆
+     *
+     * 他交接完之後在話題裡繼續打的每一句話都要收進 `shift_handover_note`，
+     * 這支負責回答「這句話要記到哪一個窗口」。
+     *
+     * ⚠ **條件是「已交接、而且確認流程還沒收工」**，不是只看 `HANDED`：
+     * 交接完成的紀錄會永遠留著，不限制的話，三天後他在話題裡隨口講一句
+     * 也會被接到那一筆早就結束的交接上。
+     *
+     * ⚠ 排除 `NO_NEXT_STAFF`：那一窗沒有下一班可確認，流程不會再動，
+     * 再收內容進去也沒有人會看到。
+     *
+     * @param array<int> $shiftIds 這個人今天（與昨天）排到的班別 id
+     * @return ShiftHandover|null
+     */
+    public function findCollectingForShifts(array $shiftIds)
+    {
+        if (blank($shiftIds)) {
+            return null;
+        }
+
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+
+        return ShiftHandover::query()
+            ->select(self::COLUMNS)
+            ->with(['fromShift', 'toShift'])
+            ->where('status', config('constants.SHIFT_HANDOVER_TOPIC.STATUS.HANDED'))
+            ->whereIn('confirm_status', [
+                Arr::get($status, 'NONE'),
+                Arr::get($status, 'WAIT_FROM'),
+                Arr::get($status, 'SUPPLEMENTING'),
+            ])
+            ->whereIn('from_shift_id', $shiftIds)
+            ->orderByDesc('handed_at')
+            ->first();
+    }
+
+    /**
+     * 該催「還沒確認」的那幾筆
+     *
+     * ⚠ **兩段共用這一支**：`WAIT_FROM` 催上一班、`WAIT_TO` 催下一班。
+     * 分成兩支的話，間隔與升級規則會在兩邊各寫一份，遲早分岔。
+     *
+     * ⚠ **沒有「窗口結束就不撈」的條件**（需求方 2026-12-06 沒有勾
+     * 「下一班回訊結束就停催」，原話是「直到按下確認」）——
+     * 跟 `getDueForRemind()` 同一個原則，那是刻意的。
+     *
+     * ⚠ 間隔從 `confirm_last_reminded_at` 算；還沒催過的（null）立刻就撈得到。
+     *
+     * @param int $intervalMinutes 每隔幾分鐘再催
+     * @return Collection<ShiftHandover>
+     */
+    public function getDueForConfirmRemind($intervalMinutes)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+
+        return ShiftHandover::query()
+            ->select(self::COLUMNS)
+            ->with(['fromShift', 'toShift'])
+            ->whereIn('confirm_status', [Arr::get($status, 'WAIT_FROM'), Arr::get($status, 'WAIT_TO')])
+            ->where(function ($query) use ($intervalMinutes) {
+                $query->whereNull('confirm_last_reminded_at')
+                    ->orWhere(
+                        'confirm_last_reminded_at',
+                        '<=',
+                        now()->copy()->subMinutes($intervalMinutes)
+                    );
+            })
+            ->orderBy('window_start')
+            ->get();
+    }
+
+    /**
+     * 用總覽那一則的 message_id 反查
+     *
+     * 按鈕的 `callback_data` 只帶 handover id，這支是給「引用總覽」那條路用的。
+     *
+     * @param int $messageId
+     * @return ShiftHandover|null
+     */
+    public function findBySummaryMessageId($messageId)
+    {
+        if ((int) $messageId < 1) {
+            return null;
+        }
+
+        return ShiftHandover::query()
+            ->select(self::COLUMNS)
+            ->with(['fromShift', 'toShift'])
+            ->where('summary_message_id', (int) $messageId)
             ->first();
     }
 }

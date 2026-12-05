@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\ShiftHandoverConfirmService;
 use App\Services\ShiftHandoverReviewService;
 use App\Services\ShiftHandoverService;
 use Illuminate\Console\Command;
@@ -29,11 +30,16 @@ class ShiftHandoverRemindCommand extends Command
     protected $description = '交接窗口到了就在交接話題 tag 上下兩班，沒交接就一直催';
 
     /**
-     * @param ShiftHandoverService $handoverService
+     * @param ShiftHandoverService        $handoverService 交接本身（有沒有打）
+     * @param ShiftHandoverReviewService  $reviewService   漏項（說要補卻沒補）
+     * @param ShiftHandoverConfirmService $confirmService  總覽（兩邊都還沒按確認）
      * @return int
      */
-    public function handle(ShiftHandoverService $handoverService, ShiftHandoverReviewService $reviewService)
-    {
+    public function handle(
+        ShiftHandoverService $handoverService,
+        ShiftHandoverReviewService $reviewService,
+        ShiftHandoverConfirmService $confirmService
+    ) {
         /*
          * ⚠⚠ **兩件事要各自判斷、不要一起短路。**
          *
@@ -59,6 +65,22 @@ class ShiftHandoverRemindCommand extends Command
 
         if ($filled > 0) {
             $this->info("已催 {$filled} 筆交接補充");
+        }
+
+        /*
+         * 總覽還沒按確認的，催一輪（需求方 2026-12-06：
+         * 「每 10 分鐘提醒一次，直到按下確認」）。
+         *
+         * ⚠ **第三個總開關**（`HANDOVER_CONFIRM.ENABLED`）—— 跟上面兩件事
+         * 一樣各自判斷。這一支自己會短路，每分鐘呼叫的成本是一次設定讀取。
+         *
+         * ⚠ 催的是**兩邊**：上一班不按「確認無誤」也催，不是只催下一班
+         * （需求方 2026-12-06 加選）。上一班卡住的話整個流程到不了下一班。
+         */
+        $unconfirmed = $confirmService->remindUnconfirmed();
+
+        if ($unconfirmed > 0) {
+            $this->info("已催 {$unconfirmed} 筆交接確認");
         }
 
         return 0;

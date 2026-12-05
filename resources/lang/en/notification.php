@@ -122,6 +122,14 @@ return [
     'handover_interval_hint' => '⚠ **There is no cap** — it keeps nagging until someone from that shift posts in the handover topic (with nothing to hand over, a one-word "none" ends it). So this number is the only control over how noisy it gets; do not set it too low. Managers are tagged as well from reminder :escalate onward.',
     'handover_topic_missing' => '"Shift Handover" is not ticked on any topic yet (see the "Support Group & Topics" tab) — until it is, this feature stays inactive, so it never nags in the group\'s main area about something that cannot be completed there.',
 
+    // Handover summary and two-sided confirmation (2026-12-06). The hints must
+    // spell out: both sides are chased, there is no cap, and EVERY person on the
+    // next shift has to press.
+    'handover_confirm_enabled'      => 'Enable handover summary and confirmation',
+    'handover_confirm_enabled_hint' => 'Once the handover (including any additions) is done, the system posts the whole handover as one summary, asks the outgoing shift to press "Looks right", then tags the incoming shift in that same message to press "I have read it". ⚠ This is **on by default**, but it is noisier than the layer above (both sides get chased, with no cap) — turn just this one off if you need quiet; the handover reminder itself is unaffected.',
+    'handover_confirm_interval'      => 'Minutes between confirmation reminders',
+    'handover_confirm_interval_hint' => '⚠ **No cap on the number of reminders**, and **both sides are chased**: the outgoing shift until they press "Looks right", the incoming shift until they press "I have read it". ⚠ **Every** rostered person on the incoming shift must press, not just one of them — a shift of three means three presses before it stops. Managers are tagged in from reminder :escalate onwards.',
+
     // ===== Auto Reply Auto-Resume =====
     /*
      * Auto-resume for auto reply (requested 2026-11-07).
@@ -383,6 +391,8 @@ return [
         'handover_lead_invalid'      => 'Lead time must be between 1 and 60 minutes',
         'handover_interval_required' => 'Please enter the repeat interval',
         'handover_interval_invalid'  => 'Repeat interval must be between 5 and 1440 minutes (this feature has no reminder cap, so under 5 minutes is not accepted)',
+        'handover_confirm_interval_required' => 'Please enter how many minutes between confirmation reminders',
+        'handover_confirm_interval_invalid'  => 'Confirmation reminder interval must be between 5 and 1440 minutes (both sides are chased with no cap, so under 5 minutes is not accepted)',
 
         'resume_minutes_required' => 'Please enter the default idle minutes',
         'resume_minutes_range'    => 'Default idle minutes must be between :min and :max',

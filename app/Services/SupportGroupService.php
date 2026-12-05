@@ -274,6 +274,32 @@ class SupportGroupService
     }
 
     /**
+     * 刪掉支援群組裡的幾則訊息
+     *
+     * 給「會重複發、而且沒有次數上限」的催促用 —— 發新的之前先撤掉上一則，
+     * 不然一個晚上就是幾十則一模一樣的提醒疊在話題裡。
+     *
+     * ⚠ **撤不掉不要當成錯誤**：Telegram 只讓 Bot 刪 48 小時內自己發的訊息，
+     * 過期的本來就刪不掉。`deleteMessages()` 自己會寫 warning log，
+     * 這裡不另外拋例外 —— 為了收拾一則舊提醒而讓新的提醒發不出去，
+     * 是把順序弄反了。
+     *
+     * @param array<int> $messageIds
+     * @return void
+     */
+    public function deleteMessages(array $messageIds)
+    {
+        $chatId = $this->chatId();
+
+        if (blank($chatId) || blank($messageIds)) {
+            return;
+        }
+
+        $this->switchBot();
+        $this->botService->deleteMessages($chatId, $messageIds);
+    }
+
+    /**
      * 切換到支援群組所屬的 Bot
      *
      * 設定頁用下拉選 system，沒選就用 .env 的預設 bot。

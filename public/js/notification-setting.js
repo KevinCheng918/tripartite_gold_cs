@@ -924,6 +924,10 @@
         document.getElementById('handover-lead').value = handover.lead_minutes;
         document.getElementById('handover-interval').value = handover.interval_minutes;
 
+        // 總覽與雙邊確認（2026-12-06）—— 同一張表單，但開關是獨立的
+        document.getElementById('handover-confirm-enabled').checked = !!handover.confirm_enabled;
+        document.getElementById('handover-confirm-interval').value = handover.confirm_interval_minutes;
+
         /*
          * 沒勾交接話題的話整個功能不會動作（服務端會短路）——
          * 不講的話，使用者會看到開關是開的卻什麼都沒發生。
@@ -939,6 +943,7 @@
             var handover = settings.shift_handover || {};
             var lead = parseInt(document.getElementById('handover-lead').value, 10);
             var interval = parseInt(document.getElementById('handover-interval').value, 10);
+            var confirmInterval = parseInt(document.getElementById('handover-confirm-interval').value, 10);
 
             submit('/admin/notification/ajax-update-shift-handover', {
                 /*
@@ -949,11 +954,17 @@
                 enabled: document.getElementById('handover-enabled').checked ? 1 : 0,
                 // 空白或非數字時退回後端給的值，不要自己寫死一個數字
                 lead_minutes: lead || handover.lead_minutes,
-                interval_minutes: interval || handover.interval_minutes
+                interval_minutes: interval || handover.interval_minutes,
+
+                // 總覽與雙邊確認（同一張表單，獨立開關，理由同上）
+                confirm_enabled: document.getElementById('handover-confirm-enabled').checked ? 1 : 0,
+                confirm_interval_minutes: confirmInterval || handover.confirm_interval_minutes
             }, event.target.querySelector('button[type="submit"]'), function () {
                 settings.shift_handover.enabled = document.getElementById('handover-enabled').checked;
                 settings.shift_handover.lead_minutes = lead || handover.lead_minutes;
                 settings.shift_handover.interval_minutes = interval || handover.interval_minutes;
+                settings.shift_handover.confirm_enabled = document.getElementById('handover-confirm-enabled').checked;
+                settings.shift_handover.confirm_interval_minutes = confirmInterval || handover.confirm_interval_minutes;
             });
         });
     }
