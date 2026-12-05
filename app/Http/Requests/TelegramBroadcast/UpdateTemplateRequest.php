@@ -3,6 +3,7 @@
 namespace App\Http\Requests\TelegramBroadcast;
 
 use App\Http\Requests\Concerns\BlocksExecutableUploads;
+use App\Http\Requests\Concerns\ValidatesProjectAccess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -19,6 +20,7 @@ use Illuminate\Validation\Rule;
 class UpdateTemplateRequest extends FormRequest
 {
     use BlocksExecutableUploads;
+    use ValidatesProjectAccess;
 
     public function authorize()
     {
@@ -41,6 +43,20 @@ class UpdateTemplateRequest extends FormRequest
                 'max:' . StoreTemplateRequest::$codeMax,
                 Rule::unique('broadcast_template', 'code')->ignore($this->route('template')),
             ],
+            /*
+             * 所屬專案（需求方 2026-12-05）。跟新增同一條規則 ——
+             * 編輯放寬的話，舊公告可以靠「改一次」繞過必選。
+             *
+             * ⚠ 這也擋掉「把公告搬到自己碰不到的專案」：搬完自己就看不到了，
+             * 而且不會有任何錯誤訊息，看起來像資料消失。
+             */
+            'project_id' => [
+                'required',
+                'integer',
+                'exists:project,id',
+                $this->accessibleProjectRule('broadcast.msg.project_no_access'),
+            ],
+
             'title'    => 'required|string|max:' . StoreTemplateRequest::$titleMax,
             'content'  => 'required|string|max:4096',
 
@@ -68,6 +84,8 @@ class UpdateTemplateRequest extends FormRequest
             'code.required'    => trans('broadcast.msg.code_required'),
             'code.max'         => trans('broadcast.msg.code_too_long', ['value' => StoreTemplateRequest::$codeMax]),
             'code.unique'      => trans('broadcast.msg.code_duplicated'),
+            'project_id.required' => trans('broadcast.msg.project_required'),
+            'project_id.exists'   => trans('broadcast.msg.project_not_found'),
             'title.required'   => trans('broadcast.msg.title_required'),
             'title.max'        => trans('broadcast.msg.title_too_long', ['value' => StoreTemplateRequest::$titleMax]),
             'content.required' => trans('broadcast.msg.content_required'),

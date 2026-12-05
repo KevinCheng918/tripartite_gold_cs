@@ -136,7 +136,18 @@ class ScheduledBroadcastCommandService
             foreach ($codes as $code) {
                 $template = $this->templateRepository->findByCode($code);
 
-                if (blank($template)) {
+                /*
+                 * ⚠ **查不到與碰不到回同一句「找不到這個公告編號」**
+                 * （需求方 2026-12-05：公告要分專案，沒參與就看不到）。
+                 *
+                 * 分開講會變成「這個編號存在，但你看不到」—— 那本身就是
+                 * 一筆情報，等於讓人用猜編號的方式問出別專案有哪些公告。
+                 *
+                 * ⚠ 這一關**不能只靠 `telegram_chat.broadcast`**：那只回答
+                 * 「能不能發公告」。少了它，一句話就能把別專案的公告
+                 * 送進客戶群組。
+                 */
+                if (!$this->broadcastService->canTouchTemplate($user, $template)) {
                     $missing[] = $code;
 
                     continue;
@@ -146,7 +157,7 @@ class ScheduledBroadcastCommandService
             }
 
             if (filled($missing)) {
-                $this->replyTemplateNotFound($missing, $threadId);
+                $this->replyTemplateNotFound($missing, $user, $threadId);
 
                 return true;
             }
@@ -519,16 +530,21 @@ class ScheduledBroadcastCommandService
     /**
      * 找不到範本時，把現有的代號列出來
      *
-     * @param array<string> $missing  查不到的代號（全部列出來，不要只講第一個）
-     * @param int|null      $threadId
+     * ⚠ **只列他看得到的那些**（需求方 2026-12-05）。用 `getAll()` 的話，
+     * 這句「可用的編號有：…」會把所有專案的公告編號一次抄給他 ——
+     * 前面才剛擋掉「碰不到的當作查無此編號」，這裡又從後門講出去。
+     *
+     * @param array<string>    $missing  查不到的代號（全部列出來，不要只講第一個）
+     * @param \App\Models\User $user     下指令的人
+     * @param int|null         $threadId
      * @return void
      */
-    private function replyTemplateNotFound(array $missing, $threadId)
+    private function replyTemplateNotFound(array $missing, $user, $threadId)
     {
         $config = (array) config('constants.BROADCAST_COMMAND');
         $codes = [];
 
-        foreach ($this->templateRepository->getAll() as $template) {
+        foreach ($this->templateRepository->getVisibleTo($user) as $template) {
             if (filled($template->code)) {
                 $codes[] = (string) $template->code;
             }

@@ -210,7 +210,18 @@ public/js/broadcast.js
 resources/lang/{tw,cn,en}/broadcast.php
 ```
 
+## 所屬專案與版號排序（2026-12-05）
+
+公告加了 `project_id`，可見範圍改照「參與專案」過濾，清單排序從字串排序
+改成「專案 → 版號」自然排序 —— 見 [[broadcast-template-project]]。
+
+⚠ 那次也推翻了這份文件的兩條敘述：
+- 「列表改成**依公告編號排序**」→ 現在是**專案 → 版號**，而且排序在 PHP 做
+  （`strnatcasecmp`），不再是 `orderByRaw('code IS NULL, code ASC')`。
+- 「搜尋範圍是編號 + 標題」仍然成立，但**專案另外有一個下拉篩選**，兩者疊加。
+
 ## 相關
 
+- [[broadcast-template-project]] —— 所屬專案、可見範圍、版號排序
 - [[broadcast]] —— 群發公告本體
 - [[telegram-upload-limit]] —— 附件 50MB 是 Bot API 的硬上限

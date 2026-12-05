@@ -35,6 +35,25 @@ class BroadcastTemplateResource extends JsonResource
             'id'         => $this->id,
             // 既有資料可能還沒補編號，前端顯示「-」
             'code'       => $this->code,
+
+            /*
+             * 所屬專案（需求方 2026-12-05）。
+             *
+             * ⚠ 名稱與 id **兩個都要回**：名稱給表格顯示，id 給編輯視窗的
+             * 下拉與列表的專案篩選比對。只回名稱的話，改名過的專案會對不上；
+             * 只回 id 的話，表格得在前端再查一次專案清單。
+             *
+             * ⚠ `project_disabled` 是給編輯視窗用的：下拉只列啟用專案，
+             * 掛在已停用專案的那一則要把自己的專案補進選項並標「（已停用）」——
+             * 少了這個旗標，瀏覽器會自動選中第一項，使用者只是改個標題，
+             * 專案就被偷偷換掉了。
+             */
+            'project_id'       => $this->project_id,
+            'project_name'     => filled($this->project) ? $this->project->name : null,
+            'project_disabled' => filled($this->project)
+                ? ((int) $this->project->status !== (int) config('constants.PROJECT.STATUS.ACTIVE'))
+                : false,
+
             'title'      => $this->title,
             'content'    => $this->content,
             'image_urls' => $this->attachments($this->image_urls),

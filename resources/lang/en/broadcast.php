@@ -22,6 +22,17 @@ return [
     'template_code'        => 'Reference',
     'template_code_hint'   => 'Your own reference, must be unique; like the title, customers never see it',
     'template_code_ph'     => 'e.g. 2026-001',
+
+    // Owning project (2026-12-05). The hint must say it does NOT narrow the
+    // send targets — stations are not tied to projects.
+    'template_project'          => 'Project',
+    'template_project_hint'     => 'Used for grouping and for who can see this announcement; it does not limit the send targets',
+    'template_project_pick'     => 'Select a project',
+    'template_project_all'      => 'All projects',
+    'template_project_none'     => 'Unassigned',
+    'template_project_disabled' => ' (disabled)',
+    'template_project_unavailable' => 'You are not a member of any project yet. Please have a project assigned to your account before filing an announcement.',
+    'template_project_empty'    => 'No announcements in this project yet',
     'template_title'       => 'Title',
     'template_title_hint'  => 'For identifying it in the back office only; customers never see it',
     'template_title_ph'    => 'e.g. Mid-Autumn holiday notice',
@@ -97,6 +108,10 @@ return [
         'code_required'    => 'Reference is required',
         'code_too_long'    => 'Reference cannot exceed :value characters',
         'code_duplicated'  => 'That reference is already taken, please use another one',
+        'project_required'   => 'Please select a project',
+        'project_not_found'  => 'That project no longer exists, please pick another one',
+        'project_no_access'  => 'You are not a member of that project, so this announcement cannot be filed under it. Please have the project assigned to your account first.',
+        'template_no_access' => 'You are not a member of the project this announcement belongs to',
         'title_required'   => 'Title is required',
         'title_too_long'   => 'Title cannot exceed :value characters',
         'template_saved'   => 'Announcement saved',

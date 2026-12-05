@@ -109,6 +109,43 @@ class ProjectRepository
     }
 
     /**
+     * 這個人能選的啟用專案（下拉選單用）
+     *
+     * ⚠ 「啟用」與「看得到」**兩個條件都要**：
+     *
+     * - 只篩啟用（`getActive()`）→ 下拉列出他碰不到的專案，等於把專案清單
+     *   洩出去，而且選了會被後端擋下來，他不會知道為什麼。
+     * - 只篩看得到（`getVisibleTo()`）→ 已經停用的專案還在下拉裡，
+     *   新資料會一直掛到停掉的專案上。
+     *
+     * ⚠ 判準仍然借 `User::canAccessProject()`（透過 `projectIdList()`），
+     * 不另外寫一份 —— 見 `getVisibleTo()` 的註解。
+     *
+     * @param \App\Models\User $user
+     * @return Collection
+     */
+    public function getActiveVisibleTo($user)
+    {
+        $query = Project::query()
+            ->select(['id', 'name'])
+            ->where('status', config('constants.PROJECT.STATUS.ACTIVE'))
+            ->orderBy('name');
+
+        if ($user->isAdmin()) {
+            return $query->get();
+        }
+
+        $projectIds = $user->projectIdList();
+
+        // 短路：一個都沒勾就不必下查詢（回空集合，不是「不限制」）
+        if (blank($projectIds)) {
+            return new Collection();
+        }
+
+        return $query->whereIn('id', $projectIds)->get();
+    }
+
+    /**
      * 依 ID 查詢
      *
      * @param int $id

@@ -165,8 +165,19 @@
             <div class="main-card mb-3 card">
                 <div class="card-header d-flex align-items-center flex-wrap gap-2">
                     <span class="fw-bold"><i class="fas fa-file-alt me-2 text-muted"></i>{{ trans('broadcast.tab_template') }}</span>
+                    {{--
+                        專案篩選（需求方 2026-12-05）。
+
+                        ⚠ 選項由 JS 從清單裡現有的專案組出來，**不是**吃後端
+                        送來的 `$projects`：那一份只有「啟用」的專案，掛在
+                        已停用專案上的公告會篩不到 —— 選不到的篩選等於沒有。
+
+                        ⚠ 跟關鍵字搜尋是**疊加**（專案 AND 關鍵字），不互相取代。
+                    --}}
+                    <select class="form-select form-select-sm ms-auto" id="template-project-filter" style="width:11rem"></select>
+
                     {{-- 搜尋不包在 @can 裡：沒有建檔權限的人也看得到清單（清單綁 broadcast） --}}
-                    <div class="input-group input-group-sm ms-auto" style="width:16rem">
+                    <div class="input-group input-group-sm" style="width:16rem">
                         <span class="input-group-text"><i class="fas fa-search"></i></span>
                         <input type="text" class="form-control" id="template-search"
                                placeholder="{{ trans('broadcast.template_search') }}" autocomplete="off">
@@ -187,6 +198,8 @@
                             <thead class="thead-gold">
                                 <tr>
                                     <th class="col-tight">{{ trans('broadcast.template_code') }}</th>
+                                    {{-- 專案緊接在編號後面：兩個一起看才讀得出「這是哪一組公告」 --}}
+                                    <th class="col-tight">{{ trans('broadcast.template_project') }}</th>
                                     <th>{{ trans('broadcast.template_title') }}</th>
                                     <th>{{ trans('broadcast.field_content') }}</th>
                                     <th class="col-num">{{ trans('broadcast.template_attachments') }}</th>
@@ -435,13 +448,32 @@
                         <input type="hidden" id="tpl-id">
 
                         <div class="row">
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-3 mb-3">
                                 <label class="form-label" for="tpl-code">{{ trans('broadcast.template_code') }} <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="tpl-code" maxlength="32"
                                        placeholder="{{ trans('broadcast.template_code_ph') }}" required>
                                 <small class="form-text text-muted">{{ trans('broadcast.template_code_hint') }}</small>
                             </div>
-                            <div class="col-md-8 mb-3">
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label" for="tpl-project-id">{{ trans('broadcast.template_project') }} <span class="text-danger">*</span></label>
+                                {{--
+                                    選項由 JS 填（見 `fillProjectSelect()`）。
+
+                                    ⚠ 編輯一則掛在**已停用**專案的公告時，要把它自己的
+                                    專案補進選項並標「（已停用）」—— 下拉只放啟用專案的話
+                                    找不到對應值，瀏覽器會自動選中第一項，使用者只是改個
+                                    標題，專案就被偷偷換掉了，而且不會有任何提示。
+                                --}}
+                                <select class="form-select" id="tpl-project-id" required></select>
+                                {{--
+                                    一個專案都沒參與的人下拉會是空的。不講的話他只會
+                                    一直收到「請選擇所屬專案」，而那個下拉裡根本沒有東西可選。
+                                --}}
+                                <small class="form-text text-danger d-none" id="tpl-project-unavailable">{{ trans('broadcast.template_project_unavailable') }}</small>
+                                {{-- 一定要講：站台並不掛專案，選了專案不會限縮發送對象 --}}
+                                <small class="form-text text-muted">{{ trans('broadcast.template_project_hint') }}</small>
+                            </div>
+                            <div class="col-md-5 mb-3">
                                 <label class="form-label" for="tpl-title">{{ trans('broadcast.template_title') }} <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="tpl-title" maxlength="100"
                                        placeholder="{{ trans('broadcast.template_title_ph') }}" required>
@@ -919,6 +951,28 @@ $(function () {
     var canManageTemplate = @json(Auth::user()->hasPermission('telegram_chat.broadcast_template'));
 
     /**
+     * 建檔視窗可以選的專案（啟用 ∩ 這個人看得到）
+     *
+     * ⚠ 不是「全部啟用專案」—— 列出他碰不到的等於把專案清單洩出去，
+     * 而且選了會被後端擋下來，他不會知道為什麼（見
+     * `ProjectRepository::getActiveVisibleTo()`）。
+     *
+     * @type {Array} [{id, name}]
+     */
+    var templateProjects = @json($projects);
+
+    /**
+     * 表格裡的欄位數（空狀態的 colspan 要跟著走）
+     *
+     * ⚠ 寫成變數而不是散在各處的字面值：加「專案」欄時原本有三處
+     * 寫死 `canManageTemplate ? 7 : 6`，漏掉任何一處，空狀態那一列就會
+     * 短一格、排版歪掉。
+     *
+     * @type {number}
+     */
+    var templateColumnCount = canManageTemplate ? 8 : 7;
+
+    /**
      * 載入範本清單
      *
      * 發送分頁的下拉與公告管理分頁的表格共用同一份資料 ——
@@ -928,7 +982,7 @@ $(function () {
      */
     function loadTemplates(after) {
         // 重載時先擺一列「載入中」—— 空白的表格看起來像壞掉或沒資料
-        $('#template-list').html('<tr><td colspan="' + (canManageTemplate ? 7 : 6) + '" class="table-empty">'
+        $('#template-list').html('<tr><td colspan="' + templateColumnCount + '" class="table-empty">'
             + '<i class="fas fa-spinner fa-spin me-1"></i>' + @json(trans('common.loading')) + '</td></tr>');
 
         $.ajax({
@@ -936,12 +990,14 @@ $(function () {
             headers: { 'X-CSRF-TOKEN': csrfToken },
             success: function (body) {
                 templates = body.data || [];
+                // 專案篩選的選項來自清單本身，資料換了就要重組（否則會留著已經沒有公告的專案）
+                renderProjectFilter();
                 renderTemplateList();
                 renderTemplateOptions();
                 if (after) { after(); }
             },
             error: function () {
-                $('#template-list').html('<tr><td colspan="' + (canManageTemplate ? 7 : 6) + '" class="table-empty text-danger">'
+                $('#template-list').html('<tr><td colspan="' + templateColumnCount + '" class="table-empty text-danger">'
                     + BC_I18N.msg.template_failed + '</td></tr>');
             }
         });
@@ -958,21 +1014,43 @@ $(function () {
     var templateKeyword = '';
 
     /**
-     * 關鍵字過濾
+     * 公告管理分頁的專案篩選
      *
-     * 需求是搜公告編號，標題一起認 —— 成本相同，而「打了標題卻搜不到」
-     * 會被當成壞掉。大小寫不計（編號常是 `AD-01` 這種）。
+     * `''` ＝ 全部專案、`'none'` ＝ 未指定、其餘是 project_id 的字串。
+     *
+     * ⚠ 用 `'none'` 這個字串而不是 `null`：`<option value="">` 已經是
+     * 「全部」了，未指定需要一個分得開的值 —— 兩者都當成空值的話，
+     * 使用者永遠篩不出待補的那幾筆。
+     *
+     * @type {string}
+     */
+    var templateProjectFilter = '';
+
+    /**
+     * 專案 + 關鍵字過濾（兩個條件疊加）
+     *
+     * 關鍵字的範圍是**編號 + 標題**，不含專案名稱 —— 專案有自己的下拉，
+     * 兩種篩法混在一起的話，「打了專案名」與「選了專案」會得到不同結果。
      *
      * @returns {Array}
      */
     function filteredTemplates() {
+        var rows = templates;
+
+        if (templateProjectFilter === 'none') {
+            rows = rows.filter(function (t) { return !t.project_id; });
+        } else if (templateProjectFilter !== '') {
+            // 下拉的 value 是字串，project_id 是數字 —— 轉過再比，不要用 ==
+            rows = rows.filter(function (t) { return String(t.project_id) === templateProjectFilter; });
+        }
+
         if (blankKeyword()) {
-            return templates;
+            return rows;
         }
 
         var kw = templateKeyword;
 
-        return templates.filter(function (t) {
+        return rows.filter(function (t) {
             var code = (t.code || '').toLowerCase();
             var title = (t.title || '').toLowerCase();
 
@@ -985,19 +1063,79 @@ $(function () {
         return templateKeyword.length === 0;
     }
 
+    /**
+     * 組專案篩選的選項
+     *
+     * ⚠ 選項來自**清單裡實際出現過的專案**，不是後端那份啟用專案清單：
+     * 掛在已停用專案上的公告也要篩得到，否則那幾筆只能靠捲動找。
+     *
+     * ⚠ 重組之後要把目前選的值放回去 —— 不放回去的話，新增／刪除一則公告
+     * 就會把篩選重置成「全部」，看起來像自己跳掉了。
+     */
+    function renderProjectFilter() {
+        var seen = {};
+        var options = [];
+        var hasUnassigned = false;
+
+        templates.forEach(function (t) {
+            if (!t.project_id) { hasUnassigned = true; return; }
+
+            if (!seen[t.project_id]) {
+                seen[t.project_id] = true;
+                options.push({ id: String(t.project_id), name: t.project_name || '-' });
+            }
+        });
+
+        options.sort(function (a, b) { return a.name.localeCompare(b.name); });
+
+        var html = '<option value="">' + escapeHtml(BC_I18N.template_project_all) + '</option>';
+
+        options.forEach(function (p) {
+            html += '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + '</option>';
+        });
+
+        // 未指定擺最後：那是一群等著被補的舊資料，不該排在真正的專案前面
+        if (hasUnassigned) {
+            html += '<option value="none">' + escapeHtml(BC_I18N.template_project_none) + '</option>';
+        }
+
+        var $select = $('#template-project-filter').html(html);
+
+        // 選中的專案可能已經沒有公告了（剛被刪掉）—— 那就退回「全部」
+        if ($select.find('option[value="' + templateProjectFilter + '"]').length === 0) {
+            templateProjectFilter = '';
+        }
+
+        $select.val(templateProjectFilter);
+    }
+
     /** 公告管理分頁的表格 */
     function renderTemplateList() {
         var $tbody = $('#template-list');
-        var cols = canManageTemplate ? 7 : 6;
         var rows = filteredTemplates();
 
         if (!rows.length) {
-            // 「一筆都沒建」與「搜不到」是兩件事，訊息要分開 ——
-            // 搜不到卻寫「尚無公告」會讓人以為資料不見了
-            var emptyText = blankKeyword() ? BC_I18N.template_empty : BC_I18N.template_search_empty;
-            var emptyIcon = blankKeyword() ? 'fa-inbox' : 'fa-search';
+            /*
+             * 空狀態有三種，訊息要分開 —— 寫成同一句會讓人以為資料不見了：
+             *
+             * | 情況 | 訊息 |
+             * |---|---|
+             * | 一筆都沒建 | 還沒有建檔的公告 |
+             * | 只選了專案 | 這個專案還沒有公告 |
+             * | 有打關鍵字 | 找不到符合的公告 |
+             */
+            var emptyText = BC_I18N.template_empty;
+            var emptyIcon = 'fa-inbox';
 
-            $tbody.html('<tr><td colspan="' + cols + '" class="table-empty"><i class="fas ' + emptyIcon + '"></i>' + emptyText + '</td></tr>');
+            if (!blankKeyword()) {
+                emptyText = BC_I18N.template_search_empty;
+                emptyIcon = 'fa-search';
+            } else if (templateProjectFilter !== '') {
+                emptyText = BC_I18N.template_project_empty;
+                emptyIcon = 'fa-folder-open';
+            }
+
+            $tbody.html('<tr><td colspan="' + templateColumnCount + '" class="table-empty"><i class="fas ' + emptyIcon + '"></i>' + emptyText + '</td></tr>');
             return;
         }
 
@@ -1009,6 +1147,17 @@ $(function () {
             html += '<tr>';
             // 既有資料可能還沒補編號
             html += '<td class="col-tight">' + (t.code ? escapeHtml(t.code) : '-') + '</td>';
+
+            /*
+             * 未指定的標紅字 —— 這一欄是後來才加的，既有公告還沒歸類。
+             * 畫成跟其他列一樣的灰字就沒有人會去補。
+             */
+            if (t.project_id) {
+                html += '<td class="col-tight">' + escapeHtml(t.project_name || '-') + '</td>';
+            } else {
+                html += '<td class="col-tight"><span class="text-danger">' + escapeHtml(BC_I18N.template_project_none) + '</span></td>';
+            }
+
             html += '<td><span class="cell-stack__main">' + escapeHtml(t.title) + '</span></td>';
             // 內容只給摘要 —— 整段貼進表格會把其他欄位擠掉
             html += '<td><span class="text-muted">' + escapeHtml(summarize(t.content)) + '</span></td>';
@@ -1047,16 +1196,46 @@ $(function () {
         return $('<span>').text(value === null || value === undefined ? '' : value).html();
     }
 
-    /** 發送分頁的下拉 */
+    /**
+     * 發送分頁的下拉（依專案分組）
+     *
+     * ⚠ **分組不等於篩選**：這裡一律吃完整的 `templates`，
+     * 公告管理分頁的專案篩選不影響它 —— 發送時要挑的可能是任何一則，
+     * 跟「我現在在那一頁上篩了什麼」沒有關係。
+     *
+     * ⚠ 清單本身已經是**過濾過的可見範圍**（後端 `getVisibleTo()`），
+     * 所以這裡不必再擋一次；要擋的是送出時的 `template_id`（後端有擋）。
+     */
     function renderTemplateOptions() {
         var html = '<option value="">' + BC_I18N.source_pick + '</option>';
 
+        /*
+         * 清單本來就照「專案 → 版號」排好了（後端 `sortForList()`），
+         * 所以只要照順序走、專案變了就開一個新的 optgroup —— 不必再排一次。
+         */
+        var currentGroup = null;
+        var groupOpen = false;
+
         templates.forEach(function (t) {
+            var groupKey = t.project_id ? String(t.project_id) : 'none';
+
+            if (groupKey !== currentGroup) {
+                if (groupOpen) { html += '</optgroup>'; }
+
+                var groupName = t.project_id ? (t.project_name || '-') : BC_I18N.template_project_none;
+
+                html += '<optgroup label="' + escapeHtml(groupName) + '">';
+                currentGroup = groupKey;
+                groupOpen = true;
+            }
+
             // 有編號就擺前面 —— 挑公告時那串比標題更好認
             var label = t.code ? t.code + '　' + t.title : t.title;
 
             html += '<option value="' + t.id + '">' + escapeHtml(label) + '</option>';
         });
+
+        if (groupOpen) { html += '</optgroup>'; }
 
         $('#bc-template-id').html(html);
     }
@@ -1323,6 +1502,11 @@ $(function () {
         $('#template-search').val('').trigger('input').focus();
     });
 
+    $('#template-project-filter').on('change', function () {
+        templateProjectFilter = $(this).val();
+        renderTemplateList();
+    });
+
     $(document).on('click', '.js-template-edit', function () {
         var id = parseInt($(this).data('id'), 10);
 
@@ -1336,6 +1520,7 @@ $(function () {
         $('#modal-template-title').text(tpl ? BC_I18N.template_edit : BC_I18N.template_add);
         $('#tpl-id').val(tpl ? tpl.id : '');
         $('#tpl-code').val(tpl ? (tpl.code || '') : '');
+        fillProjectSelect(tpl);
         $('#tpl-title').val(tpl ? tpl.title : '');
         $('#tpl-content').val(tpl ? tpl.content : '').trigger('input');
 
@@ -1353,6 +1538,41 @@ $(function () {
         renderExistingAttachments();
 
         showBsModal('modal-template');
+    }
+
+    /**
+     * 填建檔視窗的專案下拉
+     *
+     * ⚠ **編輯時要把這一則自己的專案補進選項**，即使它已經停用。
+     * 下拉只放啟用專案的話，`val()` 設一個不存在的值不會報錯 ——
+     * 瀏覽器會留在第一項，使用者只是來改個標題，按下儲存就把公告
+     * 搬到別的專案去了，而且畫面上看不出發生過這件事。
+     *
+     * ⚠ 新增時**不預選**（留在「請選擇專案」）：預選第一個的話，
+     * 懶得看的人會一路把公告全部堆在同一個專案底下。
+     *
+     * @param {Object|null} tpl null＝新增
+     */
+    function fillProjectSelect(tpl) {
+        var html = '<option value="">' + escapeHtml(BC_I18N.template_project_pick) + '</option>';
+        var listed = {};
+
+        templateProjects.forEach(function (p) {
+            listed[String(p.id)] = true;
+            html += '<option value="' + p.id + '">' + escapeHtml(p.name) + '</option>';
+        });
+
+        // 掛在已停用（或自己看不到）的專案上：補一個選項，標明狀態
+        if (tpl && tpl.project_id && !listed[String(tpl.project_id)]) {
+            html += '<option value="' + tpl.project_id + '">'
+                + escapeHtml((tpl.project_name || '-') + BC_I18N.template_project_disabled)
+                + '</option>';
+        }
+
+        $('#tpl-project-id').html(html).val(tpl && tpl.project_id ? String(tpl.project_id) : '');
+
+        // 一個專案都沒參與：下拉只剩「請選擇專案」，要講清楚他該去做什麼
+        $('#tpl-project-unavailable').toggleClass('d-none', templateProjects.length > 0);
     }
 
     /**
@@ -1467,6 +1687,7 @@ $(function () {
         var formData = new FormData();
 
         formData.append('code', $('#tpl-code').val().trim());
+        formData.append('project_id', $('#tpl-project-id').val());
         formData.append('title', $('#tpl-title').val().trim());
         formData.append('content', $('#tpl-content').val().trim());
 
@@ -1503,11 +1724,13 @@ $(function () {
                 showMessage(body.message);
 
                 /*
-                 * 新增完清掉搜尋：篩選中新增一筆不符關鍵字的公告，
-                 * 存檔成功卻看不到那一列 —— 看起來像沒存進去。
-                 * 編輯不清，那是在既有的檢視裡改東西，關鍵字要留著。
+                 * 新增完清掉篩選（關鍵字**與專案**）：篩在「三方」時新增一則
+                 * 「商城」的公告，存檔成功卻看不到那一列 —— 看起來像沒存進去。
+                 * 編輯不清，那是在既有的檢視裡改東西，篩選要留著。
                  */
                 if (!id) {
+                    templateProjectFilter = '';
+                    $('#template-project-filter').val('');
                     $('#template-search').val('').trigger('input');
                 }
 
@@ -1545,6 +1768,7 @@ $(function () {
     });
 
     // 資料已經隨頁面到了，直接畫；不打 ajax
+    renderProjectFilter();
     renderTemplateList();
     renderTemplateOptions();
 });

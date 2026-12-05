@@ -47,13 +47,49 @@ class TelegramBroadcastService
     // ---------------------------------------------------------------
 
     /**
-     * 全部範本
+     * 這個人看得到的範本
      *
+     * ⚠ **一律帶使用者進來**，不要退回 `getAll()` —— 那支會回傳所有專案的
+     * 公告，吐給畫面就是跨專案外洩（需求方 2026-12-05）。
+     *
+     * @param \App\Models\User $user
      * @return \Illuminate\Database\Eloquent\Collection
      */
-    public function templates()
+    public function templates($user)
     {
-        return $this->templateRepository->getAll();
+        return $this->templateRepository->getVisibleTo($user);
+    }
+
+    /**
+     * 這個人碰得到這一則公告嗎（需求方 2026-12-05）
+     *
+     * ⚠ **權限之外還要過這一關**：`telegram_chat.broadcast` 只回答
+     * 「這個人能不能發公告」，不回答「能不能碰這一則」—— 網址／指令裡只有
+     * 一個 id 或編號，沒參與那個專案的人照樣打得到。
+     *
+     * ⚠ 要擋的不只公告管理那三支（清單／編輯／刪除），還有**發送時帶
+     * `template_id`** 與 **Telegram 指令用編號取公告**這兩條 —— 它們不在
+     * 那一頁上，但後果最嚴重：公告會真的送到客戶眼前。
+     *
+     * ⚠ 未指定專案的全員碰得到（方案 A），理由見
+     * `BroadcastTemplateRepository::getVisibleTo()`。
+     *
+     * @param \App\Models\User|null                    $user
+     * @param \App\Models\BroadcastTemplate|null       $template
+     * @return bool
+     */
+    public function canTouchTemplate($user, $template)
+    {
+        if (blank($user) || blank($template)) {
+            return false;
+        }
+
+        // 未指定專案＝不屬於任何專案，誰都碰得到（既有資料，等人補）
+        if (blank($template->project_id)) {
+            return true;
+        }
+
+        return $user->canAccessProject($template->project_id);
     }
 
     /**
@@ -69,6 +105,7 @@ class TelegramBroadcastService
     {
         return $this->templateRepository->create([
             'code'       => Arr::get($params, 'code'),
+            'project_id' => Arr::get($params, 'project_id'),
             'title'      => Arr::get($params, 'title'),
             'content'    => Arr::get($params, 'content'),
             'image_urls' => filled($images) ? $images : null,
@@ -107,6 +144,7 @@ class TelegramBroadcastService
 
         return $this->templateRepository->update($template, [
             'code'       => Arr::get($params, 'code'),
+            'project_id' => Arr::get($params, 'project_id'),
             'title'      => Arr::get($params, 'title'),
             'content'    => Arr::get($params, 'content'),
             'image_urls' => filled($images) ? array_values($images) : null,

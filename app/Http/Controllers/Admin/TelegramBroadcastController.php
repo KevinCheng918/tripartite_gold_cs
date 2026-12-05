@@ -9,6 +9,7 @@ use App\Http\Requests\TelegramBroadcast\UpdateTemplateRequest;
 use App\Http\Resources\BroadcastTemplateResource;
 use App\Models\BroadcastTemplate;
 use App\Models\TelegramBroadcast;
+use App\Repositories\ProjectRepository;
 use App\Services\StationService;
 use App\Services\TelegramBroadcastService;
 use App\Services\TelegramChatService;
@@ -25,15 +26,19 @@ class TelegramBroadcastController extends Controller
     private $broadcastService;
     private $chatService;
     private $stationService;
+    private $projectRepository;
 
     public function __construct(
         TelegramBroadcastService $broadcastService,
         TelegramChatService $chatService,
-        StationService $stationService
+        StationService $stationService,
+        ProjectRepository $projectRepository
     ) {
         $this->broadcastService = $broadcastService;
         $this->chatService = $chatService;
         $this->stationService = $stationService;
+        // 公告要區分專案（需求方 2026-12-05），建檔視窗的下拉需要專案清單
+        $this->projectRepository = $projectRepository;
     }
 
     /**
@@ -57,7 +62,17 @@ class TelegramBroadcastController extends Controller
              * 切到「公告管理」分頁時資料已經在手上，不會先空白一下才跳出來。
              * 新增／編輯／刪除之後才走 `ajax-templates` 重載。
              */
-            'templates' => BroadcastTemplateResource::collection($this->broadcastService->templates()),
+            'templates' => BroadcastTemplateResource::collection(
+                $this->broadcastService->templates(Auth::user())
+            ),
+
+            /*
+             * 建檔視窗的專案下拉（需求方 2026-12-05）。
+             *
+             * ⚠ 「啟用 ∩ 看得到」，不是全部啟用專案 ——
+             * 理由見 `ProjectRepository::getActiveVisibleTo()`。
+             */
+            'projects' => $this->projectRepository->getActiveVisibleTo(Auth::user()),
         ]);
     }
 
@@ -91,6 +106,16 @@ class TelegramBroadcastController extends Controller
          * 然後是我剛加的」。
          */
         $template = $this->broadcastService->findTemplate(Arr::get($params, 'template_id'));
+
+        /*
+         * ⚠ **這一關最容易漏，而且後果最嚴重**：`can:telegram_chat.broadcast`
+         * 只回答「這個人能不能發公告」，不回答「能不能發**這一則**」——
+         * 請求裡只有一個 `template_id`，沒參與那個專案的人照樣打得到，
+         * 而公告會真的送到客戶群組（需求方 2026-12-05）。
+         */
+        if (filled($template) && !$this->broadcastService->canTouchTemplate(Auth::user(), $template)) {
+            return response()->json(['message' => trans('broadcast.msg.template_no_access')], 403);
+        }
 
         $images = $this->broadcastService->pickTemplateAttachments(
             $template,
@@ -198,11 +223,15 @@ class TelegramBroadcastController extends Controller
      * ⚠ 首次進頁面**不會打這支** —— 清單隨頁面一起送（見 `index()`）。
      * 這裡只服務「新增／編輯／刪除之後的重載」。
      *
+     * ⚠ 回的是**這個人看得到的**那些，不是全部（需求方 2026-12-05）：
+     * 沒參與某專案就看不到那個專案的公告。只擋畫面是擋不住的 ——
+     * 這一支的回應本身就含完整內容與附件，不過濾等於整包外洩。
+     *
      * @return \Illuminate\Http\Resources\Json\AnonymousResourceCollection
      */
     public function ajaxTemplates()
     {
-        return BroadcastTemplateResource::collection($this->broadcastService->templates());
+        return BroadcastTemplateResource::collection($this->broadcastService->templates(Auth::user()));
     }
 
     /**
@@ -240,6 +269,15 @@ class TelegramBroadcastController extends Controller
      */
     public function ajaxUpdateTemplate(UpdateTemplateRequest $request, BroadcastTemplate $template)
     {
+        /*
+         * ⚠ 擋的是**現在這一則**碰不碰得到。Request 裡的 `project_id` 驗的是
+         * 「要搬去的那個專案」—— 兩個是不同的問題：少了這一關，
+         * 沒參與三方的人可以把三方的公告改寫成自己專案的，內容照樣被他改掉。
+         */
+        if (!$this->broadcastService->canTouchTemplate(Auth::user(), $template)) {
+            return response()->json(['message' => trans('broadcast.msg.template_no_access')], 403);
+        }
+
         $params = $request->validated();
 
         try {
@@ -269,6 +307,11 @@ class TelegramBroadcastController extends Controller
      */
     public function ajaxDeleteTemplate(BroadcastTemplate $template)
     {
+        // 網址只有一個 id —— 沒參與那個專案的人照樣打得到（需求方 2026-12-05）
+        if (!$this->broadcastService->canTouchTemplate(Auth::user(), $template)) {
+            return response()->json(['message' => trans('broadcast.msg.template_no_access')], 403);
+        }
+
         try {
             $this->broadcastService->deleteTemplate($template);
 

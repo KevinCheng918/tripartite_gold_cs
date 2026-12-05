@@ -1144,6 +1144,27 @@ a:hover { color: #85640a; }
 [data-theme="dark"] .badge.bg-light { background: rgba(255,255,255,0.1) !important; color: rgba(255,255,255,0.7) !important; }
 [data-theme="dark"] .badge.bg-light.border { border-color: rgba(255,255,255,0.18) !important; }
 
+/*
+ * 白底上的叉掉鈕：**不要跟著深色模式反白**（2026-12-05 回報）
+ *
+ * 上面有一條 `[data-theme="dark"] .btn-close { filter: invert(1) }` ——
+ * 那是給 modal 標題列用的，深色底上的黑叉確實看不見。
+ *
+ * 但附件縮圖右上角那顆不一樣：它刻意包在一個**白色圓底**裡，
+ * 才不會跟深色的照片糊在一起。白底 + 反白成白色的叉 ＝ 整顆消失，
+ * 而且滑鼠移過去才知道那裡有東西（公告建檔、站台管理都中這個洞）。
+ *
+ * 這裡的背景是我們自己畫的、不隨主題改，所以叉也不該隨主題改。
+ *
+ * 兩種寫法都要認：
+ *   - `.btn-close.bg-white`   白底直接長在按鈕上（站台管理）
+ *   - `.bg-white > .btn-close` 按鈕包在白色圓底裡（公告建檔）
+ *
+ * 特異性（attr + 2 class）高於上面那條，所以 `filter` 吃得到。
+ */
+[data-theme="dark"] .btn-close.bg-white,
+[data-theme="dark"] .bg-white > .btn-close { filter: none !important; }
+
 /* 每日匯率：今日那個大數字 */
 .dr-today-rate {
     font-size: 2rem;

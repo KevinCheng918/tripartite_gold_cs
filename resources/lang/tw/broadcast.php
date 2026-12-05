@@ -23,6 +23,21 @@ return [
     'template_code'        => '公告編號',
     'template_code_hint'   => '自己訂的編號，不可重複；跟標題一樣不會發送給客人',
     'template_code_ph'     => '例如：2026-001',
+
+    /*
+     * 所屬專案（需求方 2026-12-05）。
+     *
+     * ⚠ hint 一定要講「不限縮發送對象」—— 站台並不掛專案，選了三方的公告
+     * 照樣發得到任何站台群組。不講的話會有人以為選了專案就不會誤發。
+     */
+    'template_project'          => '所屬專案',
+    'template_project_hint'     => '用來分類與決定誰看得到這則公告；不會限制發送對象',
+    'template_project_pick'     => '請選擇專案',
+    'template_project_all'      => '全部專案',
+    'template_project_none'     => '未指定',
+    'template_project_disabled' => '（已停用）',
+    'template_project_unavailable' => '您目前沒有參與任何專案，請先至帳號管理勾選參與專案後再建檔',
+    'template_project_empty'    => '這個專案還沒有公告',
     'template_title'       => '公告標題',
     'template_title_hint'  => '只在後台用來辨識，不會發送給客人',
     'template_title_ph'    => '例如：中秋連假公告',
@@ -96,6 +111,10 @@ return [
         'code_required'    => '請輸入公告編號',
         'code_too_long'    => '公告編號不可超過 :value 字元',
         'code_duplicated'  => '這個公告編號已經有人用了，請換一個',
+        'project_required'   => '請選擇所屬專案',
+        'project_not_found'  => '找不到這個專案，請重新選擇',
+        'project_no_access'  => '您尚未參與這個專案，無法把公告掛在它底下；請先至帳號管理勾選參與專案',
+        'template_no_access' => '您尚未參與這則公告所屬的專案，無法操作',
         'title_required'   => '請輸入公告標題',
         'title_too_long'   => '公告標題不可超過 :value 字元',
         'template_saved'   => '公告已儲存',
