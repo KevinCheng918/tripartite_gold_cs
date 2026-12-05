@@ -1,6 +1,6 @@
 # 公告範本的所屬專案與版號排序（群發公告 → 公告管理）
 
-> **狀態：已實作（v4.29，2026-12-05），待跑 migration。**
+> **狀態：已實作（v4.29，2026-12-05）。dev 庫 migration 已跑並驗過。**
 
 ## 需求（2026-12-05）
 
@@ -252,9 +252,34 @@ config/changelog.php                                        v4.29
 `telegram_chat.broadcast`（清單）與 `telegram_chat.broadcast_template`（增刪改）。
 專案是資料可見範圍，不是權限 keyword，這一條在 [[project-regulation]] 已經確立。
 
+## 驗證（2026-12-05，dev 庫）
+
+migration 跑完後實際查過，三件事都對：
+
+| 項目 | 結果 |
+|---|---|
+| 欄位 | `project_id` `bigint(20) unsigned`、`Null = YES`、`Key = MUL`（有索引）|
+| 外鍵 | `broadcast_template_project_id_foreign` → `project`，`DELETE_RULE = SET NULL` |
+| 既有資料 | 2 筆，`project_id` 皆為 null（列表顯示紅字「未指定」）|
+
+Repository 與 Resource 也實跑過一次（關聯有撈到、序列化沒噴錯）。
+
+排序用需求方截圖那組編號跑**出貨的那段程式**（反射呼叫 `sortForList()`）驗過：
+
+```
+三方   T6 T7 T8 T9 T10 T15
+商城   S1 S2 S3 -            ← 沒編號的排該組最後
+未指定 v3.5.5 v3.5.9         ← 未指定的專案排最後
+```
+
+⚠ **dev 庫只有 2 筆，需求方截圖裡那 15 筆在正式機** —— 這個專案不在
+team-mcp-king 範圍內（見 [[project_not_in_mcp]]），正式機的狀況要請需求方
+自己查，不要拿 dev 的結果當作正式機也跑過了。
+
 ## 待辦
 
-- [ ] `php artisan migrate`（`broadcast_template` 加 `project_id`）
+- [x] `php artisan migrate`（dev 庫已跑並驗過）
+- [ ] **正式機 `php artisan migrate`**（dev 與 prod 是兩個庫，要各跑一次）
 - [x] `php artisan optimize`（改了 `config/changelog.php`）
 - [ ] 請需求方回頭補既有公告的專案（列表紅字「未指定」就是提示）
 
