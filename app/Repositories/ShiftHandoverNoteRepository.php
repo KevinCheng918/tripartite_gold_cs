@@ -150,23 +150,4 @@ class ShiftHandoverNoteRepository
         return $note;
     }
 
-    /**
-     * 這個窗口裡有沒有任何一句被改過
-     *
-     * 總覽要不要印「內容已修改，請重新確認」就看它。
-     *
-     * ⚠ **用資料推導而不是用旗標**：總覽那一則每次有人按按鈕都要
-     * `editMessageText` 整則重組，臨時旗標一重組就沒了
-     * （同 `buildSummaryText()` 的「同一份資料 → 同一段文字」原則）。
-     *
-     * @param int $handoverId
-     * @return bool
-     */
-    public function hasEdited($handoverId)
-    {
-        return ShiftHandoverNote::query()
-            ->where('shift_handover_id', (int) $handoverId)
-            ->whereNotNull('edited_at')
-            ->exists();
-    }
 }

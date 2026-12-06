@@ -395,6 +395,27 @@ PROMPTS 的「有 Request：補驗證檔（`app/Http/Requests/*`、`config/rules
 ⚠ 錯誤訊息也一起改成 `:min`／`:max` 參數（照 `resume_minutes_range` 的做法）
 —— 硬寫數字的話，改了界限而忘記改文案，**介面會說一套、驗證擋另一套**。
 
+### 5. 編輯功能的兩件（2026-12-06 第二輪稽核）
+
+**① `applyEdit()` 的文字更新在 transaction 外面**
+
+原本是「先改文字 → 再進 transaction 清確認紀錄」。中間失敗就會留下
+**新的內容配上舊的「已確認」** —— 而那正是這個功能存在的理由
+（大家確認的是改之前那一份）。改成兩張表的寫入包在同一個 transaction，
+並把「要不要重發」的判斷（`shouldRepublishAfterEdit()`）提到前面算好。
+
+⚠ **`publishSummary()` 刻意留在 transaction 外**：它會打 Telegram API，
+把一次 HTTP 往返關在 transaction 裡等於整段期間都握著鎖。
+
+**② 總覽把 `shift_handover_note` 查了兩次**
+
+`notesSection()` 撈全部 note，`revisedNotice()` 又下一次 `EXISTS`
+問「有沒有哪一句被改過」。改成 `buildSummaryText()` 撈一次傳給兩邊，
+`hasEdited()` 這支 repository 方法因此沒人用了，一併移除（不留死碼）。
+
+✅ 用 `DB::enableQueryLog()` 驗過：組一次總覽 **3 次查詢**
+（note／gap／confirmation 各一次），note 表從 2 次降到 **1 次**。
+
 ### 已知並接受的一項
 
 `firstOrCreateNote()` / `firstOrCreateFor()` 用 `firstOrCreate()`，

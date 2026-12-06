@@ -198,15 +198,55 @@ class ShiftHandoverConfirmService
             return false;
         }
 
-        $this->noteRepository->applyEdit($note, $text);
+        $republish = $this->shouldRepublishAfterEdit($handover);
+
+        /*
+         * ⚠⚠ **文字與確認紀錄要一起成立。**
+         *
+         * 先改文字、再清確認紀錄的話，中間失敗就會留下**新的內容配上舊的
+         * 「已確認」** —— 而那正是這整套流程要防的事（大家確認的是改之前
+         * 那一份）。所以兩張表的寫入包在同一個 transaction 裡。
+         *
+         * ⚠ **`publishSummary()` 不能進來**：它會打 Telegram API，
+         * 把一次 HTTP 往返關在 transaction 裡等於整段期間都握著鎖。
+         */
+        DB::transaction(function () use ($note, $text, $handover, $republish) {
+            $this->noteRepository->applyEdit($note, $text);
+
+            if (!$republish) {
+                return;
+            }
+
+            /*
+             * ⚠ 清名單與清 `*_confirmed_at` 也要一起 —— 只做一半的話，
+             * 總覽會印出「已確認」但名單是空的。
+             */
+            $this->confirmationRepository->clearForHandover((int) $handover->id);
+
+            $this->handoverRepository->update($handover, [
+                'from_confirmed_at' => null,
+                'from_confirmed_by' => null,
+                'to_confirmed_at'   => null,
+            ]);
+        });
 
         Log::info('交接內容被編輯', [
             'handover_id' => $handover->id,
             'note_id'     => $note->id,
             'message_id'  => $note->message_id,
+            'republish'   => $republish,
         ]);
 
-        return $this->republishAfterEdit($handover);
+        if (!$republish) {
+            return true;
+        }
+
+        /*
+         * 發新的一版（需求方 2026-12-06 選「自動重新總列一版」）。
+         * `publishSummary()` 會把狀態帶回 `WAIT_FROM`、計數器歸零，
+         * 並把上一版標成「已由第 N 版取代 ↓」。
+         */
+        return $this->publishSummary($handover->refresh());
     }
 
     /**
@@ -215,7 +255,7 @@ class ShiftHandoverConfirmService
      * @param ShiftHandover $handover
      * @return bool
      */
-    private function republishAfterEdit(ShiftHandover $handover)
+    private function shouldRepublishAfterEdit(ShiftHandover $handover)
     {
         $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
         $current = (int) $handover->confirm_status;
@@ -226,7 +266,7 @@ class ShiftHandoverConfirmService
          * 而他等一下補完本來就會總列。
          */
         if ($current === (int) Arr::get($status, 'NONE')) {
-            return true;
+            return false;
         }
 
         /*
@@ -235,36 +275,7 @@ class ShiftHandoverConfirmService
          * 他接著按下去就會打到一個已經過期的狀態。
          * 他本來就會按「補充完了」，那時才總列，編輯一樣會被帶進去。
          */
-        if ($current === (int) Arr::get($status, 'SUPPLEMENTING')) {
-            return true;
-        }
-
-        /*
-         * ⚠⚠ **已經確認過的要退回去重跑**（需求方 2026-12-06 選）。
-         *
-         * 下一班按「我已確認」時，他確認的是**當時那份內容**。
-         * 內容被改了卻留著那筆紀錄，系統記著的「他確認過」就是假的 ——
-         * 而那正是這整套流程要防的事。
-         *
-         * ⚠ 兩張表要一起成立：清了名單卻沒把 `*_confirmed_at` 清掉的話，
-         * 總覽會印出「已確認」但名單是空的。
-         */
-        DB::transaction(function () use ($handover) {
-            $this->confirmationRepository->clearForHandover((int) $handover->id);
-
-            $this->handoverRepository->update($handover, [
-                'from_confirmed_at' => null,
-                'from_confirmed_by' => null,
-                'to_confirmed_at'   => null,
-            ]);
-        });
-
-        /*
-         * 發新的一版（需求方 2026-12-06 選「自動重新總列一版」）。
-         * `publishSummary()` 會把狀態帶回 `WAIT_FROM`、計數器歸零、
-         * 並把上一版標成「已由第 N 版取代 ↓」。
-         */
-        return $this->publishSummary($handover->refresh());
+        return $current !== (int) Arr::get($status, 'SUPPLEMENTING');
     }
 
     // ---------------------------------------------------------------
@@ -1098,10 +1109,17 @@ class ShiftHandoverConfirmService
             '{version}' => $version,
         ]);
 
+        /*
+         * ⚠ 交接內容**只撈這一次**：下面兩段都要它 —— 列出內容，
+         * 以及判斷「有沒有哪一句被改過」（要不要印「請重新確認」）。
+         * 各自去撈就是同一個查詢跑兩遍。
+         */
+        $notes = $this->noteRepository->getByHandover((int) $handover->id);
+
         return $text
-            . $this->notesSection($handover)
+            . $this->notesSection($notes)
             . $this->reviewSection($handover)
-            . $this->stageSection($handover);
+            . $this->stageSection($handover, $notes);
     }
 
     /**
@@ -1180,15 +1198,18 @@ class ShiftHandoverConfirmService
     /**
      * 【交接內容】那一段
      *
-     * @param ShiftHandover $handover
+     * ⚠ 吃**已經撈好的那一份**（`buildSummaryText()` 撈的）——
+     * 自己再撈一次就是同一個查詢跑兩遍。
+     *
+     * @param \Illuminate\Database\Eloquent\Collection $notes
      * @return string
      */
-    private function notesSection(ShiftHandover $handover)
+    private function notesSection($notes)
     {
         $kinds = (array) config('constants.HANDOVER_CONFIRM.NOTE_KIND');
         $text = $this->text('SECTION_NOTES');
 
-        foreach ($this->noteRepository->getByHandover((int) $handover->id) as $note) {
+        foreach ($notes as $note) {
             $template = (int) $note->kind === (int) Arr::get($kinds, 'SUPPLEMENT')
                 ? 'NOTE_LINE_SUPP'
                 : 'NOTE_LINE';
@@ -1280,7 +1301,7 @@ class ShiftHandoverConfirmService
      * @param ShiftHandover $handover
      * @return string
      */
-    private function stageSection(ShiftHandover $handover)
+    private function stageSection(ShiftHandover $handover, $notes)
     {
         $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
         $current = (int) $handover->confirm_status;
@@ -1300,7 +1321,7 @@ class ShiftHandoverConfirmService
              * `editMessageText` 整則重組，旗標一重組就沒了
              * （同 `buildQuestionText()` 當初踩過的坑）。
              */
-            return $this->revisedNotice($handover)
+            return $this->revisedNotice($handover, $notes)
                 . strtr($this->text('ASK_FROM'), ['{mention}' => $this->ownerMention($handover)]);
         }
 
@@ -1327,16 +1348,23 @@ class ShiftHandoverConfirmService
      * @param ShiftHandover $handover
      * @return string
      */
-    private function revisedNotice(ShiftHandover $handover)
+    private function revisedNotice(ShiftHandover $handover, $notes)
     {
         // 第 1 版不會有這一句：那時還沒有人確認過，談不上「重新」確認
         if ((int) $handover->summary_version < 2) {
             return '';
         }
 
-        return $this->noteRepository->hasEdited((int) $handover->id)
-            ? $this->text('REVISED_NOTICE')
-            : '';
+        /*
+         * ⚠ 在**已經撈好的那一份**裡找，不另外下一次 `EXISTS` 查詢。
+         *
+         * ⚠ 用 `function` 不用箭頭函式 —— PHP 7.4 沒有 `fn`。
+         */
+        $edited = $notes->filter(function ($note) {
+            return filled($note->edited_at);
+        });
+
+        return filled($edited) ? $this->text('REVISED_NOTICE') : '';
     }
 
     /**
