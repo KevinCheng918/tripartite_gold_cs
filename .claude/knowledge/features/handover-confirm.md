@@ -419,6 +419,27 @@ PROMPTS 的「有 Request：補驗證檔（`app/Http/Requests/*`、`config/rules
 ✅ 用 `DB::enableQueryLog()` 驗過：組一次總覽 **3 次查詢**
 （note／gap／confirmation 各一次），note 表從 2 次降到 **1 次**。
 
+### 6. 死碼掃描（2026-12-06 第三輪）
+
+工作區乾淨、沒有待修的行為問題，所以這一輪改掃**死碼與拼錯的文案 key**
+（兩者都不會報錯，只會安靜地失效）：
+
+| 檢查 | 結果 |
+|---|---|
+| `$this->text('KEY')` 用到的 26 個 key 是否都存在 | **全部對得上**（拼錯會靜靜變成空字串，整行訊息消失）|
+| 未使用的 `use` import | 無 |
+| 沒人呼叫的 private method | 無 |
+| 注入了卻沒用到的相依 | 無 |
+| 沒人呼叫的 repository 方法 | **1 個 → 已移除** |
+
+移除的是 `ShiftHandoverRepository::findBySummaryMessageId()` ——
+當初照著隔壁 `findByReviewMessageId()` 的樣子寫的，想留給「引用總覽來補
+內容」那條路；但最後的設計是**按鈕 ＋ 直接打字**，那條路根本不存在。
+
+⚠ 掃描時有 10 個文案 key 被報成「定義了沒用到」，那是**誤報** ——
+它們是透過變數取的（`$this->text($template)`／`$textKey`／`$headerKey`），
+regex 只抓得到字面量。逐一確認過每一個都有字面量傳進去。
+
 ### 已知並接受的一項
 
 `firstOrCreateNote()` / `firstOrCreateFor()` 用 `firstOrCreate()`，

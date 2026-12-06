@@ -299,24 +299,4 @@ class ShiftHandoverRepository
             ->get();
     }
 
-    /**
-     * 用總覽那一則的 message_id 反查
-     *
-     * 按鈕的 `callback_data` 只帶 handover id，這支是給「引用總覽」那條路用的。
-     *
-     * @param int $messageId
-     * @return ShiftHandover|null
-     */
-    public function findBySummaryMessageId($messageId)
-    {
-        if ((int) $messageId < 1) {
-            return null;
-        }
-
-        return ShiftHandover::query()
-            ->select(self::COLUMNS)
-            ->with(['fromShift', 'toShift'])
-            ->where('summary_message_id', (int) $messageId)
-            ->first();
-    }
 }
