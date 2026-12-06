@@ -162,6 +162,111 @@ class ShiftHandoverConfirmService
         );
     }
 
+    /**
+     * 交接的人把已經發出去的那一句改掉了（需求方 2026-12-06 追加）
+     *
+     * > 「如果交接的人發出訊息後，要修改裡面的內容怎麼辦？因為現在只能補充
+     * > 不能修改」
+     *
+     * ⚠ **編輯跟補充是兩回事**：補充是「再加一句」，編輯是「我剛才那句話
+     * 說錯了」。在這之前編輯是被靜靜丟掉的（`detect()` 只讀 `message`，
+     * 而編輯事件的 payload 是 `edited_message`）—— note 停在舊內容、
+     * 話題裡那則訊息已經是新的，兩邊對不起來而且沒有人會發現。
+     *
+     * @param ShiftHandoverNote $note     被改的那一句
+     * @param string            $text     改成什麼
+     * @return bool 有沒有真的處理
+     */
+    public function applyEdit(ShiftHandoverNote $note, $text)
+    {
+        if (!$this->isEnabled() || blank(trim((string) $text))) {
+            return false;
+        }
+
+        /*
+         * ⚠ 「上一班沒人」那一窗的 `NOTICE` 是**系統自己發的通知**，
+         * 不是交接內容 —— 它不會被同仁編輯，真的被改也不該觸發重新總列
+         * （那一窗的確認掛在通知本身上，重發總覽會把它蓋掉）。
+         */
+        if ((int) $note->kind === (int) config('constants.HANDOVER_CONFIRM.NOTE_KIND.NOTICE')) {
+            return false;
+        }
+
+        $handover = $this->handoverRepository->find((int) $note->shift_handover_id);
+
+        if (blank($handover)) {
+            return false;
+        }
+
+        $this->noteRepository->applyEdit($note, $text);
+
+        Log::info('交接內容被編輯', [
+            'handover_id' => $handover->id,
+            'note_id'     => $note->id,
+            'message_id'  => $note->message_id,
+        ]);
+
+        return $this->republishAfterEdit($handover);
+    }
+
+    /**
+     * 編輯之後要不要重新總列
+     *
+     * @param ShiftHandover $handover
+     * @return bool
+     */
+    private function republishAfterEdit(ShiftHandover $handover)
+    {
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+        $current = (int) $handover->confirm_status;
+
+        /*
+         * ⚠ 還沒總列過（盤點還在跑、或說要補的還沒補完）——
+         * 只把文字更新掉就好。這時總列出來會是一份還沒完成的交接，
+         * 而他等一下補完本來就會總列。
+         */
+        if ($current === (int) Arr::get($status, 'NONE')) {
+            return true;
+        }
+
+        /*
+         * ⚠ **補充模式中不要重新總列。** 那一則現在是「✏️ 補充中」＋
+         * `[補充完了]`，重發新版會把他踢出補充模式 ——
+         * 他接著按下去就會打到一個已經過期的狀態。
+         * 他本來就會按「補充完了」，那時才總列，編輯一樣會被帶進去。
+         */
+        if ($current === (int) Arr::get($status, 'SUPPLEMENTING')) {
+            return true;
+        }
+
+        /*
+         * ⚠⚠ **已經確認過的要退回去重跑**（需求方 2026-12-06 選）。
+         *
+         * 下一班按「我已確認」時，他確認的是**當時那份內容**。
+         * 內容被改了卻留著那筆紀錄，系統記著的「他確認過」就是假的 ——
+         * 而那正是這整套流程要防的事。
+         *
+         * ⚠ 兩張表要一起成立：清了名單卻沒把 `*_confirmed_at` 清掉的話，
+         * 總覽會印出「已確認」但名單是空的。
+         */
+        DB::transaction(function () use ($handover) {
+            $this->confirmationRepository->clearForHandover((int) $handover->id);
+
+            $this->handoverRepository->update($handover, [
+                'from_confirmed_at' => null,
+                'from_confirmed_by' => null,
+                'to_confirmed_at'   => null,
+            ]);
+        });
+
+        /*
+         * 發新的一版（需求方 2026-12-06 選「自動重新總列一版」）。
+         * `publishSummary()` 會把狀態帶回 `WAIT_FROM`、計數器歸零、
+         * 並把上一版標成「已由第 N 版取代 ↓」。
+         */
+        return $this->publishSummary($handover->refresh());
+    }
+
     // ---------------------------------------------------------------
     //  二、總列
     // ---------------------------------------------------------------
@@ -1099,6 +1204,12 @@ class ShiftHandoverConfirmService
                 '{name}' => filled($note->user_name) ? $note->user_name : $this->text('FALLBACK_OWNER'),
                 '{time}' => filled($note->created_at) ? $note->created_at->format('H:i') : '',
                 '{text}' => (string) $note->text,
+                /*
+                 * ⚠ 時間維持**原本發出的時間**，不要換成編輯時間 ——
+                 * 交接要回答的是「這件事是什麼時候講的」，
+                 * 換成編輯時間會讓一句 13:02 講的話看起來是 14:30 才交接的。
+                 */
+                '{edited}' => filled($note->edited_at) ? $this->text('NOTE_EDITED') : '',
             ]);
         }
 
@@ -1182,7 +1293,15 @@ class ShiftHandoverConfirmService
 
         // 還沒確認 —— 問上一班
         if (blank($handover->from_confirmed_at)) {
-            return strtr($this->text('ASK_FROM'), ['{mention}' => $this->ownerMention($handover)]);
+            /*
+             * ⚠ 內容被改過就先講一句「請重新確認」。
+             *
+             * ⚠ **從資料推導，不用臨時旗標**：總覽那一則每次有人按按鈕都要
+             * `editMessageText` 整則重組，旗標一重組就沒了
+             * （同 `buildQuestionText()` 當初踩過的坑）。
+             */
+            return $this->revisedNotice($handover)
+                . strtr($this->text('ASK_FROM'), ['{mention}' => $this->ownerMention($handover)]);
         }
 
         $text = strtr($this->text('CONFIRMED_FROM'), [
@@ -1200,6 +1319,24 @@ class ShiftHandoverConfirmService
         }
 
         return $text . $this->toSection($handover);
+    }
+
+    /**
+     * 「內容已修改，請重新確認」那一行（沒改過就不印）
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function revisedNotice(ShiftHandover $handover)
+    {
+        // 第 1 版不會有這一句：那時還沒有人確認過，談不上「重新」確認
+        if ((int) $handover->summary_version < 2) {
+            return '';
+        }
+
+        return $this->noteRepository->hasEdited((int) $handover->id)
+            ? $this->text('REVISED_NOTICE')
+            : '';
     }
 
     /**

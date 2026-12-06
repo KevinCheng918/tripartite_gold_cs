@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\HandoverReviewJob;
 use App\Models\ShiftHandover;
 use App\Repositories\ShiftAssignmentRepository;
+use App\Repositories\ShiftHandoverNoteRepository;
 use App\Repositories\ShiftHandoverRepository;
 use App\Repositories\ShiftRepository;
 use App\Repositories\UserRepository;
@@ -36,6 +37,7 @@ class ShiftHandoverService
     private $staffIgnoreService;
     private $escalating;
     private $confirmService;
+    private $noteRepository;
 
     public function __construct(
         ShiftHandoverRepository $repository,
@@ -46,7 +48,8 @@ class ShiftHandoverService
         SupportGroupService $supportGroup,
         StaffIgnoreService $staffIgnoreService,
         EscalatingReminder $escalating,
-        ShiftHandoverConfirmService $confirmService
+        ShiftHandoverConfirmService $confirmService,
+        ShiftHandoverNoteRepository $noteRepository
     ) {
         $this->repository = $repository;
         $this->shiftRepository = $shiftRepository;
@@ -60,6 +63,8 @@ class ShiftHandoverService
         $this->escalating = $escalating;
         // 交接內容落庫與總覽（2026-12-06）。這一支只負責「把話收進去」與「發動」
         $this->confirmService = $confirmService;
+        // 編輯事件只帶 message_id，要靠它反查那一句屬於哪一個交接窗口
+        $this->noteRepository = $noteRepository;
     }
 
     /**
@@ -872,6 +877,73 @@ class ShiftHandoverService
         );
 
         return filled($note);
+    }
+
+    /**
+     * 交接話題裡有人**編輯**了已經發出去的訊息（需求方 2026-12-06）
+     *
+     * > 「如果交接的人發出訊息後，要修改裡面的內容怎麼辦？因為現在只能補充
+     * > 不能修改」
+     *
+     * ⚠⚠ **編輯事件的 payload 是 `edited_message` 不是 `message`** ——
+     * `detect()` 只讀後者，所以在這之前編輯是被**靜靜丟掉**的：
+     * 交接內容停在舊的、話題裡那則訊息已經是新的，兩邊對不起來
+     * 而且沒有任何人會發現。
+     *
+     * ⚠ 另開一支而不是塞進 `detect()`：那一支的語意是「有人發言 ＝
+     * 這一班交接了」，而編輯**不該**把一個還沒交接的窗口標成已交接
+     * —— 他改的是更早以前的某一句。
+     *
+     * ⚠ **不消耗這則訊息**，跟 `detect()` 同一個原則。
+     *
+     * @param array $payload Telegram Update
+     * @return bool 有處理到才回 true
+     */
+    public function detectEdit($payload)
+    {
+        // 短路：兩個設定層先判，連 payload 都不必拆
+        if (!$this->isEnabled() || !$this->confirmService->isEnabled()) {
+            return false;
+        }
+
+        $topicIds = $this->topicIds();
+
+        if (blank($topicIds)) {
+            return false;
+        }
+
+        $message = (array) Arr::get($payload, 'edited_message');
+
+        if (blank($message)) {
+            return false;
+        }
+
+        $threadId = (int) Arr::get($message, 'message_thread_id', 0);
+
+        if ($threadId < 1 || !in_array($threadId, $topicIds, true)) {
+            return false;
+        }
+
+        $text = trim((string) Arr::get($message, 'text', ''));
+
+        if (blank($text)) {
+            return false;
+        }
+
+        /*
+         * ⚠ **用 `message_id` 直接反查，不必再認一次人**：Telegram 只讓人
+         * 編輯自己發的訊息，所以改的一定是當初打那句話的人。
+         *
+         * 查不到就代表那一則不是我們收進來的交接內容（系統自己發的通知、
+         * 或功能上線前就存在的訊息）—— 不處理才是對的。
+         */
+        $note = $this->noteRepository->findByMessageId((int) Arr::get($message, 'message_id'));
+
+        if (blank($note)) {
+            return false;
+        }
+
+        return $this->confirmService->applyEdit($note, $text);
     }
 
     /**

@@ -104,6 +104,27 @@ class ShiftHandoverConfirmationRepository
     }
 
     /**
+     * 把這個窗口的確認紀錄整批清掉
+     *
+     * ⚠⚠ **只給「內容被改了，確認要重跑」那條路用**（需求方 2026-12-06）。
+     * 下一班按「我已確認」時確認的是**當時那份內容**；內容被改了卻留著
+     * 那筆紀錄，系統記著的「他確認過」就是假的。
+     *
+     * ⚠ **連已經按過的一起刪**，跟 `removeStalePending()` 相反 ——
+     * 那一支是「這個人不該被要求了」（保留他按過的事實），
+     * 這一支是「這份內容變了，所有人都要重看一次」。
+     *
+     * @param int $handoverId
+     * @return int 清掉幾列
+     */
+    public function clearForHandover($handoverId)
+    {
+        return (int) ShiftHandoverConfirmation::query()
+            ->where('shift_handover_id', (int) $handoverId)
+            ->delete();
+    }
+
+    /**
      * 這個窗口還有沒有人沒按
      *
      * @param int $handoverId

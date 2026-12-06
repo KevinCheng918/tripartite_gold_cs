@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $user_name  名稱快照
  * @property string      $text       原文
  * @property int         $kind       見 constants.HANDOVER_CONFIRM.NOTE_KIND
+ * @property Carbon|null $edited_at  最後一次被編輯的時間；null ＝ 沒改過
  * @property Carbon|null $created_at
  */
 class ShiftHandoverNote extends Model
@@ -33,6 +34,7 @@ class ShiftHandoverNote extends Model
         'message_id'        => 'integer',
         'user_id'           => 'integer',
         'kind'              => 'integer',
+        'edited_at'         => 'datetime',
     ];
 
     /**

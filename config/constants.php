@@ -4893,8 +4893,26 @@ return [
              */
             'SUMMARY_HEADER'  => "🧾 <b>交接總覽</b>（{from} → {to}）　第 {version} 版\n",
             'SECTION_NOTES'   => "\n<b>【交接內容】</b>\n",
-            'NOTE_LINE'       => "　{name} {time}：{text}\n",
-            'NOTE_LINE_SUPP'  => "　{name} {time}（補）：{text}\n",
+            'NOTE_LINE'       => "　{name} {time}：{text}{edited}\n",
+            'NOTE_LINE_SUPP'  => "　{name} {time}（補）：{text}{edited}\n",
+
+            /*
+             * 那一句被編輯過（需求方 2026-12-06 追加）。
+             *
+             * ⚠ **只標記，不印原文**（需求方選）：原文在 Telegram 自己的
+             * 編輯歷程裡查得到，而把「原本…→ 改成…」塞進總覽，
+             * 改幾次清單就長幾倍。
+             */
+            'NOTE_EDITED'     => '（已修改）',
+
+            /*
+             * 內容在確認之後被改過 → 確認退回去重跑。
+             *
+             * ⚠ **這一句一定要出現在請他確認之前**：下一班已經按過「我已確認」
+             * 的那一刻，他確認的是**當時那份內容**。內容被改了卻不退回，
+             * 系統記著的「他確認過」就是假的 —— 那正是這整套流程要防的事。
+             */
+            'REVISED_NOTICE'  => "\n⚠️ <b>內容已修改，請重新確認</b>\n",
             'SECTION_REVIEW'  => "\n<b>【盤點結果】</b>\n",
             'REVIEW_FILL'     => "✅ <b>補上 {count} 件</b>\n",
             'REVIEW_SKIP'     => "⏭ <b>判定不用補 {count} 件</b>\n",

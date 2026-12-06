@@ -23,7 +23,8 @@ class ShiftHandoverNoteRepository
      * @var array<string>
      */
     private const COLUMNS = [
-        'id', 'shift_handover_id', 'message_id', 'user_id', 'user_name', 'text', 'kind', 'created_at',
+        'id', 'shift_handover_id', 'message_id', 'user_id', 'user_name', 'text', 'kind',
+        'edited_at', 'created_at',
     ];
 
     /**
@@ -100,6 +101,72 @@ class ShiftHandoverNoteRepository
     {
         return ShiftHandoverNote::query()
             ->where('shift_handover_id', (int) $handover->id)
+            ->exists();
+    }
+
+    /**
+     * 用 Telegram 的訊息編號反查（編輯事件用）
+     *
+     * ⚠ **不限定交接窗口**：編輯事件只帶 `message_id`，我們還不知道它屬於
+     * 哪一個窗口 —— 那正是這一支要回答的問題。
+     *
+     * ⚠ `message_id` 在**同一個 chat 裡是唯一的**，而交接內容全都在同一個
+     * 支援群組，所以不會撈錯窗口。即使如此仍取最新的一筆 ——
+     * 唯一鍵是 `(handover_id, message_id)`，理論上允許兩列。
+     *
+     * @param int $messageId
+     * @return ShiftHandoverNote|null
+     */
+    public function findByMessageId($messageId)
+    {
+        if ((int) $messageId < 1) {
+            return null;
+        }
+
+        return ShiftHandoverNote::query()
+            ->select(self::COLUMNS)
+            ->where('message_id', (int) $messageId)
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
+     * 把編輯後的內容寫回去
+     *
+     * ⚠ **只覆蓋文字並記下時間，不留原文**（需求方 2026-12-06 選）——
+     * 原文在 Telegram 自己的編輯歷程裡查得到。
+     *
+     * @param ShiftHandoverNote $note
+     * @param string            $text
+     * @return ShiftHandoverNote
+     */
+    public function applyEdit(ShiftHandoverNote $note, $text)
+    {
+        $note->update([
+            'text'      => (string) $text,
+            'edited_at' => now(),
+        ]);
+
+        return $note;
+    }
+
+    /**
+     * 這個窗口裡有沒有任何一句被改過
+     *
+     * 總覽要不要印「內容已修改，請重新確認」就看它。
+     *
+     * ⚠ **用資料推導而不是用旗標**：總覽那一則每次有人按按鈕都要
+     * `editMessageText` 整則重組，臨時旗標一重組就沒了
+     * （同 `buildSummaryText()` 的「同一份資料 → 同一段文字」原則）。
+     *
+     * @param int $handoverId
+     * @return bool
+     */
+    public function hasEdited($handoverId)
+    {
+        return ShiftHandoverNote::query()
+            ->where('shift_handover_id', (int) $handoverId)
+            ->whereNotNull('edited_at')
             ->exists();
     }
 }

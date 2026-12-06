@@ -160,6 +160,24 @@ class TelegramWebhookController extends Controller
                 $this->handoverService->detect($payload);
 
                 /*
+                 * 交接話題裡**編輯**既有訊息 ＝ 他在修改交接內容
+                 * （需求方 2026-12-06：「只能補充不能修改」）。
+                 *
+                 * ⚠⚠ **一定要擺在這裡、而且要獨立一支。** 編輯事件的 payload
+                 * 是 `edited_message`，上面那支 `detect()` 只讀 `message`
+                 * —— 在這之前編輯是被靜靜丟掉的，交接內容停在舊的而話題裡
+                 * 那則已經是新的，兩邊對不起來且沒有人會發現。
+                 *
+                 * ⚠ 跟 `detect()` 一樣**不消耗訊息**：同一則編輯仍然可能
+                 * 需要被下面那幾支看到。
+                 *
+                 * ⚠ 下面那個 `edited_message` 分支在**客戶對話**那一側
+                 * （`handleEditedMessage()`），跟這裡是不同的 chat，
+                 * 內部群組的訊息根本走不到那裡。
+                 */
+                $this->handoverService->detectEdit($payload);
+
+                /*
                  * 同仁引用漏項盤點那幾則訊息發言 ＝ 他在補那一題的內容
                  * （需求方 2026-11-23：「應該是都要回話，有區分話題了，
                  * 人工沒回錯的話，系統不應該回錯才對」）。
