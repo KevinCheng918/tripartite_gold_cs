@@ -209,8 +209,12 @@ class ShiftHandoverConfirmService
         }
 
         /*
-         * ⚠ 上一班今天沒人（`NO_STAFF`）那一窗不啟動：根本沒有人交接，
-         * 總列出來是一份空的，催誰都不對。
+         * ⚠ 上一班今天沒人（`NO_STAFF`）那一窗**不走這條路**：沒有人交接，
+         * 總列出來會是一份空的。
+         *
+         * ⚠ 但它**不是什麼都不做** —— 需求方 2026-12-06 追加「沒人交接
+         * 也要下一班按確認」，那條路走 `startNoHandoverAck()`，
+         * 掛在「上一班沒人」那則通知上。改這裡之前先看那一支。
          */
         if ((int) $handover->status !== (int) config('constants.SHIFT_HANDOVER_TOPIC.STATUS.HANDED')) {
             return false;
@@ -322,6 +326,81 @@ class ShiftHandoverConfirmService
                 . strtr($this->text('SUPERSEDED'), ['{version}' => $version]),
             null
         );
+    }
+
+    /**
+     * 「上一班沒人」那一窗也要下一班按確認（需求方 2026-12-06 追加）
+     *
+     * 那一窗沒有任何交接可以總列，但下一班**仍然有東西要看**
+     * （早班待接手清單 ＋ 上一份交接）—— 需求方要的是「沒人交接這件事
+     * 也要有人接住」。所以確認按鈕直接掛在**既有那則通知**上。
+     *
+     * ⚠ **通知原文要存下來**（`NOTE_KIND.NOTICE`）：`editMessageText`
+     * 要整則重送，每次有人按確認都得把原文再組一次 —— 而原文是呼叫端
+     * 用班表與「上一份交接」當場組出來的，在這裡重組一定會分岔。
+     *
+     * ⚠ 狀態直接進 `WAIT_TO`（沒有上一班要確認），`status` 維持
+     * `NO_STAFF` —— 文字要怎麼組就是靠它分流（見 `buildSummaryText()`）。
+     *
+     * @param ShiftHandover                  $handover
+     * @param int                            $messageId 那則通知的 message_id
+     * @param string                         $noticeText 那則通知的原文
+     * @param \Illuminate\Support\Collection $users      下一班當天排班的人
+     * @return bool
+     */
+    public function startNoHandoverAck(ShiftHandover $handover, $messageId, $noticeText, $users)
+    {
+        // 短路：功能關掉、通知沒送成、或下一班根本沒人，都沒有確認可言
+        if (!$this->isEnabled() || (int) $messageId < 1 || blank($users)) {
+            return false;
+        }
+
+        $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
+
+        // 冪等：通知只發一次，但排程重跑或 webhook 重送都可能再進來
+        if ((int) $handover->confirm_status !== (int) Arr::get($status, 'NONE')) {
+            return false;
+        }
+
+        /*
+         * 多表寫入包在同一個 transaction：只寫到一半的話，狀態說
+         * 「等下一班確認」而名單是空的 —— 排程會判成全員已確認直接收工。
+         */
+        DB::transaction(function () use ($handover, $messageId, $noticeText, $users, $status) {
+            $this->noteRepository->firstOrCreateNote((int) $handover->id, (int) $messageId, [
+                'user_id'   => null,
+                'user_name' => null,
+                'text'      => (string) $noticeText,
+                'kind'      => config('constants.HANDOVER_CONFIRM.NOTE_KIND.NOTICE'),
+            ]);
+
+            $this->handoverRepository->update($handover, [
+                'summary_message_id' => (int) $messageId,
+                'summary_version'    => 1,
+                'confirm_status'     => Arr::get($status, 'WAIT_TO'),
+                // 這一窗沒有上一班要確認，計數器從 0 起算
+                'confirm_remind_count'     => 0,
+                'confirm_last_reminded_at' => null,
+            ]);
+
+            foreach ($users as $user) {
+                $this->confirmationRepository->firstOrCreateFor(
+                    (int) $handover->id,
+                    (int) $user->id,
+                    (string) $user->nickname
+                );
+            }
+        });
+
+        $this->refreshSummary($handover->refresh());
+
+        Log::info('上一班沒人，已請下一班按確認', [
+            'handover_id' => $handover->id,
+            'to_shift'    => $handover->to_shift_id,
+            'people'      => $users->count(),
+        ]);
+
+        return true;
     }
 
     // ---------------------------------------------------------------
@@ -668,8 +747,20 @@ class ShiftHandoverConfirmService
         // 發新的之前先撤掉上一則 —— 這個催促沒有上限，不收拾一晚就是幾十則
         $this->removePreviousRemind($handover);
 
+        /*
+         * ⚠ 三種催法，不要混用：
+         * 上一班未確認／下一班未確認／**上一班沒人那一窗**的未知悉。
+         * 第三種沿用第二種的話會寫成「上一班的交接還沒確認」，
+         * 而那一窗根本沒有交接 —— 下一班會回頭去找一份不存在的東西。
+         */
+        if ($waitingFrom) {
+            $template = 'REMIND_FROM';
+        } else {
+            $template = $this->isNoHandover($handover) ? 'REMIND_TO_NO_HANDOVER' : 'REMIND_TO';
+        }
+
         $result = $this->supportGroup->send(
-            strtr($this->text($waitingFrom ? 'REMIND_FROM' : 'REMIND_TO'), [
+            strtr($this->text($template), [
                 '{mention}' => $mention,
                 '{from}'    => $this->shiftName($handover->fromShift),
                 '{to}'      => $this->shiftName($handover->toShift),
@@ -847,6 +938,14 @@ class ShiftHandoverConfirmService
      */
     private function buildSummaryText(ShiftHandover $handover, $version)
     {
+        /*
+         * ⚠ 「上一班沒人」那一窗走另一套：它沒有任何交接內容，套總覽的
+         * 格式會印出一個**空的「【交接內容】」**，看的人會以為內容掉了。
+         */
+        if ($this->isNoHandover($handover)) {
+            return $this->buildAckText($handover);
+        }
+
         $text = strtr($this->text('SUMMARY_HEADER'), [
             '{from}'    => $this->shiftName($handover->fromShift),
             '{to}'      => $this->shiftName($handover->toShift),
@@ -857,6 +956,79 @@ class ShiftHandoverConfirmService
             . $this->notesSection($handover)
             . $this->reviewSection($handover)
             . $this->stageSection($handover);
+    }
+
+    /**
+     * 這一窗是「上一班沒人、所以沒有交接」嗎
+     *
+     * @param ShiftHandover $handover
+     * @return bool
+     */
+    private function isNoHandover(ShiftHandover $handover)
+    {
+        return (int) $handover->status === (int) config('constants.SHIFT_HANDOVER_TOPIC.STATUS.NO_STAFF');
+    }
+
+    /**
+     * 「上一班沒人」那則通知 ＋ 確認段落
+     *
+     * ⚠ 通知原文**從 DB 取**（`NOTE_KIND.NOTICE`），不在這裡重組 ——
+     * 它是呼叫端用班表與「上一份交接」當場組出來的，重組一定會分岔。
+     * 取不到就只印確認段落（總比整則變空白好）。
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function buildAckText(ShiftHandover $handover)
+    {
+        $kinds = (array) config('constants.HANDOVER_CONFIRM.NOTE_KIND');
+        $text = '';
+
+        foreach ($this->noteRepository->getByHandover((int) $handover->id) as $note) {
+            if ((int) $note->kind === (int) Arr::get($kinds, 'NOTICE')) {
+                $text = (string) $note->text;
+
+                break;
+            }
+        }
+
+        return $text . $this->ackSection($handover);
+    }
+
+    /**
+     * 「我已知悉」那一段（已知悉幾位、還等誰）
+     *
+     * @param ShiftHandover $handover
+     * @return string
+     */
+    private function ackSection(ShiftHandover $handover)
+    {
+        $progress = $this->confirmProgress($handover);
+        $waiting = (array) Arr::get($progress, 'waiting');
+
+        /*
+         * ⚠⚠ **「一個人都沒有」與「每個人都按了」要分開。**
+         *
+         * 兩者的 `waiting` 都是空的，混在一起會在**名單根本是空的**時候
+         * 印出「全員已知悉」—— 那是在宣告一件沒發生過的事。
+         * 名單空掉的路徑是存在的（`removeStalePending()` 把人全移光），
+         * 那時什麼都不印才對，由排程把它收成 `NO_NEXT_STAFF`。
+         */
+        if ((int) Arr::get($progress, 'total') < 1) {
+            return '';
+        }
+
+        if (blank($waiting)) {
+            return strtr($this->text('ACK_ALL'), [
+                '{to}'   => $this->shiftName($handover->toShift),
+                '{time}' => filled($handover->to_confirmed_at)
+                    ? $handover->to_confirmed_at->format('H:i')
+                    : now()->format('H:i'),
+            ]);
+        }
+
+        return strtr($this->text('ACK_ASK'), ['{mention}' => implode(' ', $waiting)])
+            . $this->progressLines($progress);
     }
 
     /**
@@ -997,22 +1169,12 @@ class ShiftHandoverConfirmService
      */
     private function toSection(ShiftHandover $handover)
     {
-        $rows = $this->confirmationRepository->getByHandover((int) $handover->id);
-        $done = [];
-        $waiting = [];
+        $progress = $this->confirmProgress($handover);
+        $waiting = (array) Arr::get($progress, 'waiting');
 
-        foreach ($rows as $row) {
-            if (filled($row->confirmed_at)) {
-                $done[] = filled($row->user_name) ? $row->user_name : $this->text('FALLBACK_OWNER');
-
-                continue;
-            }
-
-            $named = $this->mentionOne($row->user);
-
-            $waiting[] = filled($named)
-                ? $named
-                : (filled($row->user_name) ? (string) $row->user_name : $this->text('FALLBACK_OWNER'));
+        // 名單是空的 ≠ 全員都按了（理由見 `ackSection()`）
+        if ((int) Arr::get($progress, 'total') < 1) {
+            return '';
         }
 
         // 全員都按完了
@@ -1025,16 +1187,66 @@ class ShiftHandoverConfirmService
             ]);
         }
 
-        $text = strtr($this->text('ASK_TO'), ['{mention}' => implode(' ', $waiting)]);
+        return strtr($this->text('ASK_TO'), ['{mention}' => implode(' ', $waiting)])
+            . $this->progressLines($progress);
+    }
+
+    /**
+     * 下一班的確認進度
+     *
+     * ⚠ 抽成一支給「有交接」與「上一班沒人」兩條路共用 ——
+     * 兩邊各寫一份的話，哪天改了「認不出來的人怎麼顯示」就會只改到一邊。
+     *
+     * @param ShiftHandover $handover
+     * @return array{done: array<string>, waiting: array<string>, total: int}
+     */
+    private function confirmProgress(ShiftHandover $handover)
+    {
+        $rows = $this->confirmationRepository->getByHandover((int) $handover->id);
+        $done = [];
+        $waiting = [];
+
+        foreach ($rows as $row) {
+            if (filled($row->confirmed_at)) {
+                $done[] = filled($row->user_name) ? (string) $row->user_name : $this->text('FALLBACK_OWNER');
+
+                continue;
+            }
+
+            /*
+             * ⚠ 認不出來的人**用名稱快照頂著，不要整列跳過** ——
+             * 跳過的話會以為「沒有人在等了」而把這一窗判成全員確認完畢。
+             */
+            $named = $this->mentionOne($row->user);
+
+            $waiting[] = filled($named)
+                ? $named
+                : (filled($row->user_name) ? (string) $row->user_name : $this->text('FALLBACK_OWNER'));
+        }
+
+        return ['done' => $done, 'waiting' => $waiting, 'total' => $rows->count()];
+    }
+
+    /**
+     * 「已確認 N/M」與「還等：…」兩行
+     *
+     * @param array $progress `confirmProgress()` 的結果
+     * @return string
+     */
+    private function progressLines(array $progress)
+    {
+        $done = (array) Arr::get($progress, 'done');
+        $waiting = (array) Arr::get($progress, 'waiting');
+        $text = '';
 
         /*
-         * ⚠ 一位都還沒按的時候不印進度條 ——「已確認 0/3」是一句廢話，
+         * ⚠ 一位都還沒按的時候不印進度 ——「已確認 0/3」是一句廢話，
          * 而上面那一行已經把三位都 tag 出來了。
          */
         if (filled($done)) {
             $text .= strtr($this->text('PROGRESS_TO'), [
                 '{done}'  => count($done),
-                '{total}' => $rows->count(),
+                '{total}' => (int) Arr::get($progress, 'total'),
                 '{names}' => implode('、', $done),
             ]);
         }
@@ -1066,7 +1278,16 @@ class ShiftHandoverConfirmService
         }
 
         if ($current === (int) Arr::get($status, 'WAIT_TO')) {
-            return $this->button('BUTTON_CONFIRM_TO', 'CONFIRM_TO', $handover);
+            /*
+             * ⚠ 上一班沒人那一窗按鈕要換字：「我已確認」問的是
+             * 「我確認了上一班的交接」，而那一窗根本沒有交接 ——
+             * 他要確認的是「我知道這一班沒人交接、我會去看那兩份」。
+             */
+            return $this->button(
+                $this->isNoHandover($handover) ? 'BUTTON_ACK' : 'BUTTON_CONFIRM_TO',
+                'CONFIRM_TO',
+                $handover
+            );
         }
 
         // CONFIRMED / NO_NEXT_STAFF —— 沒有人需要再按了

@@ -720,8 +720,10 @@ class ShiftHandoverService
                 ? Arr::get($notice, 'NO_STAFF')
                 : Arr::get($notice, 'NO_STAFF_NO_PREVIOUS');
 
-            $this->supportGroup->send(
-                strtr((string) $template, $replace),
+            $noticeText = strtr((string) $template, $replace);
+
+            $result = $this->supportGroup->send(
+                $noticeText,
                 null,
                 $hasPrevious ? (int) $previous->handed_message_id : null,
                 self::NOTICE_TYPE
@@ -729,6 +731,25 @@ class ShiftHandoverService
 
             $this->repository->update($handover, ['notified_next_at' => now()]);
             $sent++;
+
+            /*
+             * 「沒人交接」這件事也要有人接住（需求方 2026-12-06 追加）——
+             * 把確認按鈕掛在**這一則**上，請下一班每一位按「我已知悉」。
+             *
+             * ⚠ **原文要一起交出去**：`editMessageText` 要整則重送，而這段
+             * 文字是上面用班表與「上一份交接」當場組出來的 ——
+             * 在 confirm service 裡重組一定會分岔（`{to_mentions}`、
+             * `{window_start}` 都只有這一刻知道）。
+             *
+             * ⚠ 擺在 `notified_next_at` 之後：那一欄管的是「通知發了沒」，
+             * 確認流程建不起來（功能關閉、訊息沒送成）也不該讓它每分鐘重發。
+             */
+            $this->confirmService->startNoHandoverAck(
+                $handover->refresh(),
+                (int) Arr::get((array) $result, 'result.message_id'),
+                $noticeText,
+                $toUsers
+            );
 
             Log::info('上一班沒人，已通知下一班去看待接手清單與上一份交接', [
                 'handover_id'   => $handover->id,

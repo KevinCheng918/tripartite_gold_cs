@@ -1,6 +1,6 @@
 # 交接總覽與雙邊確認（上一班確認 → 下一班全員按鈕確認）
 
-> **狀態：已實作（v4.30，2026-12-06），待跑 migration。**
+> **狀態：已實作（v4.30，2026-12-06）。dev 庫 migration 已跑並驗過。**
 
 ## 需求（2026-12-06）
 
@@ -180,6 +180,56 @@ if (!$hasGaps) {
 那是在罰錯人。「第 3 次」要算的是「**這一段**卡了三次」。
 `publishSummary()` / `confirmByOwner()` / `enterSupplementing()` 三處都有歸零。
 
+## 上一班沒人那一窗（2026-12-06 追加）
+
+> 需求方問：「如果上一班沒有人的話，還會列出來給下一班的人做確認交接嗎」
+> → 裁示：**要**，改發一則「無交接」的確認。
+
+那一窗（`SHIFT_HANDOVER_TOPIC.STATUS.NO_STAFF`）**沒有任何交接可以總列**，
+但下一班仍然有東西要看（早班待接手清單 ＋ 上一份交接），
+所以確認按鈕直接掛在**既有那則「上一班沒人」的通知**上：
+
+```
+ℹ️ 大夜班 今天沒有人值班，所以沒有交接事項。
+@amy @bob
+　👆 早班：你 08:00 要開始回訊了，請改看這兩份 ——
+　1. 系統每天 07:30 發的「早班待接手清單」
+　2. 上一份交接（本則訊息引用的那一則）
+———
+@amy @bob
+請看過上面兩項之後按確認
+⏳ 還等：@amy @bob
+[我已知悉]
+```
+
+⚠ **走 `startNoHandoverAck()`，不走 `maybeStart()`** —— `readyToSummarize()`
+仍然擋掉 `NO_STAFF`（套總覽的格式會印出一個**空的「【交接內容】」**，
+看的人會以為交接內容掉了）。兩條路在 `buildSummaryText()` 用
+`isNoHandover()` 分流。
+
+⚠ **通知原文要存進 `shift_handover_note`（`NOTE_KIND.NOTICE = 3`）。**
+`editMessageText` 要整則重送，每次有人按確認都得把原文再組一次 ——
+而那段文字是 `ShiftHandoverService` 用班表與「上一份交接」**當場**組出來的
+（`{to_mentions}`、`{window_start}` 只有那一刻知道），在 confirm service 裡
+重組一定會分岔。所以把成品直接存起來，不另外開欄位 ——
+它本來就是「這個窗口的一段文字」，而那張表的唯一鍵正好也幫它去重。
+
+⚠ **按鈕與催促文案都要換字**：
+- 按鈕 `我已確認` → **`我已知悉`**（那一窗沒有交接可以「確認」）
+- 催促 `REMIND_TO` → **`REMIND_TO_NO_HANDOVER`** —— 沿用的話會寫成
+  「上一班的交接還沒確認」，下一班會回頭去找一份不存在的東西
+
+⚠ **兩班都沒人就整個不啟動**：既有邏輯本來就不發那則通知
+（沒有收件人），`startNoHandoverAck()` 也在 `blank($users)` 時短路。
+
+### ⚠ 「名單是空的」≠「每個人都按了」
+
+兩者的 `waiting` 都是空陣列。混在一起會在**名單根本是空的**時候印出
+「全員已知悉」—— 那是在宣告一件沒發生過的事。名單空掉的路徑真的存在
+（`removeStalePending()` 把人全移光），那時什麼都不印才對，
+由排程把它收成 `NO_NEXT_STAFF`。`ackSection()` 與 `toSection()` 都先問
+`total < 1`。
+
 ## 誰可以按
 
 | 按鈕 | 誰按才算 | 別人按了 |
@@ -279,9 +329,28 @@ config/changelog.php                                        v4.30
 `config/permissionMap.php` 不動 —— 設定沿用既有的 `notification.manage`，
 Telegram 側沒有新的後台介面。
 
+## 驗證（2026-12-06，dev 庫）
+
+migration 跑完後查過，三張表都對：
+
+| 項目 | 結果 |
+|---|---|
+| `shift_handover_note` | 欄位齊；`shift_handover_note_message_unique(shift_handover_id, message_id)` 去重鍵在 |
+| `shift_handover_confirmation` | `shift_handover_confirm_user_unique` ＋ `confirm_pending_index` 在 |
+| `shift_handover` 新欄位 | 9 欄齊，`summary_version` / `confirm_status` / `confirm_remind_count` 預設 0 |
+| 外鍵刪除規則 | note→handover `CASCADE`、note→user `SET NULL`、**confirmation→user `CASCADE`**（刻意）、`from_confirmed_by` `SET NULL` |
+| 索引 | `shift_handover_confirm_due_index(confirm_status, confirm_last_reminded_at)` 在 |
+
+按鈕組裝實跑過：`hc:cf:7` / `hc:sp:7` / `hc:ct:7`，形狀是「列的陣列」
+（不是巢狀 `inline_keyboard`），長度遠低於 64 bytes。
+
+⚠ **dev 庫跟正式機是兩個庫**（這個專案不在 team-mcp-king 範圍，
+見 [[project_not_in_mcp]]）—— 正式機要自己再跑一次。
+
 ## 待辦
 
-- [ ] `php artisan migrate`（三張 migration）
+- [x] `php artisan migrate`（dev 庫已跑並驗過）
+- [ ] **正式機 `php artisan migrate`**（三張）
 - [x] `php artisan optimize`（改了 `config/constants.php`）
 - [ ] 上線後觀察第一輪：這一層兩邊都催而且沒有上限，間隔覺得吵就在設定頁調大
 
