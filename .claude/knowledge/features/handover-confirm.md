@@ -464,17 +464,30 @@ migration 跑完後查過，三張表都對：
 | 外鍵刪除規則 | note→handover `CASCADE`、note→user `SET NULL`、**confirmation→user `CASCADE`**（刻意）、`from_confirmed_by` `SET NULL` |
 | 索引 | `shift_handover_confirm_due_index(confirm_status, confirm_last_reminded_at)` 在 |
 
+第四張（`edited_at`）也跑了：`datetime NULL=YES`，位置在 `kind` 之後。
+`findByMessageId()` / `hasEdited()` 實跑無誤 —— 這也順帶證明
+`NoteRepository::COLUMNS` 跟實際欄位對得起來（列錯欄位的話那支 select 會噴）。
+
 按鈕組裝實跑過：`hc:cf:7` / `hc:sp:7` / `hc:ct:7`，形狀是「列的陣列」
 （不是巢狀 `inline_keyboard`），長度遠低於 64 bytes。
+
+⚠⚠ **但 dev 庫這三張表全都是 0 筆** —— 這套流程在 dev 從來沒有真的跑過
+一輪（需要排班 ＋ 交接話題 ＋ 有人在窗口裡發言）。所以驗到的是
+**程式層**：DI、SQL、按鈕形狀、文字分流、短路條件。
+**總覽的實際排版、四顆按鈕的互動、編輯觸發重新總列，都還沒有真的看過。**
+上線後第一個交接窗口要盯著。
 
 ⚠ **dev 庫跟正式機是兩個庫**（這個專案不在 team-mcp-king 範圍，
 見 [[project_not_in_mcp]]）—— 正式機要自己再跑一次。
 
 ## 待辦
 
-- [x] `php artisan migrate`（dev 庫已跑並驗過前三張）
-- [ ] **dev 庫 `php artisan migrate`**（第四張：`add_edited_at_to_shift_handover_note_table`）
+- [x] `php artisan migrate`（dev 庫四張都跑了並驗過）
 - [ ] **正式機 `php artisan migrate`**（四張）
+- [ ] ⚠ **上線後第一個交接窗口要盯著看**：dev 庫的
+      `shift_handover` / `_note` / `_confirmation` **全都是 0 筆**
+      （這套流程在 dev 從來沒跑過），所以總覽排版、按鈕流程、
+      編輯重新總列**都只驗到程式層，沒有真的跑過一輪**
 - [x] `php artisan optimize`（改了 `config/constants.php`）
 - [ ] 上線後觀察第一輪：這一層兩邊都催而且沒有上限，間隔覺得吵就在設定頁調大
 
