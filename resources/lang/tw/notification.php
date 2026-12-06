@@ -409,9 +409,9 @@ return [
         'handover_lead_required'     => '請填寫提前幾分鐘開始提醒',
         'handover_lead_invalid'      => '提前時間須介於 1 到 60 分鐘',
         'handover_interval_required' => '請填寫沒交接時每隔幾分鐘再催',
-        'handover_interval_invalid'  => '再催間隔須介於 5 到 1440 分鐘（這個功能沒有次數上限，所以不接受小於 5 分鐘）',
+        'handover_interval_invalid'  => '再催間隔須介於 :min 到 :max 分鐘（這個功能沒有次數上限，所以不接受小於 :min 分鐘）',
         'handover_confirm_interval_required' => '請填寫沒按確認時每隔幾分鐘再催',
-        'handover_confirm_interval_invalid'  => '確認提醒間隔須介於 5 到 1440 分鐘（兩邊都會催而且沒有次數上限，所以不接受小於 5 分鐘）',
+        'handover_confirm_interval_invalid'  => '確認提醒間隔須介於 :min 到 :max 分鐘（兩邊都會催而且沒有次數上限，所以不接受小於 :min 分鐘）',
 
         'resume_minutes_required' => '請填寫預設的靜置分鐘數',
         'resume_minutes_range'    => '靜置分鐘數須介於 :min 到 :max 分鐘',

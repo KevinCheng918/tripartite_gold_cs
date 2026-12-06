@@ -36,10 +36,12 @@ class UpdateShiftHandoverRequest extends FormRequest
             /*
              * 沒交接時每隔幾分鐘再催。
              *
-             * ⚠ min 刻意是 **5 而不是 1**：這個功能沒有次數上限，間隔 1 分鐘
-             * 等於每分鐘 tag 一群人直到有人交接 —— 那不是提醒，是攻擊。
+             * ⚠ 界限走 `config('rules')`，跟下面的確認催促共用同一組 ——
+             * 兩者面對的是同一件事（沒有次數上限的催促），
+             * 各寫一份遲早會分岔。理由寫在 `config/rules.php`。
              */
-            'interval_minutes' => 'required|integer|min:5|max:1440',
+            'interval_minutes' => 'required|integer|min:' . (int) config('rules.HANDOVER_REMIND_MIN_MINUTES')
+                . '|max:' . (int) config('rules.HANDOVER_REMIND_MAX_MINUTES'),
 
             /*
              * 交接總覽與雙邊確認（需求方 2026-12-06）。
@@ -52,28 +54,40 @@ class UpdateShiftHandoverRequest extends FormRequest
             /*
              * 沒按確認時每隔幾分鐘再催（需求方指定預設 10）。
              *
-             * ⚠ min 同樣是 **5 而不是 1**，而且理由更強：這一段**兩邊都催**
-             * （上一班不確認也催、下一班每一位都要按），而且一樣沒有次數上限。
+             * ⚠ 跟上面共用同一組界限，而且這一段的理由更強：
+             * 它**兩邊都催**（上一班不確認也催、下一班每一位都要按），
+             * 一樣沒有次數上限。
              */
-            'confirm_interval_minutes' => 'required|integer|min:5|max:1440',
+            'confirm_interval_minutes' => 'required|integer|min:' . (int) config('rules.HANDOVER_REMIND_MIN_MINUTES')
+                . '|max:' . (int) config('rules.HANDOVER_REMIND_MAX_MINUTES'),
         ];
     }
 
     public function messages()
     {
+        /*
+         * ⚠ 界限只有 `config/rules.php` 那一份，訊息用 `:min`／`:max` 帶進來
+         * —— 硬寫數字的話，改了界限而忘記改文案，**介面會說一套、驗證擋另一套**
+         * （同 `UpdateAutoReplyResumeRequest` 的做法）。
+         */
+        $range = [
+            'min' => (int) config('rules.HANDOVER_REMIND_MIN_MINUTES'),
+            'max' => (int) config('rules.HANDOVER_REMIND_MAX_MINUTES'),
+        ];
+
         return [
             'lead_minutes.required'     => trans('notification.msg.handover_lead_required'),
             'lead_minutes.integer'      => trans('notification.msg.handover_lead_invalid'),
             'lead_minutes.min'          => trans('notification.msg.handover_lead_invalid'),
             'lead_minutes.max'          => trans('notification.msg.handover_lead_invalid'),
             'interval_minutes.required' => trans('notification.msg.handover_interval_required'),
-            'interval_minutes.integer'  => trans('notification.msg.handover_interval_invalid'),
-            'interval_minutes.min'      => trans('notification.msg.handover_interval_invalid'),
-            'interval_minutes.max'      => trans('notification.msg.handover_interval_invalid'),
+            'interval_minutes.integer'  => trans('notification.msg.handover_interval_invalid', $range),
+            'interval_minutes.min'      => trans('notification.msg.handover_interval_invalid', $range),
+            'interval_minutes.max'      => trans('notification.msg.handover_interval_invalid', $range),
             'confirm_interval_minutes.required' => trans('notification.msg.handover_confirm_interval_required'),
-            'confirm_interval_minutes.integer'  => trans('notification.msg.handover_confirm_interval_invalid'),
-            'confirm_interval_minutes.min'      => trans('notification.msg.handover_confirm_interval_invalid'),
-            'confirm_interval_minutes.max'      => trans('notification.msg.handover_confirm_interval_invalid'),
+            'confirm_interval_minutes.integer'  => trans('notification.msg.handover_confirm_interval_invalid', $range),
+            'confirm_interval_minutes.min'      => trans('notification.msg.handover_confirm_interval_invalid', $range),
+            'confirm_interval_minutes.max'      => trans('notification.msg.handover_confirm_interval_invalid', $range),
         ];
     }
 }

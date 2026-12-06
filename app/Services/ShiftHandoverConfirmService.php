@@ -612,15 +612,26 @@ class ShiftHandoverConfirmService
             return $this->text('ALREADY_DONE');
         }
 
-        $this->confirmationRepository->markConfirmed($mine);
+        /*
+         * ⚠ **兩張表要一起成立。** 標完這一位之後若剛好是最後一位，
+         * 還要把窗口收掉 —— 只寫到一半的話，名單上每一位都確認了、
+         * `confirm_status` 卻還停在 `WAIT_TO`，下一輪催促會因為
+         * 「沒有人在等」而把它判成 `NO_NEXT_STAFF`，
+         * 變成「全員都按了卻記成下一班沒人」。
+         */
+        DB::transaction(function () use ($handover, $mine, $status) {
+            $this->confirmationRepository->markConfirmed($mine);
 
-        // 全部按完才收工
-        if (!$this->confirmationRepository->hasPending((int) $handover->id)) {
+            // 全部按完才收工
+            if ($this->confirmationRepository->hasPending((int) $handover->id)) {
+                return;
+            }
+
             $this->handoverRepository->update($handover, [
                 'to_confirmed_at' => now(),
                 'confirm_status'  => Arr::get($status, 'CONFIRMED'),
             ]);
-        }
+        });
 
         $this->refreshSummary($handover->refresh());
 
@@ -721,15 +732,23 @@ class ShiftHandoverConfirmService
         $status = (array) config('constants.HANDOVER_CONFIRM.STATUS');
         $waitingFrom = (int) $handover->confirm_status === (int) Arr::get($status, 'WAIT_FROM');
 
-        $mention = $waitingFrom
-            ? $this->ownerMention($handover)
-            : $this->pendingMention($handover);
+        if ($waitingFrom) {
+            return $this->sendRemind($handover, 'REMIND_FROM', $this->ownerMention($handover), []);
+        }
+
+        /*
+         * ⚠ 名單**只撈這一次**，接下來的「要 tag 誰」與「主管要不要剔掉誰」
+         * 都吃同一份 —— 各自去撈就是同一個查詢跑兩遍。
+         */
+        $this->syncPendingRoster($handover);
+        $rows = $this->confirmationRepository->getByHandover((int) $handover->id);
+        $mention = $this->pendingMention($rows);
 
         /*
          * 等下一班、但一個待確認的人都不剩了 —— 名單被重算光了
          * （全員都已經不排這一班）。收工，不要空催。
          */
-        if (!$waitingFrom && blank($mention)) {
+        if (blank($mention)) {
             $this->handoverRepository->update($handover, [
                 'confirm_status' => Arr::get($status, 'NO_NEXT_STAFF'),
             ]);
@@ -737,26 +756,32 @@ class ShiftHandoverConfirmService
             return false;
         }
 
+        /*
+         * ⚠ 上一班沒人那一窗要用另一句：沿用 `REMIND_TO` 會寫成
+         * 「上一班的交接還沒確認」，而那一窗根本沒有交接 ——
+         * 下一班會回頭去找一份不存在的東西。
+         */
+        $template = $this->isNoHandover($handover) ? 'REMIND_TO_NO_HANDOVER' : 'REMIND_TO';
+
+        return $this->sendRemind($handover, $template, $mention, $rows->pluck('user_id')->all());
+    }
+
+    /**
+     * 送出一則催促並記帳
+     *
+     * @param ShiftHandover $handover
+     * @param string        $template  文案 key
+     * @param string        $mention   這一段要 tag 的人
+     * @param array<int>    $excludeIds 升級時要從主管名單剔掉的人（已經被 tag 過了）
+     * @return bool
+     */
+    private function sendRemind(ShiftHandover $handover, $template, $mention, array $excludeIds)
+    {
         $seq = (int) $handover->confirm_remind_count + 1;
 
         // 催到第 N 次還沒按，連主管一起 tag（名單延後到這裡才查）
         if ($seq >= (int) config('constants.HANDOVER_CONFIRM.ESCALATE_AT')) {
-            $mention = trim("{$mention} {$this->managerMention($handover)}");
-        }
-
-        // 發新的之前先撤掉上一則 —— 這個催促沒有上限，不收拾一晚就是幾十則
-        $this->removePreviousRemind($handover);
-
-        /*
-         * ⚠ 三種催法，不要混用：
-         * 上一班未確認／下一班未確認／**上一班沒人那一窗**的未知悉。
-         * 第三種沿用第二種的話會寫成「上一班的交接還沒確認」，
-         * 而那一窗根本沒有交接 —— 下一班會回頭去找一份不存在的東西。
-         */
-        if ($waitingFrom) {
-            $template = 'REMIND_FROM';
-        } else {
-            $template = $this->isNoHandover($handover) ? 'REMIND_TO_NO_HANDOVER' : 'REMIND_TO';
+            $mention = trim("{$mention} {$this->managerMention($handover, $excludeIds)}");
         }
 
         $result = $this->supportGroup->send(
@@ -771,19 +796,36 @@ class ShiftHandoverConfirmService
             self::NOTICE_TYPE
         );
 
+        $messageId = (int) Arr::get((array) $result, 'result.message_id');
+
+        /*
+         * ⚠ **撤掉上一則要在送成功之後。**
+         *
+         * 先撤再送的話，送失敗的那一刻話題上一則催促都不剩 ——
+         * 而這個催促十分鐘才來一次，中間那段時間沒有人知道還欠一個確認。
+         * 先送後撤最壞只是短暫出現兩則。
+         */
+        if ($messageId > 0) {
+            $this->removePreviousRemind($handover);
+        }
+
         $this->handoverRepository->update($handover, [
-            'confirm_remind_count'      => $seq,
-            'confirm_last_reminded_at'  => now(),
-            'confirm_remind_message_id' => (int) Arr::get((array) $result, 'result.message_id') ?: null,
+            'confirm_remind_count'     => $seq,
+            'confirm_last_reminded_at' => now(),
+            // 送失敗就把舊的留著（它還在話題上），不要覆蓋成 null
+            'confirm_remind_message_id' => $messageId > 0
+                ? $messageId
+                : $handover->confirm_remind_message_id,
         ]);
 
         Log::info('交接確認催促已送出', [
             'handover_id' => $handover->id,
-            'stage'       => $waitingFrom ? 'from' : 'to',
+            'template'    => $template,
             'times'       => $seq,
+            'sent'        => $messageId > 0,
         ]);
 
-        return true;
+        return $messageId > 0;
     }
 
     /**
@@ -832,17 +874,20 @@ class ShiftHandoverConfirmService
     }
 
     /**
-     * 還沒按的那幾位的 `@mention`，順便把已經不排這一班的人移出名單
+     * 把已經不排這一班的人移出待確認名單
      *
-     * ⚠⚠ **這一段是防死結用的。** 「全部都要按」＋「催促沒有上限」
-     * 合起來有一個死結：某一位那天其實請假或換班了，名單卻還留著他 ——
-     * 那就永遠滿不了，而且每十分鐘催一次到天荒地老。
-     * 所以每一輪催促都拿當下的排班重新對一次。
+     * ⚠⚠ **這一支是防死結用的，不是整理資料用的。**
+     * 「全部都要按」＋「催促沒有上限」合起來有一個死結：某一位那天其實
+     * 請假或換班了，名單卻還留著他 —— 那就永遠滿不了，而且每十分鐘
+     * 催一次到天荒地老。所以每一輪催促都拿當下的排班重新對一次。
+     *
+     * ⚠ 只移除還沒按的（`removeStalePending()` 自己擋）——
+     * 按過的留著當紀錄，刪掉會讓全員數往下掉、看起來像有人反悔。
      *
      * @param ShiftHandover $handover
-     * @return string 一個都不剩時回空字串
+     * @return void
      */
-    private function pendingMention(ShiftHandover $handover)
+    private function syncPendingRoster(ShiftHandover $handover)
     {
         $current = $this->nextShiftUsers($handover);
 
@@ -850,27 +895,22 @@ class ShiftHandoverConfirmService
             (int) $handover->id,
             $current->pluck('id')->map('intval')->all()
         );
+    }
 
-        $names = [];
+    /**
+     * 還沒按的那幾位的 `@mention`
+     *
+     * ⚠ 吃**已經撈好的那一份**，不自己再撈一次 —— 呼叫端
+     * （`remindOne()`）在重算名單後只撈一次，給這裡與主管剔除共用。
+     *
+     * @param \Illuminate\Database\Eloquent\Collection $rows
+     * @return string 一個都不剩時回空字串
+     */
+    private function pendingMention($rows)
+    {
+        $progress = $this->progressOf($rows);
 
-        foreach ($this->confirmationRepository->getByHandover((int) $handover->id) as $row) {
-            if (filled($row->confirmed_at)) {
-                continue;
-            }
-
-            /*
-             * ⚠ 認不出來的人**用名稱快照頂著，不要整列跳過** ——
-             * 跳過的話這一輪會以為「沒有人在等了」而把窗口收掉，
-             * 而他其實還沒確認。
-             */
-            $named = $this->mentionOne($row->user);
-
-            $names[] = filled($named)
-                ? $named
-                : (filled($row->user_name) ? (string) $row->user_name : $this->text('FALLBACK_OWNER'));
-        }
-
-        return implode(' ', $names);
+        return implode(' ', (array) Arr::get($progress, 'waiting'));
     }
 
     /**
@@ -881,16 +921,17 @@ class ShiftHandoverConfirmService
      * tag 兩次，看起來像系統壞掉。`ShiftHandoverReviewService` 線上實測
      * 就是這樣抓到的。
      *
+     * ⚠ 待確認名單由呼叫端傳進來，**這裡不自己撈** —— 催促那條路
+     * 已經撈過一次了（見 `remindOne()`），各自撈就是同一個查詢跑兩遍。
+     *
      * @param ShiftHandover $handover
+     * @param array<int>    $excludeIds 這一輪已經被 tag 的人（下一班那幾位）
      * @return string
      */
-    private function managerMention(ShiftHandover $handover)
+    private function managerMention(ShiftHandover $handover, array $excludeIds = [])
     {
-        $exclude = [(int) $handover->handed_by_user_id];
-
-        foreach ($this->confirmationRepository->getByHandover((int) $handover->id) as $row) {
-            $exclude[] = (int) $row->user_id;
-        }
+        $exclude = array_map('intval', $excludeIds);
+        $exclude[] = (int) $handover->handed_by_user_id;
 
         $usernames = [];
 
@@ -1202,7 +1243,20 @@ class ShiftHandoverConfirmService
      */
     private function confirmProgress(ShiftHandover $handover)
     {
-        $rows = $this->confirmationRepository->getByHandover((int) $handover->id);
+        return $this->progressOf($this->confirmationRepository->getByHandover((int) $handover->id));
+    }
+
+    /**
+     * 同上，但吃**已經撈好的那一份**
+     *
+     * ⚠ 拆成兩支是為了讓催促那條路只撈一次名單（它還要拿同一份去剔主管）——
+     * 計算本身兩邊共用，不要各寫一份「認不出來的人怎麼顯示」。
+     *
+     * @param \Illuminate\Database\Eloquent\Collection $rows
+     * @return array{done: array<string>, waiting: array<string>, total: int}
+     */
+    private function progressOf($rows)
+    {
         $done = [];
         $waiting = [];
 

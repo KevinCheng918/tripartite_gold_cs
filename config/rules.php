@@ -215,4 +215,21 @@ return [
      */
     'STAFF_DM_WIPE_MIN_KEEP_HOURS' => 1,
     'STAFF_DM_WIPE_MAX_KEEP_HOURS' => 47,
+
+    /*
+     * 交接相關的「每隔幾分鐘再催」界限。
+     *
+     * ⚠⚠ **下限刻意是 5 而不是 1**：交接這一家族的催促**全部沒有次數上限**
+     * —— 交接本身「催到他完成」（需求方 2026-11-08），總覽確認「直到按下
+     * 確認」（需求方 2026-12-06）。間隔填 1 分鐘等於每分鐘 tag 一群人
+     * 直到有人動，那不是提醒，是攻擊。控制吵不吵的**唯一**旋鈕就是它。
+     *
+     * ⚠ 上限 1440（一天）：再長就等於關掉，而關掉有自己的開關。
+     *
+     * ⚠ 兩條催促共用同一組界限（`interval_minutes` 與
+     * `confirm_interval_minutes`，見 `UpdateShiftHandoverRequest`）——
+     * 它們面對的是同一件事：沒有上限的催促。各寫一份遲早會分岔。
+     */
+    'HANDOVER_REMIND_MIN_MINUTES' => 5,
+    'HANDOVER_REMIND_MAX_MINUTES' => 1440,
 ];

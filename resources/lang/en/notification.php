@@ -390,9 +390,9 @@ return [
         'handover_lead_required'     => 'Please enter how many minutes early to start reminding',
         'handover_lead_invalid'      => 'Lead time must be between 1 and 60 minutes',
         'handover_interval_required' => 'Please enter the repeat interval',
-        'handover_interval_invalid'  => 'Repeat interval must be between 5 and 1440 minutes (this feature has no reminder cap, so under 5 minutes is not accepted)',
+        'handover_interval_invalid'  => 'Repeat interval must be between :min and :max minutes (this feature has no reminder cap, so under :min minutes is not accepted)',
         'handover_confirm_interval_required' => 'Please enter how many minutes between confirmation reminders',
-        'handover_confirm_interval_invalid'  => 'Confirmation reminder interval must be between 5 and 1440 minutes (both sides are chased with no cap, so under 5 minutes is not accepted)',
+        'handover_confirm_interval_invalid'  => 'Confirmation reminder interval must be between :min and :max minutes (both sides are chased with no cap, so under :min minutes is not accepted)',
 
         'resume_minutes_required' => 'Please enter the default idle minutes',
         'resume_minutes_range'    => 'Default idle minutes must be between :min and :max',

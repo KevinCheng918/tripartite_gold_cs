@@ -281,6 +281,56 @@ if (!$hasGaps) {
 一個晚上就是幾十則。撤不掉不當成錯誤 —— Telegram 只讓 Bot 刪 48 小時內
 自己發的訊息，為了收拾舊提醒而讓新提醒發不出去是把順序弄反了。
 
+## ⚠ 稽核（照 PROMPTS.md 逐項核對）抓到的四件
+
+功能寫完之後照「完成前自我檢核」重走一次，抓到四個**真的會出事或違反規範**的：
+
+### 1. `confirmByNextShift()` 寫兩張表卻沒有 transaction
+
+標完這一位之後若剛好是最後一位，還要把窗口收掉（`shift_handover`）。
+只寫到一半的話，名單上每一位都確認了、`confirm_status` 卻還停在
+`WAIT_TO` —— 下一輪催促會因為「沒有人在等」而把它判成 `NO_NEXT_STAFF`，
+變成**「全員都按了卻記成下一班沒人」**。已包進 `DB::transaction()`。
+
+### 2. 催促先撤舊訊息再送新的，送失敗就一則都不剩
+
+`removePreviousRemind()` 原本在 `send()` **之前**。送失敗的那一刻
+（Telegram 掛掉、話題被刪）話題上一則催促都沒有，而這個催促**十分鐘才來
+一次** —— 中間那段時間沒有人知道還欠一個確認。改成**送成功才撤舊的**，
+最壞只是短暫出現兩則。順帶：送失敗時 `confirm_remind_message_id`
+不要覆蓋成 null（舊的那則還在話題上，下次才撤得掉）。
+
+### 3. 同一輪催促把待確認名單撈了兩次
+
+`pendingMention()` 與 `managerMention()` 各自 `getByHandover()`。
+改成 `remindOne()` 撈一次傳下去 —— `managerMention()` 要的「剔掉誰」
+跟「要 tag 誰」本來就是同一份名單。
+
+⚠ **刻意不做 memo 快取**：這張表是**會變動的**（`markConfirmed()` 之後
+`refreshSummary()` 要讀到新值），memo 會發回舊資料。
+`ShiftHandoverReviewService` 的 `$owners`／`$managers` memo 可以存在，
+是因為那兩份在一次請求裡不會變。
+
+### 4. 驗證界限硬寫在 Request 裡
+
+PROMPTS 的「有 Request：補驗證檔（`app/Http/Requests/*`、`config/rules.php`）」
+—— 而隔壁 `AUTO_REPLY_RESUME_MIN/MAX_MINUTES` 正是同一種東西。
+改成 `config('rules.HANDOVER_REMIND_MIN_MINUTES')` ／ `MAX`，
+**兩條催促共用同一組**（`interval_minutes` 與 `confirm_interval_minutes`
+面對的是同一件事：沒有上限的催促）。
+
+⚠ 錯誤訊息也一起改成 `:min`／`:max` 參數（照 `resume_minutes_range` 的做法）
+—— 硬寫數字的話，改了界限而忘記改文案，**介面會說一套、驗證擋另一套**。
+
+### 已知並接受的一項
+
+`firstOrCreateNote()` / `firstOrCreateFor()` 用 `firstOrCreate()`，
+它底下是 `SELECT *`，嚴格說違反「禁止 `*`」。**刻意保留**：
+- 沿用同一家族 `ShiftHandoverRepository::firstOrCreateWindow()` 的既有寫法；
+- 兩支都是**走唯一索引的單列查詢**，欄位也只有七八個；
+- 改成 `insertOrIgnore` 要自己補 timestamps 又拿不到 Model，
+  為了一個小查詢引進兩個新的出錯點不划算。
+
 ## 設定
 
 放在「通知設定 → 班表通知 → 班別交接」**同一張表單**（它是交接的第三層，
