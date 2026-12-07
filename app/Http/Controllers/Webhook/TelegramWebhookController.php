@@ -330,7 +330,19 @@ class TelegramWebhookController extends Controller
                     // 按的人是誰決定他能不能按 —— 上一班那三顆與下一班那一顆各有規則
                     (array) Arr::get($callback, 'from', [])
                 );
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
+                /*
+                 * ⚠⚠ **這裡要 `\Throwable` 不是 `\Exception`。**
+                 *
+                 * 最常讓按鈕死掉的其實是 `Error`（「Call to a member function
+                 * format() on null」這一類）—— 而 `Error` **不是** `Exception`
+                 * 的子類，`catch (\Exception)` 接不到。接不到就跳過
+                 * `answerCallbackQuery()`，按鈕又回到永遠轉圈。
+                 *
+                 * 這一支的全部用意就是「不准有任何東西靜默地吃掉回應」，
+                 * 所以範圍要開到最大（專案的 `ScreenshotService` 同樣用
+                 * `\Throwable`）。
+                 */
                 Log::error('交接確認按鈕處理失敗', [
                     'data'    => $data,
                     'from_id' => Arr::get($callback, 'from.id'),

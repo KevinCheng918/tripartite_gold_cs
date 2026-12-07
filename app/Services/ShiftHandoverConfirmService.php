@@ -54,6 +54,7 @@ class ShiftHandoverConfirmService
     private $userRepository;
     private $supportGroup;
     private $appSettingService;
+    private $staffIgnoreService;
 
     /**
      * 同一輪裡查過的使用者（避免逐則重查）
@@ -70,7 +71,8 @@ class ShiftHandoverConfirmService
         ShiftAssignmentRepository $assignmentRepository,
         UserRepository $userRepository,
         SupportGroupService $supportGroup,
-        AppSettingService $appSettingService
+        AppSettingService $appSettingService,
+        StaffIgnoreService $staffIgnoreService
     ) {
         $this->handoverRepository = $handoverRepository;
         $this->noteRepository = $noteRepository;
@@ -81,6 +83,11 @@ class ShiftHandoverConfirmService
         $this->userRepository = $userRepository;
         $this->supportGroup = $supportGroup;
         $this->appSettingService = $appSettingService;
+        /*
+         * 認「按按鈕的是哪一位同仁」—— 走專案標準的那一套
+         * （ID 優先、username 退路、命中回填），理由見 `presserUserId()`。
+         */
+        $this->staffIgnoreService = $staffIgnoreService;
     }
 
     // ---------------------------------------------------------------
@@ -766,19 +773,50 @@ class ShiftHandoverConfirmService
      */
     private function confirmationFor(ShiftHandover $handover, array $from)
     {
-        $telegramId = (int) Arr::get($from, 'id', 0);
+        $userId = $this->presserUserId($from);
 
-        if ($telegramId < 1) {
+        if (blank($userId)) {
             return null;
         }
 
         foreach ($this->confirmationRepository->getByHandover((int) $handover->id) as $row) {
-            if (filled($row->user) && (int) $row->user->telegram_user_id === $telegramId) {
+            if ((int) $row->user_id === (int) $userId) {
                 return $row;
             }
         }
 
         return null;
+    }
+
+    /**
+     * 按按鈕的是哪一位同仁
+     *
+     * ⚠⚠ **一定要走 `StaffIgnoreService::matchUserId()`，不要自己比
+     * `telegram_user_id`。**（2026-12-07 線上 bug）
+     *
+     * 第一版是直接比 `telegram_user_id`，而**進名單的條件卻是
+     * `telegram_username`**（`UserRepository::getMentionableByIds()`
+     * 只要求 username）—— 兩邊依據的欄位不一樣。所以只填了 Telegram
+     * 帳號、但從來沒私訊過機器人的同仁（`telegram_user_id` 是 null）：
+     *
+     * - 會被列進待確認名單，訊息上也 `@` 得到他
+     * - **但他按下按鈕時永遠比不中**（`(int) null` 是 0），
+     *   被判成「您不是這一班的接手人」
+     *
+     * ⚠ 而 `isOwner()` 在認不出來時是**放行**的 —— 兩支的失敗方向相反，
+     * 所以「上一班跟下一班是同一個人」時會變成**第一顆按得動、
+     * 第二顆按不動**，那正是回報的症狀。
+     *
+     * `matchUserId()` 是這個專案認 Telegram 身分的唯一標準做法：
+     * **ID 優先、username 退路、命中之後回填 ID** —— 回填完下一次就走
+     * ID 那條，他改了 username 也還認得。`detect()` 用的也是這一支。
+     *
+     * @param array $from Telegram 的 from
+     * @return int|null 認不出來回 null
+     */
+    private function presserUserId(array $from)
+    {
+        return $this->staffIgnoreService->matchUserId($from);
     }
 
     /**
@@ -793,13 +831,27 @@ class ShiftHandoverConfirmService
      */
     private function isOwner(ShiftHandover $handover, array $from)
     {
-        $user = $this->userOf($handover->handed_by_user_id);
+        $ownerId = (int) $handover->handed_by_user_id;
 
-        if (blank($user) || blank($user->telegram_user_id)) {
+        /*
+         * 查不到交接人（舊資料或帳號被刪）—— 放行。
+         * 擋下來只會讓這組按鈕永遠按不動，而且沒有人能救。
+         */
+        if ($ownerId < 1) {
             return true;
         }
 
-        return (int) $user->telegram_user_id === (int) Arr::get($from, 'id', 0);
+        /*
+         * ⚠ 跟 `confirmationFor()` 走**同一支**認人（`presserUserId()`）——
+         * 兩邊各寫一份正是這次線上 bug 的成因：一邊比 `telegram_user_id`、
+         * 一邊的名單卻是用 `telegram_username` 組的。
+         *
+         * ⚠ 這裡認不出來就**擋下來**（跟上面那個放行不一樣），而且不會
+         * 造成「永遠按不動」—— `handed_by_user_id` 本來就是
+         * `detect()` 用同一支 `matchUserId()` 認出來寫進去的，
+         * 所以交接人一定認得出來。認不出來的是別人。
+         */
+        return (int) $this->presserUserId($from) === $ownerId;
     }
 
     // ---------------------------------------------------------------
