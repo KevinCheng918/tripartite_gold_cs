@@ -968,16 +968,40 @@ class ShiftHandoverConfirmService
     /**
      * 下一班當天排班的人
      *
-     * ⚠⚠ **要用 `handover->date` 去查，不是 `now()`**：大夜班那一窗的
-     * 交接在隔天早上，排班紀錄還掛在前一天 —— `shift_handover.date`
-     * 這個欄位當初就是為了這件事存的。
+     * ⚠ **不要用 `now()`**（排程與按鈕都可能在窗口之後才跑），
+     * 也**不要用 `handover->date`** —— 那是「上一班」那一天，
+     * 理由見方法內的註解。
      *
      * @param ShiftHandover $handover
      * @return \Illuminate\Support\Collection
      */
     private function nextShiftUsers(ShiftHandover $handover)
     {
-        $date = $handover->date->format('Y-m-d');
+        /*
+         * ⚠⚠ **下一班要用 `window_start` 那一天，不是 `date`。**（2026-12-07 修）
+         *
+         * `shift_handover.date` 是「**上一班**回訊開始的那一天」——
+         * 查「上一班有誰」要用它沒錯，但**下一班的排班不在那一天**：
+         *
+         * | 窗口 | date | window_start | 下一班排班掛在 |
+         * |---|---|---|---|
+         * | 早班→午班 | 今天 | 今天 13:00 | 今天（剛好一樣，所以看不出錯）|
+         * | **大夜班→早班** | **昨天** | **今天 08:00** | **今天** |
+         *
+         * 大夜班 23:00 開始、隔天 08:00 才跟早班交接 —— 用 `date` 會去查
+         * **昨天的早班**，撈到的是別人（或沒有人）。後果有三層：
+         *
+         * 1. 待確認名單建給錯的人 → 真正接手的人按「我已確認」會被擋，
+         *    或根本沒有按鈕（名單空 → `NO_NEXT_STAFF`）
+         * 2. 「上一班沒人」那條路（`startNoHandoverAck()`）也吃這一支 ——
+         *    而大夜班沒人正是最常發生的那一窗
+         * 3. 每一輪催促的 `syncPendingRoster()` 也吃它 → 會把**正確的人**
+         *    當成「已經不排這一班」移出名單，越催越錯
+         *
+         * ⚠ 既有的 v3.81 一直是對的（`ShiftHandoverService` 502/513/682 行
+         * 都用 `window_start`）—— 這支是後來寫的，抄錯了那一半的理由。
+         */
+        $date = $handover->window_start->format('Y-m-d');
 
         $map = $this->assignmentRepository->getShiftUserMapByDateRange($date, $date);
         $userIds = (array) Arr::get($map, "{$date}." . (int) $handover->to_shift_id, []);

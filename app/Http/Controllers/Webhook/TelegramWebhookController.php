@@ -313,11 +313,32 @@ class TelegramWebhookController extends Controller
          * 那比「被擋下來卻不知道為什麼」好。
          */
         if ($prefix === (string) config('constants.HANDOVER_CONFIRM.CALLBACK')) {
-            $notice = $this->handoverConfirmService->handleCallback(
-                array_slice(explode(':', $data), 1),
-                // 按的人是誰決定他能不能按 —— 上一班那三顆與下一班那一顆各有規則
-                (array) Arr::get($callback, 'from', [])
-            );
+            /*
+             * ⚠⚠ **一定要自己接住例外。**（2026-12-07 補）
+             *
+             * `answerCallbackQuery()` 排在 service 後面（理由見上），所以
+             * service 一丟例外就**跳過它** —— 外層那個 try/catch 只會寫 log，
+             * 按鈕則是**永遠轉圈**。使用者看到的就是「按下去沒反應」，
+             * 而且完全不知道發生什麼事。
+             *
+             * 接住之後至少做到兩件：轉圈一定會停、log 裡有 callback_data
+             * 與按的人是誰（沒有這兩個，線上出事只能用猜的）。
+             */
+            try {
+                $notice = $this->handoverConfirmService->handleCallback(
+                    array_slice(explode(':', $data), 1),
+                    // 按的人是誰決定他能不能按 —— 上一班那三顆與下一班那一顆各有規則
+                    (array) Arr::get($callback, 'from', [])
+                );
+            } catch (\Exception $e) {
+                Log::error('交接確認按鈕處理失敗', [
+                    'data'    => $data,
+                    'from_id' => Arr::get($callback, 'from.id'),
+                    'error'   => $e->getMessage(),
+                ]);
+
+                $notice = (string) config('constants.HANDOVER_CONFIRM.TEXT.ACTION_FAILED');
+            }
 
             $this->botService->answerCallbackQuery(Arr::get($callback, 'id'), $notice);
 
