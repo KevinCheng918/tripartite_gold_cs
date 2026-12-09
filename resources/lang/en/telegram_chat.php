@@ -9,6 +9,9 @@ return [
     'subtitle'           => 'Real-time conversation management',
     'group_list'         => 'Conversations',
     'no_groups'          => 'No conversations yet',
+    'group_search'       => 'Search by name',
+    'group_search_clear' => 'Clear search',
+    'group_search_empty' => 'No conversation matches that',
     'no_messages'        => 'No messages',
     // The floating button that appears once you scroll up (2026-12-04)
     'to_bottom'          => 'Back to latest',

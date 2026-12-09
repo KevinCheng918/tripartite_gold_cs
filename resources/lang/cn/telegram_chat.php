@@ -9,6 +9,9 @@ return [
     'subtitle'           => '即时对话管理',
     'group_list'         => '对话列表',
     'no_groups'          => '目前没有对话群组',
+    'group_search'       => '搜索对话名称',
+    'group_search_clear' => '清除搜索',
+    'group_search_empty' => '找不到符合的对话',
     'no_messages'        => '尚无消息',
     // 往上卷时浮出来的那颗圆钮（需求方 2026-12-04）
     'to_bottom'          => '回到最新讯息',

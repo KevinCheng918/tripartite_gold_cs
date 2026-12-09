@@ -25,6 +25,30 @@
             '<div class="p-3 border-bottom fw-bold">' +
             '<i class="fas fa-comments me-2 text-muted"></i>' + T.i18n.group_list +
             '</div>' +
+            /*
+             * 對話搜尋（需求方 2026-12-09）。
+             *
+             * ⚠⚠ **一定要放在 `#tg-group-list` 外面。** 那個容器每 30 秒
+             * 會被 `loadGroups()` 整個重畫（還有關自動回覆、收到新訊息時也會）
+             * —— 搜尋框若長在裡面，使用者打到一半的字會被洗掉、游標也會跳走。
+             * 放在 top-pane 裡只建一次，重畫列表碰不到它。
+             */
+            '<div class="p-2 border-bottom">' +
+            '<div class="input-group input-group-sm">' +
+            '<span class="input-group-text"><i class="fas fa-search"></i></span>' +
+            /*
+             * ⚠ 屬性值要用 `escapeAttr` 不是 `escapeHtml` ——
+             * 後者**不跳脫雙引號**（見 `state.js`），語系字串裡只要出現一個
+             * `"` 就會提早結束這個屬性，整個 input 的標記被拆爛。
+             */
+            '<input type="text" class="form-control" id="tg-group-search" autocomplete="off"' +
+            ' placeholder="' + T.escapeAttr(T.i18n.group_search || '') + '">' +
+            '<button type="button" class="btn btn-outline-secondary d-none" id="tg-group-search-clear"' +
+            ' title="' + T.escapeAttr(T.i18n.group_search_clear || '') + '">' +
+            '<i class="fas fa-times"></i>' +
+            '</button>' +
+            '</div>' +
+            '</div>' +
             '</div>' +
             '<div class="scrollbar-container" id="tg-group-list" style="overflow-y:auto;flex:1"></div>' +
             '</div>' +
@@ -58,6 +82,17 @@
 
             '</div>' +
             '</div>';
+
+        /*
+         * ⚠ 綁在**畫完之後**：上面是整塊 `innerHTML` 重寫，
+         * 在那之前抓不到 `#tg-group-search`。
+         *
+         * ⚠ 關鍵字也要歸零 —— 重畫版面＝回到「還沒選對話」的狀態，
+         * 而新的輸入框是空的。不歸零的話變數還記著上一次的字，
+         * 列表會被一個**畫面上看不到**的關鍵字篩掉。
+         */
+        groupKeyword = '';
+        bindGroupSearch();
     };
 
     /**
@@ -137,6 +172,7 @@
             return;
         }
 
+        // 這裡是**內文**不是屬性值，用 escapeHtml 就好（escapeAttr 會把引號變成 &quot; 印出來）
         el.innerHTML = '<i class="fas fa-robot me-1"></i>' + T.escapeHtml(T.i18n.auto_reply_running);
         el.style.display = 'block';
 
@@ -216,18 +252,94 @@
     };
 
     /**
+     * 對話搜尋的關鍵字（已轉小寫）
+     *
+     * ⚠ 放在模組層級而不是每次從 DOM 讀：`renderGroupList()` 有五個呼叫點，
+     * 其中幾個是背景觸發的（每 30 秒重載、Pusher 事件）——
+     * 那時去讀 DOM 也拿得到，但把「目前在篩什麼」這件事集中成一個變數，
+     * 才不會有人改了輸入框 id 就讓某一條路悄悄失去過濾。
+     *
+     * @type {string}
+     */
+    var groupKeyword = '';
+
+    /**
+     * 依關鍵字過濾對話
+     *
+     * ⚠ **純前端、不打後端**：對話清單本來就整包隨 `ajax-groups` 一次送來
+     * （`T.groupsData`），每打一個字往後端跑一趟只會換來延遲。
+     *
+     * ⚠ 需求方 2026-12-09 指定搜的是**對話名稱**，不是訊息內容。
+     * 要搜內容是另一件事（得開後端 API 查 `telegram_message`），不要
+     * 順手在這裡加 —— 那會變成「有時候打關鍵字會慢、有時候很快」。
+     *
+     * @param {Array} groups
+     * @returns {Array}
+     */
+    function filterGroups(groups) {
+        if (!groupKeyword) {
+            return groups;
+        }
+
+        return groups.filter(function (g) {
+            return String(g.title || '').toLowerCase().indexOf(groupKeyword) !== -1;
+        });
+    }
+
+    /**
+     * 綁搜尋框（骨架建好之後呼叫一次）
+     */
+    function bindGroupSearch() {
+        var input = document.getElementById('tg-group-search');
+        var clear = document.getElementById('tg-group-search-clear');
+
+        if (!input || !clear) { return; }
+
+        /*
+         * 輸入即篩。不做 debounce —— 過濾只是走一次記憶體裡的陣列，
+         * 沒有往後端的往返要省（同公告管理那個搜尋框的理由）。
+         */
+        input.addEventListener('input', function () {
+            groupKeyword = input.value.trim().toLowerCase();
+            clear.classList.toggle('d-none', groupKeyword.length === 0);
+            renderGroupList(T.groupsData || []);
+        });
+
+        clear.addEventListener('click', function () {
+            input.value = '';
+            // 走同一條路，不要自己再 render 一次（兩份邏輯遲早分岔）
+            input.dispatchEvent(new Event('input'));
+            input.focus();
+        });
+    }
+
+    /**
      * 渲染群組列表
      */
     function renderGroupList(groups) {
         var container = document.getElementById('tg-group-list');
         if (!container) { return; }
 
-        if (groups.length === 0) {
-            container.innerHTML = '<div class="text-center text-muted py-4">' + T.i18n.no_groups + '</div>';
+        /*
+         * ⚠ **過濾在這裡做，不是在呼叫端。** 這一支有五個呼叫點
+         * （載入、每 30 秒重載、切換對話、關自動回覆、Pusher 事件）——
+         * 放在呼叫端就是五份一樣的過濾，漏掉哪一個，那個時機就會
+         * 突然把整份清單倒回來、把使用者正在看的搜尋結果蓋掉。
+         */
+        var rows = filterGroups(groups);
+
+        if (rows.length === 0) {
+            /*
+             * ⚠ 「一個對話都沒有」與「搜不到」是兩件事 ——
+             * 搜不到卻寫「目前沒有對話群組」會讓人以為資料不見了。
+             */
+            var emptyText = groupKeyword ? T.i18n.group_search_empty : T.i18n.no_groups;
+
+            container.innerHTML = '<div class="text-center text-muted py-4">' + T.escapeHtml(emptyText || '') + '</div>';
             return;
         }
 
-        container.innerHTML = groups.map(function (g) {
+        container.innerHTML = rows.map(function (g) {
             var activeCls = g.id === T.selectedGroupId ? ' bg-light' : '';
             var initial = g.title ? g.title.substring(0, 1).toUpperCase() : '?';
             var time = g.last_message_at ? g.last_message_at.substring(11, 16) : '';
@@ -237,7 +349,7 @@
 
             // AI 正在回覆這個對話 —— 客服在看別的對話時也要看得出來
             var runningIcon = g.auto_reply_running
-                ? '<i class="fas fa-robot text-muted ms-2" title="' + T.escapeHtml(T.i18n.auto_reply_running) + '"></i>'
+                ? '<i class="fas fa-robot text-muted ms-2" title="' + T.escapeAttr(T.i18n.auto_reply_running) + '"></i>'
                 : '';
 
             /*
@@ -257,7 +369,14 @@
                 '<div class="rounded-circle text-white d-flex align-items-center justify-content-center" style="width:40px;height:40px;background:#6c757d;font-weight:700">' + initial + '</div>' +
                 '</div>' +
                 '<div class="widget-content-left flex-fill" style="min-width:0">' +
-                '<div class="fw-bold text-truncate">' + g.title + '</div>' +
+                /*
+                 * ⚠⚠ **標題一定要跳脫。** 它是 Telegram 群組名稱 ——
+                 * **由群組管理員決定，不是我們產生的**。沒跳脫的話，
+                 * 把群組改名成 `<img src=x onerror=...>` 就能在每一位客服的
+                 * 後台執行程式碼，而客服只是打開對話列表而已。
+                 * 旁邊的 `resume_line`／`runningIcon` 本來就有跳脫，只有這一行漏了。
+                 */
+                '<div class="fw-bold text-truncate">' + T.escapeHtml(g.title || '') + '</div>' +
                 '<small class="text-muted">' + time + '</small>' +
                 resumeLine +
                 '</div>' +
@@ -298,7 +417,7 @@
 
         // 忽略名單只有在這個對話開了自動回覆時才有意義，沒開就不佔標題列的位置
         var ignoreBtn = (T.canIgnore && group.auto_reply)
-            ? '<button class="btn btn-sm btn-outline-secondary ms-auto me-2" id="btn-tg-ignore" data-id="' + group.id + '" title="' + T.escapeHtml(T.i18n.ignore_btn) + '" style="white-space:nowrap;flex-shrink:0"><i class="fas fa-bell-slash"></i></button>'
+            ? '<button class="btn btn-sm btn-outline-secondary ms-auto me-2" id="btn-tg-ignore" data-id="' + group.id + '" title="' + T.escapeAttr(T.i18n.ignore_btn) + '" style="white-space:nowrap;flex-shrink:0"><i class="fas fa-bell-slash"></i></button>'
             : '';
 
         // 兩顆都在時，只讓第一顆把自己推到最右邊，否則會被擠開
