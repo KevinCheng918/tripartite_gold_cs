@@ -307,8 +307,14 @@
 
         clear.addEventListener('click', function () {
             input.value = '';
-            // 走同一條路，不要自己再 render 一次（兩份邏輯遲早分岔）
-            input.dispatchEvent(new Event('input'));
+            /*
+             * 走同一條路，不要自己再 render 一次（兩份邏輯遲早分岔）。
+             *
+             * ⚠ `bubbles: true` 跟專案既有的兩處一致（`common.js`、`emoji.js`）。
+             * 現在的 listener 綁在這個 input 自己身上，不冒泡也收得到 ——
+             * 但哪天改成委派到父層，不冒泡就會**安靜地失效**。
+             */
+            input.dispatchEvent(new Event('input', { bubbles: true }));
             input.focus();
         });
     }
