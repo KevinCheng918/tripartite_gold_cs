@@ -684,6 +684,200 @@ $(function () {
         });
     }
 
+    // ===== 已解決欄：定高捲動 ＋ 滑到底載入（需求方 2026-12-14）=====
+
+    /** @type {number} 已解決目前載了幾張 */
+    var resolvedLoaded = 0;
+
+    /** @type {number} 已解決總共有幾張（欄位標題顯示的就是它）*/
+    var resolvedTotal = 0;
+
+    /** @type {boolean} 正在載下一頁（擋住捲動事件連發）*/
+    var resolvedLoading = false;
+
+    /** @type {number} 一頁幾張 */
+    var RESOLVED_PAGE_SIZE = {{ (int) config('constants.TASK.RESOLVED_PAGE_SIZE') }};
+
+    /** @type {number} 最少要有幾張卡的高度（四欄都空的時候用）*/
+    var RESOLVED_MIN_CARDS = {{ (int) config('constants.TASK.RESOLVED_MIN_CARDS') }};
+
+    /** @type {number} 量不到卡片高度時的退路 */
+    var RESOLVED_CARD_FALLBACK_PX = {{ (int) config('constants.TASK.RESOLVED_CARD_FALLBACK_PX') }};
+
+    /**
+     * 讓已解決欄的高度跟著「其他四欄裡最長的那一欄」
+     *
+     * ⚠⚠ **已解決自己不能參與計算。**
+     *
+     * 五欄是 flex 等高（`.kanban-column { flex: 1 }`），列高 ＝ 最高那一欄。
+     * 如果把已解決也算進去，就會變成：它很長 → 撐高整列 → 算出來的上限
+     * 跟著變高 → **捲軸永遠不出現**，等於什麼都沒做。
+     *
+     * ⚠ **量之前要先把上一次設的高度清掉**，否則量到的是上一次的結果，
+     * 一輪一輪累積下去會越算越偏。
+     *
+     * ⚠ 四欄都清空的那天不能讓它縮成一條縫 —— 那時它反而是最該看的那一欄，
+     * 所以給一個「至少幾張卡」的下限（需求方指定 5 張）。
+     */
+    function syncResolvedHeight() {
+        var $resolved = $('#list-resolved');
+
+        if (!$resolved.length) { return; }
+
+        // 先還原成自然高度再量別人，不然量到的是上一輪算出來的值
+        $resolved.css('maxHeight', '');
+
+        var tallest = 0;
+
+        ['list-pending', 'list-in-progress', 'list-testing', 'list-in-review'].forEach(function (id) {
+            var el = document.getElementById(id);
+
+            if (el) { tallest = Math.max(tallest, el.scrollHeight); }
+        });
+
+        /*
+         * 下限 ＝ 幾張卡的高度。卡片高度會因標題長度、標籤數量而變，
+         * 所以量一張真的卡；整個看板一張都沒有時才退回固定值。
+         */
+        var card = document.querySelector('.kanban-column .kanban-card');
+        var cardHeight = (card && card.offsetHeight) ? card.offsetHeight : RESOLVED_CARD_FALLBACK_PX;
+
+        $resolved.css('maxHeight', Math.max(tallest, cardHeight * RESOLVED_MIN_CARDS) + 'px');
+
+        /*
+         * ⚠ 算完要補一次：如果高度放得下的比載進來的還多，**捲軸不會出現
+         * → 永遠觸發不了載入**，看起來就是「只有這幾張」。
+         */
+        maybeFillResolved();
+    }
+
+    /**
+     * 高度放得下卻沒滿、而且還有更多 → 直接再載一頁
+     */
+    function maybeFillResolved() {
+        var el = document.getElementById('list-resolved');
+
+        if (!el || resolvedLoading || resolvedLoaded >= resolvedTotal) { return; }
+
+        // 內容還沒超出可視範圍 ＝ 沒有捲軸可以滑
+        if (el.scrollHeight <= el.clientHeight + 1) {
+            loadMoreResolved();
+        }
+    }
+
+    /**
+     * 載入已解決的下一頁
+     */
+    function loadMoreResolved() {
+        if (resolvedLoading || resolvedLoaded >= resolvedTotal) { return; }
+
+        resolvedLoading = true;
+
+        var $list = $('#list-resolved');
+        var $tip = $('<div class="resolved-loading"><i class="fas fa-spinner fa-spin me-1"></i>{{ trans('task_board.resolved_loading') }}</div>');
+
+        $list.append($tip);
+
+        $.ajax({
+            url: '/admin/task-board/ajax-resolved',
+            /*
+             * ⚠ 篩選與排序**一定要跟著送**：後端的二級排序（id）是靠
+             * `sort` 成立的，不送就退回預設排序 —— 那跟畫面上其他四欄的
+             * 順序不一樣，而且分頁會開始重複或漏卡。
+             */
+            data: $.extend(boardFilterParams(), { offset: resolvedLoaded, limit: RESOLVED_PAGE_SIZE }),
+            headers: { 'X-CSRF-TOKEN': csrfToken },
+            success: function (body) {
+                var items = (body && body.items) || [];
+                var html = '';
+
+                items.forEach(function (t) { html += renderCard(t); });
+
+                $tip.remove();
+                $list.append(html);
+
+                resolvedLoaded += items.length;
+
+                if (typeof body.total === 'number') {
+                    resolvedTotal = body.total;
+
+                    // 總數可能在這段期間變了（別人結了新卡），標題跟著更新
+                    if (!$('#filter-overdue').is(':checked')) {
+                        $('#count-resolved').text(resolvedTotal);
+                    }
+                }
+
+                /*
+                 * ⚠ **回傳 0 筆也要停下來**：`offset` 已經到底、或條件被改過
+                 * 的時候會發生。不停的話每次捲到底都再打一次，而且永遠不會滿。
+                 */
+                if (items.length === 0) { resolvedLoaded = resolvedTotal; }
+
+                bindCardClick();
+                resolvedLoading = false;
+
+                // 這一頁還是沒填滿就再來一頁
+                maybeFillResolved();
+            },
+            error: function () {
+                $tip.html('{{ trans('task_board.resolved_load_failed') }}');
+                resolvedLoading = false;
+            }
+        });
+    }
+
+    /**
+     * 捲到接近底部就載下一頁
+     *
+     * ⚠ 用 `120px` 的提前量而不是等真的到底：到底才載的話，使用者會先看到
+     * 一段空白再跳出新卡。
+     */
+    $(document).on('scroll', '#list-resolved', function () {
+        var el = this;
+
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
+            loadMoreResolved();
+        }
+    });
+
+    // 視窗大小改變 → 欄高會變，重算一次
+    $(window).on('resize', function () { syncResolvedHeight(); });
+
+    /**
+     * 把目前畫面上的篩選條件組成參數
+     *
+     * ⚠ 抽出來給 `loadBoard()` 與 `loadMoreResolved()` 共用 ——
+     * 各組一份的話，已解決那一欄會篩出跟其他四欄不一樣的結果，
+     * 而且不會有任何錯誤。
+     *
+     * @returns {Object}
+     */
+    function boardFilterParams() {
+        var params = {};
+        var projectId = $('#filter-project').val();
+        var assigneeId = $('#filter-assignee').val();
+        var priority = $('#filter-priority').val();
+        var sortBy = $('#filter-sort-field').val() + '_' + $('#filter-sort-dir').val();
+        var keyword = $('#filter-keyword').val();
+
+        if (projectId) { params.project_id = projectId; }
+        if (assigneeId) { params.assignee_id = assigneeId; }
+        if (priority) { params.priority = priority; }
+        if (sortBy && sortBy !== 'sort_order') { params.sort = sortBy; }
+        if (keyword) { params.keyword = keyword; }
+
+        /*
+         * 「與我相關」（需求方 2026-10-30）。
+         *
+         * ⚠ **只送「要不要篩」，不送「我是誰」** —— user id 由後端的
+         * `Auth::id()` 決定。從前端收的話，任何人改一下網址就能看別人的卡片。
+         */
+        if ($('#filter-me-participating').is(':checked')) { params.me_participating = 1; }
+        if ($('#filter-me-assigned').is(':checked')) { params.me_assigned = 1; }
+
+        return params;
+    }
+
     /**
      * 把五欄的資料畫出來
      *
@@ -706,6 +900,13 @@ $(function () {
         var onlyOverdue = $('#filter-overdue').is(':checked');
         var today = new Date().toISOString().substring(0, 10);
 
+        /*
+         * 已解決改成分頁（需求方 2026-12-14）：記住這一批載了幾張、
+         * 總共有幾張，滑到底才要下一頁。
+         */
+        resolvedLoaded = columns.resolved.length;
+        resolvedTotal = typeof data.resolved_total === 'number' ? data.resolved_total : resolvedLoaded;
+
         Object.keys(columns).forEach(function (key) {
             var tasks = columns[key];
             if (onlyOverdue) {
@@ -716,11 +917,23 @@ $(function () {
             var html = '';
             tasks.forEach(function (t) { html += renderCard(t); });
             $('#' + listId).html(html || '<p class="text-muted text-center py-3" style="font-size:0.8125rem">無任務</p>');
-            $('#' + countId).text(tasks.length);
+
+            /*
+             * ⚠ 已解決顯示的是**總數**不是已載入數（需求方 2026-12-14）——
+             * 只寫已載入的話，數字會隨著滑動一直往上跳，
+             * 看的人分不出「只有 30 張」還是「載了 30 張」。
+             *
+             * ⚠ 但「只看逾期」勾著的時候不能用總數：那個篩選是**前端**做的，
+             * 後端算的總數沒有套它，寫上去會變成「標題說 80、底下只有 3 張」。
+             */
+            var count = (key === 'resolved' && !onlyOverdue) ? resolvedTotal : tasks.length;
+
+            $('#' + countId).text(count);
         });
 
         bindCardClick();
         initSortable();
+        syncResolvedHeight();
     }
 
     /**
@@ -771,26 +984,24 @@ $(function () {
             showBoardSkeleton();
         }
 
-        var params = {};
-        var projectId = $('#filter-project').val();
-        var assigneeId = $('#filter-assignee').val();
-        var priority = $('#filter-priority').val();
-        var sortBy = $('#filter-sort-field').val() + '_' + $('#filter-sort-dir').val();
-        var keyword = $('#filter-keyword').val();
-        if (projectId) params.project_id = projectId;
-        if (assigneeId) params.assignee_id = assigneeId;
-        if (priority) params.priority = priority;
-        if (sortBy && sortBy !== 'sort_order') params.sort = sortBy;
-        if (keyword) params.keyword = keyword;
+        // 篩選參數跟「已解決載下一頁」共用同一支，避免兩邊分岔
+        var params = boardFilterParams();
 
         /*
-         * 「與我相關」（需求方 2026-10-30）。
+         * ⚠⚠ **自動刷新要把「使用者已經滑出來的那麼多」一次撈回來。**
          *
-         * ⚠ **只送「要不要篩」，不送「我是誰」** —— user id 由後端的
-         * `Auth::id()` 決定。從前端收的話，任何人改一下網址就能看別人的卡片。
+         * 看板每 30 秒重畫一次。他滑到第 5 頁、載了 150 張，刷新一到就只剩
+         * 一頁 —— **他正在看的那一張消失了**，而且他什麼都沒做。
+         * 所以帶上目前的載入量，後端一次給同樣多。
+         *
+         * ⚠ 安靜模式（自動刷新）才需要；使用者自己改篩選時本來就該回到第一頁。
          */
-        if ($('#filter-me-participating').is(':checked')) { params.me_participating = 1; }
-        if ($('#filter-me-assigned').is(':checked')) { params.me_assigned = 1; }
+        if (quiet && resolvedLoaded > RESOLVED_PAGE_SIZE) {
+            params.resolved_limit = resolvedLoaded;
+        }
+
+        // 刷新前記住捲動位置，畫完還原（否則他會被彈回最上面）
+        var resolvedScroll = quiet ? ($('#list-resolved').scrollTop() || 0) : 0;
 
         $.ajax({
             url: '/admin/task-board/ajax-board',
@@ -798,6 +1009,9 @@ $(function () {
             headers: { 'X-CSRF-TOKEN': csrfToken },
             success: function (data) {
                 renderBoard(data);
+
+                // 還原捲動位置（理由見上面 resolved_limit 那一段）
+                if (resolvedScroll > 0) { $('#list-resolved').scrollTop(resolvedScroll); }
             },
             // 沒有這段的話，請求失敗時骨架會一直閃在那裡，看起來像永遠載不完。
             // session 過期（401／419）由 common.js 的全域 ajaxError 接手提示，
@@ -1524,6 +1738,18 @@ $(function () {
                 $fromList.html('<p class="text-muted text-center py-3" style="font-size:0.8125rem">無任務</p>');
             }
 
+            /*
+             * ⚠ 已解決是分頁的，總數要自己加減 —— 它不等於畫面上的張數
+             * （見 `refreshColumnCounts()`）。
+             */
+            if (toListId === 'list-resolved') {
+                resolvedTotal++;
+                resolvedLoaded++;
+            } else if ($fromList.attr('id') === 'list-resolved') {
+                resolvedTotal = Math.max(0, resolvedTotal - 1);
+                resolvedLoaded = Math.max(0, resolvedLoaded - 1);
+            }
+
             refreshColumnCounts();
         }
 
@@ -1533,11 +1759,29 @@ $(function () {
 
     /**
      * 依畫面上實際的卡片數更新每一欄的計數
+     *
+     * ⚠⚠ **已解決那一欄不能這樣算**（2026-12-14）：它是分頁載入的，
+     * DOM 裡只有「已經滑出來的那幾張」。照畫面數的話，使用者拖一張卡進去，
+     * 標題上的 80 就會**瞬間變成 30** —— 看起來像卡片被刪了一堆。
+     *
+     * 已解決維持用後端給的總數，拖進／拖出時自己加減一。
      */
     function refreshColumnCounts() {
+        var resolvedListId = statusListMap[5];
+
         Object.keys(statusListMap).forEach(function (status) {
+            if (statusListMap[status] === resolvedListId) { return; }
+
             $('#' + statusCountMap[status]).text($('#' + statusListMap[status]).find('.kanban-card').length);
         });
+
+        // 已解決：只在沒勾「只看逾期」時顯示總數（勾了的話那是前端篩的數字）
+        if (!$('#filter-overdue').is(':checked')) {
+            $('#count-resolved').text(resolvedTotal);
+        }
+
+        // 欄高可能因為卡片搬動而變，重算一次
+        syncResolvedHeight();
     }
 
     // 屬性 Modal 編輯
@@ -2044,6 +2288,17 @@ $(function () {
                 forceFallback: true,
                 fallbackClass: 'sortable-fallback',
                 fallbackTolerance: 3,
+                /*
+                 * 已解決欄變成捲動容器之後（2026-12-14），拖到欄位邊緣要能
+                 * 自動往下捲 —— 否則想把卡片放到已經捲出畫面的位置就做不到。
+                 *
+                 * ⚠ `forceFallback: true` 時 SortableJS 不會自己啟用捲動，
+                 * 要明寫 `scroll`。`scrollSensitivity` 是距離邊緣幾 px 開始捲。
+                 */
+                scroll: true,
+                scrollSensitivity: 60,
+                scrollSpeed: 12,
+                bubbleScroll: true,
                 delay: isCoarsePointer() ? 500 : 0,
                 delayOnTouchOnly: true,
                 touchStartThreshold: 5,

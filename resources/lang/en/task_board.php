@@ -114,4 +114,6 @@ return [
         'file_type_blocked'  => 'This file type is not supported',
         'file_upload_failed' => 'File upload failed',
     ],
+    'resolved_loading'     => 'Loading…',
+    'resolved_load_failed' => 'Could not load — scroll again in a moment',
 ];

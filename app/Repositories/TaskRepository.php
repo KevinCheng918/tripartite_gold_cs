@@ -34,6 +34,71 @@ class TaskRepository
      */
     public function getBoard($criteria = [])
     {
+        $query = $this->boardQuery($criteria);
+
+        /*
+         * ⚠ **已解決不在這裡撈**（2026-12-14）。它改成分頁載入，
+         * 走 `getResolved()` —— 跟其他四欄綁在同一趟的話就沒辦法只取一頁。
+         */
+        $query->where('status', '!=', config('constants.TASK.STATUS.RESOLVED'));
+
+        return $query->get();
+    }
+
+    /**
+     * 已解決那一欄（分頁）
+     *
+     * ⚠⚠ **沒有時間上限了**（需求方 2026-12-14）。改之前這裡有一段
+     * 「已解決只載入近 30 天」，而那造成「卡片沒有被刪、卻兩個地方都看不到」
+     * —— 看板撈不到（超過 30 天）、封存清單也撈不到（那支只認 `ARCHIVED`）。
+     *
+     * ⚠ 篩選條件走 `boardQuery()`，**跟看板共用同一份** ——
+     * 各寫一份的話，使用者篩了專案卻發現已解決那一欄沒跟著篩。
+     *
+     * @param array $criteria 跟看板同一組
+     * @param int   $offset
+     * @param int   $limit
+     * @return Collection
+     */
+    public function getResolved($criteria, $offset, $limit)
+    {
+        return $this->boardQuery($criteria)
+            ->where('status', config('constants.TASK.STATUS.RESOLVED'))
+            ->offset(max(0, (int) $offset))
+            ->limit(max(1, (int) $limit))
+            ->get();
+    }
+
+    /**
+     * 已解決總數（欄位標題那個數字）
+     *
+     * ⚠ 要的是**總數**不是已載入數（需求方 2026-12-14）——
+     * 只算載入的話，數字會隨著滑動一直往上跳，看的人分不出
+     * 「只有 30 張」還是「載了 30 張」。
+     *
+     * @param array $criteria
+     * @return int
+     */
+    public function countResolved($criteria)
+    {
+        return (int) $this->boardQuery($criteria, false)
+            ->where('status', config('constants.TASK.STATUS.RESOLVED'))
+            ->count();
+    }
+
+    /**
+     * 看板的共同查詢（篩選 ＋ 排序）
+     *
+     * ⚠ 抽出來是因為「看板四欄」與「已解決分頁」**必須吃同一組條件**。
+     * 各寫一份的話，使用者篩了負責人，已解決那一欄卻沒跟著篩 ——
+     * 而且那不會報錯，只會讓人以為資料不見了。
+     *
+     * @param array $criteria
+     * @param bool  $withSort 算總數時不必排序（白白多一次 filesort）
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
+    private function boardQuery($criteria = [], $withSort = true)
+    {
         $query = Task::query()
             ->select(self::LIST_COLUMNS)
             /*
@@ -47,25 +112,6 @@ class TaskRepository
             ->where('status', '!=', config('constants.TASK.STATUS.ARCHIVED'));
 
         $this->onlyActiveProject($query);
-
-        // 排序
-        $sort = $criteria['sort'] ?? 'created_desc';
-        $sortMap = [
-            'priority_desc' => ['priority', 'desc'],
-            'priority_asc'  => ['priority', 'asc'],
-            'created_desc'  => ['created_at', 'desc'],
-            'created_asc'   => ['created_at', 'asc'],
-            'updated_desc'  => ['updated_at', 'desc'],
-            'updated_asc'   => ['updated_at', 'asc'],
-            'due_date_desc' => ['due_date', 'desc'],
-            'due_date_asc'  => ['due_date', 'asc'],
-            'sort_order'    => ['sort_order', 'asc'],
-        ];
-        if (isset($sortMap[$sort])) {
-            $query->orderBy($sortMap[$sort][0], $sortMap[$sort][1]);
-        } else {
-            $query->orderBy('created_at', 'desc');
-        }
 
         // 只顯示用戶參與的專案
         /*
@@ -109,13 +155,58 @@ class TaskRepository
             $query->where('title', 'like', "%{$criteria['keyword']}%");
         }
 
-        // 已解決只載入近 30 天
-        $query->where(function ($q) {
-            $q->where('status', '!=', config('constants.TASK.STATUS.RESOLVED'))
-              ->orWhere('updated_at', '>=', now()->subDays(30));
-        });
+        if ($withSort) {
+            $this->applyBoardSort($query, $criteria['sort'] ?? 'created_desc');
+        }
 
-        return $query->get();
+        return $query;
+    }
+
+    /**
+     * 看板排序
+     *
+     * ⚠⚠ **最後一定要接 `id` 當二級排序。**（2026-12-14）
+     *
+     * 已解決那一欄改成分頁之後，排序必須**唯一且穩定**。而使用者可以選
+     * 「優先度」或「到期日」排序 —— 那兩欄**大量重複**（幾十張卡都是「高」），
+     * MySQL 對並列的列不保證每次回傳同樣的順序，於是：
+     *
+     * ```
+     * 第 1 頁 LIMIT 0,30   → 某 30 張
+     * 第 2 頁 LIMIT 30,30  → 可能跟第 1 頁重疊，也可能跳過幾張
+     * ```
+     *
+     * 使用者看到的就是「同一張卡出現兩次」或「有一張怎麼都找不到」。
+     * `id` 是唯一的，接在後面順序就釘死了。
+     *
+     * ⚠ 其他四欄不分頁所以現在沒這個問題 —— **一旦哪天也分頁就有**。
+     *
+     * @param \Illuminate\Database\Eloquent\Builder $query
+     * @param string $sort
+     * @return void
+     */
+    private function applyBoardSort($query, $sort)
+    {
+        $sortMap = [
+            'priority_desc' => ['priority', 'desc'],
+            'priority_asc'  => ['priority', 'asc'],
+            'created_desc'  => ['created_at', 'desc'],
+            'created_asc'   => ['created_at', 'asc'],
+            'updated_desc'  => ['updated_at', 'desc'],
+            'updated_asc'   => ['updated_at', 'asc'],
+            'due_date_desc' => ['due_date', 'desc'],
+            'due_date_asc'  => ['due_date', 'asc'],
+            'sort_order'    => ['sort_order', 'asc'],
+        ];
+
+        if (isset($sortMap[$sort])) {
+            $query->orderBy($sortMap[$sort][0], $sortMap[$sort][1]);
+        } else {
+            $query->orderBy('created_at', 'desc');
+        }
+
+        // 二級排序：讓並列的卡有固定順序，分頁才不會重複或漏掉
+        $query->orderBy('id', 'desc');
     }
 
     /**

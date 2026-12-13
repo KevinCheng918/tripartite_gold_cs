@@ -44,6 +44,32 @@
 .col-testing .card-list     { background: #f5f0fa; }
 .col-in-review .card-list   { background: #fffcf0; }
 .col-resolved .card-list    { background: #f0faf4; }
+
+/*
+ * 已解決欄改成捲動容器（需求方 2026-12-14）。
+ *
+ * ⚠⚠ **`max-height` 由 JS 設，這裡只負責「超出就捲」。**
+ * 五欄是 flex 等高，如果在 CSS 寫死高度，欄位就不會再跟著其他四欄走；
+ * 而如果什麼都不設、只加 overflow，它永遠不會超出（自己把整列撐高了），
+ * 捲軸也就永遠不出現。高度一定是「量其他四欄算出來再套上去」。
+ *
+ * ⚠ `overscroll-behavior: contain` —— 捲到底之後繼續滑不要把整個頁面
+ * 一起帶著捲（手機上特別明顯）。
+ */
+.col-resolved .card-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* 滑到底的載入提示 */
+.resolved-loading {
+    padding: 0.5rem;
+    text-align: center;
+    font-size: 0.8125rem;
+    color: #6c757d;
+}
+
+[data-theme="dark"] .resolved-loading { color: rgba(255, 255, 255, 0.5); }
 /* dark mode */
 [data-theme="dark"] .kanban-card { background: #2d2d2d; color: #e0e0e0; }
 [data-theme="dark"] .kanban-card .card-project { color: #999; }

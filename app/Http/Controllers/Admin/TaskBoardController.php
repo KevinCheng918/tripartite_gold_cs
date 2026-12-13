@@ -196,6 +196,19 @@ class TaskBoardController extends Controller
         $board = $this->taskBoardService->getBoard($params);
 
         /*
+         * 已解決那一欄分頁載入（需求方 2026-12-14）。
+         *
+         * ⚠ `resolved_limit` 由前端指定：30 秒自動刷新時，它要一次撈回
+         * 「使用者已經滑出來的那麼多」，否則他正在看的那一張會被打回第一頁
+         * 而消失（見 blade 的 `resolvedLoaded`）。
+         */
+        $resolved = $this->taskBoardService->getResolvedTasks(
+            $params,
+            0,
+            Arr::get($params, 'resolved_limit')
+        );
+
+        /*
          * 預載所有人員（避免 N+1）。
          *
          * ⚠ **指派人員與參與人都要收進來**：少收一邊的話，那一邊在畫面上會
@@ -204,7 +217,8 @@ class TaskBoardController extends Controller
          */
         $allIds = [];
 
-        foreach ($board as $tasks) {
+        // ⚠ 已解決那一欄也要一起收人員，否則它的指派人會安靜地變成空的
+        foreach (array_merge(array_values($board), [$resolved['items']]) as $tasks) {
             foreach ($tasks as $task) {
                 $ids = array_merge((array) $task->assignee_ids, (array) $task->participant_ids);
 
@@ -221,7 +235,9 @@ class TaskBoardController extends Controller
             'in_progress' => TaskResource::collection($board['in_progress']),
             'testing'     => TaskResource::collection($board['testing']),
             'in_review'   => TaskResource::collection($board['in_review']),
-            'resolved'    => TaskResource::collection($board['resolved']),
+            'resolved'    => TaskResource::collection($resolved['items']),
+            // 欄位標題顯示**總數**，不是已載入數（需求方 2026-12-14）
+            'resolved_total' => $resolved['total'],
         ];
     }
 
@@ -247,6 +263,60 @@ class TaskBoardController extends Controller
         $params['me_id'] = Auth::id();
 
         return response()->json($this->buildBoard($params));
+    }
+
+    /**
+     * Ajax 已解決那一欄的下一頁（滑到底時載入）
+     *
+     * 需求方 2026-12-14：「已解決就達到顯示的最大長度後，讓他用可滑動，
+     * 真的要看的話，就滑下去載入」
+     *
+     * ⚠ **篩選條件跟看板收同一組**，而且一樣由後端決定「我」是誰 ——
+     * 少收一個欄位的話，已解決那一欄就會跟其他四欄篩出不一樣的結果。
+     *
+     * ⚠ 排序一定要跟著送：後端的二級排序（`id`）是靠它成立的，
+     * 不送就會退回預設排序，而那跟畫面上其他四欄的順序不一樣。
+     *
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function ajaxResolved(Request $request)
+    {
+        $params = $request->only([
+            'project_id', 'assignee_id', 'priority', 'keyword', 'sort',
+            'me_participating', 'me_assigned',
+        ]);
+
+        $params['me_id'] = Auth::id();
+
+        $user = Auth::user();
+        // 可見範圍的規則跟看板同一份，理由見 `buildBoard()`
+        $params['user_project_ids'] = $user->isAdmin() ? [] : ($user->projectIdList() ?: [-1]);
+
+        $resolved = $this->taskBoardService->getResolvedTasks(
+            $params,
+            (int) $request->input('offset', 0),
+            $request->input('limit')
+        );
+
+        /*
+         * ⚠ 這一頁的人員也要預載，否則**只有滑出來的那幾張**指派人是空的
+         * —— 而第一頁是好的，所以看起來像「滑下去就壞掉」。
+         */
+        $ids = [];
+
+        foreach ($resolved['items'] as $task) {
+            foreach (array_merge((array) $task->assignee_ids, (array) $task->participant_ids) as $id) {
+                $ids[] = (int) $id;
+            }
+        }
+
+        TaskResource::preloadUsers(array_unique($ids));
+
+        return response()->json([
+            'items' => TaskResource::collection($resolved['items']),
+            'total' => $resolved['total'],
+        ]);
     }
 
     /**

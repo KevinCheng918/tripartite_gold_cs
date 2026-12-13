@@ -114,4 +114,6 @@ return [
         'file_type_blocked'  => '不支援此档案类型',
         'file_upload_failed' => '档案上传失败',
     ],
+    'resolved_loading'     => '加载中…',
+    'resolved_load_failed' => '加载失败，请稍后再滑一次',
 ];

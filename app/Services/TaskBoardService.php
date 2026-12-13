@@ -77,12 +77,38 @@ class TaskBoardService
 
         $statusMap = config('constants.TASK.STATUS');
 
+        /*
+         * ⚠ **已解決不在這裡** —— 它改成分頁載入（需求方 2026-12-14），
+         * 走 `getResolvedTasks()`。放回來的話就等於又把全部撈出來，
+         * 那正是原本「只載近 30 天」想避開的事。
+         */
         return [
             'pending'     => $tasks->where('status', $statusMap['PENDING'])->values(),
             'in_progress' => $tasks->where('status', $statusMap['IN_PROGRESS'])->values(),
             'testing'     => $tasks->where('status', $statusMap['TESTING'])->values(),
             'in_review'   => $tasks->where('status', $statusMap['IN_REVIEW'])->values(),
-            'resolved'    => $tasks->where('status', $statusMap['RESOLVED'])->values(),
+        ];
+    }
+
+    /**
+     * 已解決那一欄（分頁）
+     *
+     * @param array $params 跟看板同一組篩選
+     * @param int   $offset
+     * @param int   $limit  由呼叫端指定 —— 自動刷新時要一次撈回「使用者已經
+     *                      滑出來的那麼多」，寫死常數就做不到（見 blade 的註解）
+     * @return array{items: \Illuminate\Database\Eloquent\Collection, total: int}
+     */
+    public function getResolvedTasks($params = [], $offset = 0, $limit = null)
+    {
+        $limit = filled($limit)
+            ? (int) $limit
+            : (int) config('constants.TASK.RESOLVED_PAGE_SIZE');
+
+        return [
+            'items' => $this->taskRepository->getResolved($params, $offset, $limit),
+            // 欄位標題要顯示**總數**，不是已載入數（需求方 2026-12-14）
+            'total' => $this->taskRepository->countResolved($params),
         ];
     }
 

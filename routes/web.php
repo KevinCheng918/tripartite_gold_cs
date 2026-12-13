@@ -352,6 +352,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::prefix('task-board')->name('task-board.')->group(function () {
         Route::get('/', [TaskBoardController::class, 'index'])->middleware('can:task_board.view')->name('index');
         Route::get('/ajax-board', [TaskBoardController::class, 'ajaxBoard'])->middleware('can:task_board.view')->name('ajax-board');
+        // 已解決那一欄滑到底時載下一頁（需求方 2026-12-14）
+        Route::get('/ajax-resolved', [TaskBoardController::class, 'ajaxResolved'])->middleware('can:task_board.view')->name('ajax-resolved');
         Route::get('/ajax-task/{task}', [TaskBoardController::class, 'ajaxTaskDetail'])->middleware('can:task_board.view')->name('ajax-task-detail');
         Route::post('/ajax-store-task', [TaskBoardController::class, 'ajaxStoreTask'])->middleware('can:task_board.create')->name('ajax-store-task');
         Route::put('/ajax-update-task/{task}', [TaskBoardController::class, 'ajaxUpdateTask'])->middleware('can:task_board.update')->name('ajax-update-task');

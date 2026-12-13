@@ -165,4 +165,6 @@ return [
         'file_type_blocked'  => '不支援此檔案類型',
         'file_upload_failed' => '檔案上傳失敗',
     ],
+    'resolved_loading'     => '載入中…',
+    'resolved_load_failed' => '載入失敗，請稍後再滑一次',
 ];
