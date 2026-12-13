@@ -695,6 +695,43 @@ $(function () {
     /** @type {boolean} 正在載下一頁（擋住捲動事件連發）*/
     var resolvedLoading = false;
 
+    /**
+     * 這一輪自動補頁已經補了幾次
+     *
+     * ⚠⚠ **一定要有上限。** 自動補頁的條件是「內容沒填滿可視範圍」，
+     * 而勾著「只看逾期」時已解決幾乎會被濾光（已解決的卡通常不逾期）——
+     * 欄位永遠填不滿 → 一頁一頁打到把全部已解決載完。
+     * 幾千張卡就是上百次連續請求。
+     *
+     * ⚠ 不要只針對逾期那個情境擋：任何「載進來卻撐不高」的原因
+     * （篩選、卡片很矮、欄高很大）都會走到同一條路。擋在次數上，
+     * 不管原因是什麼都不會失控。
+     *
+     * @type {number}
+     */
+    var resolvedFillRounds = 0;
+
+    /** @type {number} 一次渲染最多自動補幾頁，之後交給使用者自己滑 */
+    var RESOLVED_MAX_FILL_ROUNDS = 5;
+
+    /**
+     * 套用「只看逾期」
+     *
+     * ⚠ 抽出來給 `renderBoard()` 與 `loadMoreResolved()` 共用 ——
+     * 滑下去載入的那幾張**也要篩**，否則勾著逾期卻會冒出不逾期的卡，
+     * 而且只有「滑出來的」才會這樣，看起來像滑下去就壞掉。
+     *
+     * @param {Array} tasks
+     * @returns {Array}
+     */
+    function applyOverdueFilter(tasks) {
+        if (!$('#filter-overdue').is(':checked')) { return tasks; }
+
+        var today = new Date().toISOString().substring(0, 10);
+
+        return tasks.filter(function (t) { return t.due_date && t.due_date < today; });
+    }
+
     /** @type {number} 一頁幾張 */
     var RESOLVED_PAGE_SIZE = {{ (int) config('constants.TASK.RESOLVED_PAGE_SIZE') }};
 
@@ -759,8 +796,12 @@ $(function () {
 
         if (!el || resolvedLoading || resolvedLoaded >= resolvedTotal) { return; }
 
+        // 補夠次數就停，剩下交給使用者自己滑（理由見 resolvedFillRounds）
+        if (resolvedFillRounds >= RESOLVED_MAX_FILL_ROUNDS) { return; }
+
         // 內容還沒超出可視範圍 ＝ 沒有捲軸可以滑
         if (el.scrollHeight <= el.clientHeight + 1) {
+            resolvedFillRounds++;
             loadMoreResolved();
         }
     }
@@ -791,7 +832,12 @@ $(function () {
                 var items = (body && body.items) || [];
                 var html = '';
 
-                items.forEach(function (t) { html += renderCard(t); });
+                /*
+                 * ⚠ 這一頁也要套「只看逾期」。不套的話，勾著逾期卻會冒出
+                 * 不逾期的卡 —— 而且只有滑出來的那幾張會這樣，
+                 * 看起來像「滑下去就壞掉」。
+                 */
+                applyOverdueFilter(items).forEach(function (t) { html += renderCard(t); });
 
                 $tip.remove();
                 $list.append(html);
@@ -898,20 +944,21 @@ $(function () {
         var statusKeys = { pending: 1, in_progress: 2, testing: 3, in_review: 4, resolved: 5 };
 
         var onlyOverdue = $('#filter-overdue').is(':checked');
-        var today = new Date().toISOString().substring(0, 10);
 
         /*
          * 已解決改成分頁（需求方 2026-12-14）：記住這一批載了幾張、
          * 總共有幾張，滑到底才要下一頁。
+         *
+         * ⚠ `resolvedLoaded` 記的是**跟後端要過幾張**（下一頁的 offset），
+         * 不是畫面上剩幾張 —— 勾著逾期時畫面會少很多，但 offset 不能跟著少，
+         * 否則下一頁會重複撈到同一批。
          */
         resolvedLoaded = columns.resolved.length;
         resolvedTotal = typeof data.resolved_total === 'number' ? data.resolved_total : resolvedLoaded;
+        resolvedFillRounds = 0;
 
         Object.keys(columns).forEach(function (key) {
-            var tasks = columns[key];
-            if (onlyOverdue) {
-                tasks = tasks.filter(function (t) { return t.due_date && t.due_date < today; });
-            }
+            var tasks = applyOverdueFilter(columns[key]);
             var listId = statusListMap[statusKeys[key]];
             var countId = statusCountMap[statusKeys[key]];
             var html = '';
