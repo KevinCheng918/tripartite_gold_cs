@@ -1,65 +1,181 @@
-/*
- * 備忘錄（需求方 2026-12-15）
- *
- * ⚠ 深色模式一律用 `[data-theme="dark"]` 前綴（全站的做法）。
- * 只寫淺色的話，深色模式下會出現白底白字那種「整塊消失」的狀況。
- */
+#memo-app, #modal-memo {
+    --paper: #fff;
+    --ink: #272b32;
+    --secondary: #606975;
+    --edge: #e1e4e9;
+    --soft: #f2f4f7;
+    --accent: #805d09;
+    --tint: #fff4d5;
+}
+
+[data-theme="dark"] #memo-app, [data-theme="dark"] #modal-memo {
+    --paper: #222326;
+    --ink: #f3f4f6;
+    --secondary: #bac0cb;
+    --edge: #404249;
+    --soft: #303237;
+    --accent: #f3ce68;
+    --tint: #473b21;
+}
+
+#memo-app { color: var(--ink); padding-bottom: 2rem; }
+.memo-toolbar, .memo-tools, .memo-filters, .memo-card__footer, .memo-options {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .65rem;
+}
+
+.memo-toolbar { justify-content: space-between; }
+.memo-heading { margin: 0; font-size: 1.2rem; font-weight: 700; }
+.memo-tabs { padding: 4px; background: var(--soft); border: 1px solid var(--edge); border-radius: 12px; }
+#memo-app .memo-tabs .nav-link {
+    background: transparent;
+    border: none;
+    border-radius: 9px;
+    padding: .55rem .85rem;
+    font-size: .9rem;
+    font-weight: 600;
+    color: var(--secondary);
+}
+#memo-app .memo-tabs .active {
+    color: var(--accent);
+    background: var(--paper);
+    box-shadow: 0 1px 5px #10182820;
+}
+
+.memo-tools--all, #memo-app:has(#memo-tab-all.active) .memo-tools--mine { display: none; }
+#memo-app:has(#memo-tab-all.active) .memo-tools--all { display: flex; }
+.memo-tools { flex: 1 1 22rem; max-width: 30rem; }
+.memo-search { flex: 1 1 10rem; position: relative; color: var(--secondary); }
+.memo-search > i, #memo-search-clear { position: absolute; top: 50%; transform: translateY(-50%); }
+.memo-search > i { left: .9rem; pointer-events: none; }
+#memo-search-clear { right: .25rem; padding: .5rem; background: none; border: none; color: inherit; }
+#memo-app .memo-search input { padding-inline: 2.4rem 2rem; }
+#memo-app .memo-tools > .form-select { width: 10rem; }
+#memo-app .memo-tools :is(input, select, .btn) { height: 42px; border-radius: 10px; }
+#btn-memo-add { font-weight: 700; }
+
+.memo-filters { margin: 1.35rem 0 .85rem; gap: .4rem; }
+.memo-filters button, .memo-actions button {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: .4rem .65rem;
+    background: transparent;
+    color: var(--secondary);
+    font-weight: 600;
+    font-size: .875rem;
+}
+.memo-filters button:hover, .memo-actions button:hover { background: var(--soft); color: var(--ink); }
+.memo-filters span { font-size: .8rem; margin-left: .25rem; font-variant-numeric: tabular-nums; }
+.memo-filters [aria-pressed="true"], .memo-options .form-check:has(:checked) {
+    background: var(--tint);
+    color: var(--accent);
+    border-color: #d4af3780;
+}
+.memo-hint { display: flex; gap: .5rem; color: var(--secondary); font-size: .85rem; margin-bottom: 1.2rem; }
+.memo-hint i { margin-top: .25rem; font-size: .75rem; }
 
 .memo-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+    gap: 1rem;
 }
 
-.memo-card {
-    border: 1px solid #dee2e6;
-    border-radius: 0.5rem;
-    padding: 0.75rem;
-    background: #fff;
+.memo-card, .memo-empty {
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    padding: 1.2rem;
+    box-shadow: 0 3px 10px #18243a08;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: .7rem;
+    min-height: 15rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
-
-.memo-card__title {
-    font-weight: 700;
-    word-break: break-word;
-}
-
+.memo-card { padding-bottom: .75rem; }
+.memo-card__title { font-size: 1.15rem; font-weight: 700; line-height: 1.4; }
 .memo-card__content {
-    font-size: 0.875rem;
-    color: #6c757d;
+    color: var(--secondary);
+    font-size: .95rem;
+    line-height: 1.65;
     white-space: pre-wrap;
-    word-break: break-word;
-    /* 內容可能很長，卡片上只給摘要，點編輯才看全文 */
-    max-height: 6rem;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
     overflow: hidden;
 }
-
-.memo-card__thumbs { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.memo-card__thumbs { display: flex; flex-wrap: wrap; gap: .4rem; }
 .memo-card__thumbs img {
-    width: 48px;
-    height: 48px;
+    width: 60px;
+    height: 60px;
     object-fit: cover;
-    border-radius: 0.25rem;
-    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    border: 1px solid var(--edge);
 }
 
-.memo-card__meta { font-size: 0.75rem; color: #6c757d; }
-
+.memo-card__meta, .memo-card__footer { font-size: .8125rem; color: var(--secondary); }
+.memo-card__footer {
+    margin-top: auto;
+    border-top: 1px solid var(--edge);
+    padding-top: .65rem;
+    justify-content: space-between;
+    gap: .25rem;
+}
+.memo-actions button { padding: .4rem .55rem; }
+.memo-actions .js-memo-edit { color: var(--accent); }
+.memo-actions .js-memo-delete:hover { color: #b32635; background: #ffeaed; }
 .memo-badge {
-    display: inline-block;
-    font-size: 0.75rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: 1rem;
-    background: #e9ecef;
-    color: #495057;
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    font-size: .8rem;
+    font-weight: 600;
+    padding: .3rem .6rem;
+    border-radius: 7px;
+    background: var(--soft);
+    color: var(--secondary);
 }
+.memo-badge--once { background: #e7efff; color: #2456ad; }
+.memo-badge--repeat { background: #dff6ef; color: #116851; }
+.memo-badge--stopped { background: #ffeaed; color: #982c3a; }
+.memo-empty {
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    color: var(--secondary);
+    border-style: dashed;
+}
+.memo-empty i { color: var(--accent); background: var(--tint); padding: 1rem; border-radius: 50%; font-size: 1.35rem; }
 
-.memo-badge--once   { background: #cfe2ff; color: #084298; }
-.memo-badge--repeat { background: #d1e7dd; color: #0f5132; }
-/* 建立者停用 → 提醒已停止，用警示色讓它跟正常的分得開 */
-.memo-badge--stopped { background: #f8d7da; color: #842029; }
+#modal-memo .modal-content { border-radius: 16px; }
+#modal-memo .form-label { font-weight: 600; }
+.memo-schedule { padding: 1rem; border-radius: 12px; background: var(--soft); color: var(--ink); }
+.memo-schedule > :last-child:not(.d-none), .memo-schedule > :first-child:has(~ .d-none + .d-none + .d-none) { margin-bottom: 0 !important; }
+.memo-options .form-check {
+    flex: 1 1 8rem;
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    border-radius: 9px;
+    padding: 0 0 0 2.25rem;
+    margin: 0;
+}
+.memo-options .form-check-input { margin-top: .85rem; }
+.memo-options label { display: block; padding: .65rem 0; cursor: pointer; }
+
+@media (max-width: 640px) {
+    .memo-tools, #memo-app .memo-tools > .form-select { max-width: none; width: 100%; }
+    .memo-tools { flex-basis: 100%; }
+    .memo-filters { gap: .25rem; }
+    .memo-filters button { flex: 1 0 45%; }
+    .memo-tabs { width: 100%; }
+    #memo-app .memo-tabs .nav-link { flex: 1; padding-inline: .25rem; }
+    .memo-options .form-check { flex-basis: 100%; }
+    .memo-tools .btn { flex-grow: 1; }
+}
 
 .memo-recipients {
     display: flex;
@@ -71,8 +187,6 @@
     border: 1px solid #dee2e6;
     border-radius: 0.375rem;
 }
-
-.memo-empty { padding: 2rem 0; text-align: center; color: #6c757d; }
 
 /*
  * 載入骨架（需求方 2026-12-15 回報「刷新會空白閃一下」）。
@@ -113,20 +227,12 @@
 }
 
 /* ===== 深色模式 ===== */
-[data-theme="dark"] .memo-card {
-    background: #1e1e1e;
-    border-color: rgba(255, 255, 255, 0.12);
-}
-[data-theme="dark"] .memo-card__content,
-[data-theme="dark"] .memo-card__meta { color: rgba(255, 255, 255, 0.5); }
 [data-theme="dark"] .memo-card__thumbs img,
 [data-theme="dark"] .memo-thumb img { border-color: rgba(255, 255, 255, 0.15); }
-[data-theme="dark"] .memo-badge { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.7); }
 [data-theme="dark"] .memo-badge--once   { background: rgba(13, 110, 253, 0.2); color: #9ec5fe; }
 [data-theme="dark"] .memo-badge--repeat { background: rgba(25, 135, 84, 0.2); color: #75b798; }
 [data-theme="dark"] .memo-badge--stopped { background: rgba(220, 53, 69, 0.2); color: #ea868f; }
 [data-theme="dark"] .memo-recipients { border-color: rgba(255, 255, 255, 0.12); }
-[data-theme="dark"] .memo-empty { color: rgba(255, 255, 255, 0.4); }
 
 /*
  * ⚠ 縮圖右上角的叉掉鈕刻意維持**白底**（才不會跟深色照片糊在一起），
