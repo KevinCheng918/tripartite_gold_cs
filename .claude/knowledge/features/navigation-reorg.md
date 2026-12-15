@@ -1,6 +1,7 @@
 # 側邊欄與頁面分類重整（Navigation Reorg）
 
-> **狀態：階段 1、2 已完成（2026-12-16，v4.36）。階段 3（抽 JS）、
+> **狀態：階段 1、2 已完成（2026-12-16，v4.36）。階段 3 抽了 2／5 頁
+> （daily-rate、payment-config），station／accounts／staff-manage 未動。
 > 階段 4（頁面合併）尚未動工。**
 
 ## 需求（2026-12-16）
@@ -417,3 +418,59 @@ DB 裡已勾的 **27 種 keyword 零失效**。
 `admin.accounts.ajax-permission-map` 這支 API **前端沒有任何地方在打**
 （仍回舊的扁平格式）。照專案前例（commit `b21aa8a`「拿掉兩個沒人用的公開 API」）
 應該要拿掉，但那是另一個決定，留給需求方。
+
+## 階段 3 進度（2026-12-16）
+
+| 頁面 | 內嵌 JS | 寫死中文 | 狀態 |
+|---|---|---|---|
+| daily-rate | 150 行 | 3 句 | ✅ 抽完（`public/js/daily-rate.js`）|
+| payment-config | 199 行 | 5 句 | ✅ 抽完（`public/js/payment-config.js`）|
+| station | **1117 行** | **44 個** | ⬜ 未動 |
+| accounts | 451 行 | 未清點 | ⬜ 未動（人員管理合併要用）|
+| staff-manage | 707 行 | 未清點 | ⬜ 未動（人員管理合併要用）|
+
+### 做法：設定走 data 屬性
+
+JS 檔拿不到 `route()` 與 `trans()`，所以：
+
+- 網址一律 `route()` 寫在 blade 的 `data-url-*`
+- **帶 id 的用 `__ID__` 佔位字串**（`route(..., ['config' => '__ID__'])`），
+  JS 只負責 `replace('__ID__', id)` —— **不要在 JS 裡自己拼路徑**
+
+⚠ payment-config 原本就有**四個寫死的網址路徑**
+（`/admin/payment-config/ajax-update/` 之類）—— 路由改名時那些會安靜地 404，
+而且 `php artisan route:list` 上看不出有人在用。
+
+⚠ 順手修一個 **XSS**：payment-config 的刪除確認視窗原本用字串串接把
+系統名稱與繳款方式塞進 `.html()`，兩者都是使用者自己填的 ⇒ 改成逐格 `.text()`。
+
+### ⚠⚠ `public/js/station.js`（613 行）是死碼，而且還有人在改它
+
+- **沒有任何 blade 載入它**，它的進入點 `#station-app` **整個專案都不存在**
+- 它是 **SSR 遷移前**的版本（`loadStations`／`renderTable`／`apiFetch`，
+  在前端撈資料自己畫表），遷移後站台列表改成後端渲染，這個檔就再也不會執行
+- ⚠⚠ **但 SSR 遷移（`3ad6c79`）之後還有兩個 bugfix commit 改過它**
+  （`a60e26b` 時區、`cdaa0bc` session 過期）—— **修在永遠不會執行的程式上**
+
+⚠ 所以抽 station 的內嵌 JS 時**不要命名成 `station.js`**（會撞名）。
+要不要刪那個死碼留給需求方決定。
+
+### ⚠⚠ station 不是「純抽檔」，跟前兩頁性質不同
+
+前兩頁的寫死中文都是**獨立的訊息文案**（`'操作失敗'`），換成 data 屬性就好。
+station 的 44 個字串**大多嵌在 HTML 字串串接裡**：
+
+```js
+html += '<button ... data-id="' + t.id + '"><i class="fas fa-check ..."></i>通過</button>';
+s += '<div><span class="text-muted">均匯率：</span><strong>' + avgRate + '</strong></div>';
+var otherLabel = (isAdd ? '加點' : '扣點') + '（...）';
+```
+
+⇒ 要 i18n 就得**重寫那一段渲染邏輯**，不是搬動而已。而那一頁跑的是
+**補點審核**（真的在加減點數），改壞的代價不是版面跑掉。
+
+**建議當成獨立任務做**，並且：
+- 照 `station.js` 既有的 **i18n JSON blob** 做法
+  （`JSON.parse(root.dataset.i18n)`）—— 44 個字串不要變成 44 個 data 屬性
+- 先補 44×3 ＝ **132 筆語系**，再動 JS
+- 補點那幾條流程要逐條實跑（申請／通過／拒絕／同步／偵測群組）
