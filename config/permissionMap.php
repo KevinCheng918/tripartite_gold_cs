@@ -14,17 +14,63 @@
 |
 */
 
+/*
+ * ⚠⚠ **`section` 決定它在權限頁排在哪一個分區底下**（需求方 2026-12-16）。
+ *
+ * 分區就是側邊欄的那 5 群（標題也共用 `sidebar.group_*` 語系鍵）——
+ * 重整前權限頁是 21 張卡平鋪，跟選單是兩套分類，管理者在兩個地方看到
+ * 不同的組織方式。
+ *
+ * | section | 對應側邊欄 |
+ * |---|---|
+ * | `cs` | 客服作業 |
+ * | `mine` | 我的工作 |
+ * | `team` | 團隊管理 |
+ * | `ops` | 營運管理 |
+ * | `system` | 系統設定 |
+ *
+ * ⚠ **`section` 省略 ＝ 排在所有分區之前、不帶分區標題**（目前只有
+ * `dashboard`）—— 對齊側邊欄的「首頁」，它也在 5 群之上
+ * （需求方 2026-12-16：「首頁不動，保持在最上面就好」）。
+ *
+ * ⚠ **分區的排列順序由 `PermissionMapService::SECTION_ORDER` 決定**，
+ * 不是這個檔的書寫順序 —— 群組在這裡的位置只影響它在自己分區內的先後。
+ *
+ * ⚠⚠ **不要在這個檔裡加「不是群組」的頂層鍵**（例如一份 section 清單）：
+ * `getAllKeywords()` 會把每一個頂層鍵都當成群組去讀它的 `keywords`，
+ * 少了那個鍵就是 fatal error。
+ *
+ * ⚠ 新增群組時 **`section` 是必填**。漏了的話它會安靜地跑到最上面那一區
+ * （跟首頁擠在一起），而不會報錯。
+ */
+
 return [
 
     'dashboard' => [
         'label' => 'permission.group.dashboard',
+        // ⚠ 刻意不給 section：排在所有分區之前，對齊側邊欄的「首頁」
         'keywords' => [
             'dashboard.usdt_rate' => 'permission.dashboard.usdt_rate',
         ],
     ],
 
-    'account' => [
-        'label' => 'permission.group.account',
+    /*
+     * 人員管理（需求方 2026-12-16 把 `account` 與 `staff_manage` 合併）。
+     *
+     * > 「帳號管理跟內勤管理我覺得太相似了，都是管人員，一般來說只要有內勤
+     * > 就會有帳號，我覺得這兩者可以合併」
+     *
+     * ⚠⚠ **它們本來就是同一張表的兩個視圖** —— `hired_at`、`resigned_at`、
+     * `equipments` 全都是 **`user` 表上的欄位**，兩頁列的是同一批列，
+     * 只是顯示不同欄位（而且 account／nickname／level／status 四欄完全重複）。
+     *
+     * ⚠⚠ **keyword 一個字都沒改。** `user_permissions` 存的就是 keyword
+     * 字串，改掉等於把已經勾好的權限全部弄不見。這裡只是把兩個群組的
+     * keyword 併到同一張卡片底下。
+     */
+    'staff' => [
+        'label' => 'permission.group.staff',
+        'section' => 'team',
         'keywords' => [
             'account.view' => 'permission.account.view',
             'account.create' => 'permission.account.create',
@@ -38,12 +84,32 @@ return [
              * —— 他手上沒送出的內容會直接不見。該由管理者單獨指派。
              */
             'account.kick' => 'permission.account.kick',
-            'login_log.view' => 'permission.login_log.view',
+
+            // 以下原本在 `staff_manage` 群組
+            'staff_manage.view' => 'permission.staff_manage.view',
+            'staff_manage.edit' => 'permission.staff_manage.edit',
+            /*
+             * 登記自己的消耗品領用／使用。**每個內勤都要勾**，
+             * 不然他們連自己用掉幾張卡都登記不了。
+             *
+             * 跟 edit 分開：edit 是「能改別人的、能維護品項」，那是管理者的事。
+             */
+            'staff_manage.consumable_log' => 'permission.staff_manage.consumable_log',
+
+            /*
+             * 看**所有人**的消耗品。沒有這個權限的人只看得到自己的 ——
+             * 範圍限制在 Controller 強制套用，不是靠前端不顯示。
+             *
+             * 給主管以上。用 keyword 而不是判 `level <= LEADER`：
+             * 權限一律由 permissionMap 控制，寫死身份會讓權限表看不出全貌。
+             */
+            'staff_manage.consumable_view_all' => 'permission.staff_manage.consumable_view_all',
         ],
     ],
 
     'shift' => [
         'label' => 'permission.group.shift',
+        'section' => 'mine',
         'keywords' => [
             'shift.view' => 'permission.shift.view',
             'shift.update' => 'permission.shift.update',
@@ -57,6 +123,7 @@ return [
 
     'attendance' => [
         'label' => 'permission.group.attendance',
+        'section' => 'mine',
         'keywords' => [
             'attendance.view' => 'permission.attendance.view',
             'attendance.clock' => 'permission.attendance.clock',
@@ -79,6 +146,7 @@ return [
      */
     'report' => [
         'label' => 'permission.group.report',
+        'section' => 'team',
         'keywords' => [
             'report.attendance' => 'permission.report.attendance',
             'report.remind' => 'permission.report.remind',
@@ -100,6 +168,7 @@ return [
      */
     'followup' => [
         'label' => 'permission.group.followup',
+        'section' => 'cs',
         'keywords' => [
             'followup.index'  => 'permission.followup.index',
             'followup.manage' => 'permission.followup.manage',
@@ -108,6 +177,7 @@ return [
 
     'station' => [
         'label' => 'permission.group.station',
+        'section' => 'ops',
         'keywords' => [
             'station.view'   => 'permission.station.view',
             'station.create' => 'permission.station.create',
@@ -129,6 +199,7 @@ return [
 
     'vm' => [
         'label' => 'permission.group.vm',
+        'section' => 'ops',
         'keywords' => [
             'vm.view'           => 'permission.vm.view',
             'vm.create'         => 'permission.vm.create',
@@ -141,6 +212,7 @@ return [
 
     'payment_config' => [
         'label' => 'permission.group.payment_config',
+        'section' => 'ops',
         'keywords' => [
             'payment_config.view'   => 'permission.payment_config.view',
             'payment_config.manage' => 'permission.payment_config.manage',
@@ -149,6 +221,7 @@ return [
 
     'telegram_chat' => [
         'label' => 'permission.group.telegram_chat',
+        'section' => 'cs',
         'keywords' => [
             'telegram_chat.reply'     => 'permission.telegram_chat.reply',
             'telegram_chat.assign'    => 'permission.telegram_chat.assign',
@@ -285,6 +358,7 @@ return [
      */
     'notification' => [
         'label' => 'permission.group.notification',
+        'section' => 'system',
         'keywords' => [
             'notification.view'   => 'permission.notification.view',
             'notification.manage' => 'permission.notification.manage',
@@ -293,38 +367,33 @@ return [
 
     'setting' => [
         'label' => 'permission.group.setting',
+        'section' => 'system',
         'keywords' => [
             'setting.view'   => 'permission.setting.view',
             'setting.manage' => 'permission.setting.manage',
         ],
     ],
 
-    'staff_manage' => [
-        'label' => 'permission.group.staff_manage',
+    /*
+     * 全站登入紀錄（需求方 2026-12-16 從 `account` 群組獨立出來）。
+     *
+     * ⚠ 它在側邊欄是「**系統設定**」底下自己的一項（全站稽核紀錄），
+     * 所以權限頁也該在同一個分區 —— 留在「人員管理」裡的話，
+     * 選單與權限頁又會變成兩套分類，而那正是這次要解決的問題。
+     *
+     * ⚠ keyword **沒有改**（仍然是 `login_log.view`），只是換了群組。
+     */
+    'login_log' => [
+        'label' => 'permission.group.login_log',
+        'section' => 'system',
         'keywords' => [
-            'staff_manage.view' => 'permission.staff_manage.view',
-            'staff_manage.edit' => 'permission.staff_manage.edit',
-            /*
-             * 登記自己的消耗品領用／使用。**每個內勤都要勾**，
-             * 不然他們連自己用掉幾張卡都登記不了。
-             *
-             * 跟 edit 分開：edit 是「能改別人的、能維護品項」，那是管理者的事。
-             */
-            'staff_manage.consumable_log' => 'permission.staff_manage.consumable_log',
-
-            /*
-             * 看**所有人**的消耗品。沒有這個權限的人只看得到自己的 ——
-             * 範圍限制在 Controller 強制套用，不是靠前端不顯示。
-             *
-             * 給主管以上。用 keyword 而不是判 `level <= LEADER`：
-             * 權限一律由 permissionMap 控制，寫死身份會讓權限表看不出全貌。
-             */
-            'staff_manage.consumable_view_all' => 'permission.staff_manage.consumable_view_all',
+            'login_log.view' => 'permission.login_log.view',
         ],
     ],
 
     'project' => [
         'label' => 'permission.group.project',
+        'section' => 'team',
         'keywords' => [
             'project.view' => 'permission.project.view',
             'project.edit' => 'permission.project.edit',
@@ -361,6 +430,7 @@ return [
      */
     'memo' => [
         'label' => 'permission.group.memo',
+        'section' => 'mine',
         'keywords' => [
             'memo.view' => 'permission.memo.view',
         ],
@@ -368,6 +438,7 @@ return [
 
     'shared_file' => [
         'label' => 'permission.group.shared_file',
+        'section' => 'mine',
         'keywords' => [
             'shared_file.view'   => 'permission.shared_file.view',
             'shared_file.upload' => 'permission.shared_file.upload',
@@ -377,6 +448,7 @@ return [
 
     'finance' => [
         'label' => 'permission.group.finance',
+        'section' => 'ops',
         'keywords' => [
             'finance.view' => 'permission.finance.view',
             'finance.edit' => 'permission.finance.edit',
@@ -385,6 +457,7 @@ return [
 
     'leave_request' => [
         'label' => 'permission.group.leave_request',
+        'section' => 'mine',
         'keywords' => [
             'leave_request.apply'  => 'permission.leave_request.apply',
             'leave_request.review' => 'permission.leave_request.review',
@@ -407,6 +480,7 @@ return [
 
     'quick_reply' => [
         'label' => 'permission.group.quick_reply',
+        'section' => 'cs',
         'keywords' => [
             'quick_reply.view' => 'permission.quick_reply.view',
             'quick_reply.edit' => 'permission.quick_reply.edit',
@@ -415,6 +489,7 @@ return [
 
     'daily_rate' => [
         'label' => 'permission.group.daily_rate',
+        'section' => 'ops',
         'keywords' => [
             'daily_rate.view'   => 'permission.daily_rate.view',
             'daily_rate.manage' => 'permission.daily_rate.manage',
@@ -423,6 +498,7 @@ return [
 
     'task_board' => [
         'label' => 'permission.group.task_board',
+        'section' => 'mine',
         'keywords' => [
             'task_board.view'           => 'permission.task_board.view',
             'task_board.create'         => 'permission.task_board.create',

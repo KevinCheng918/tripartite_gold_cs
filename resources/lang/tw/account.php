@@ -96,6 +96,18 @@ return [
     'action_delete' => '刪除',
     'action_change_status' => '調整狀態',
     'action_assign_permissions' => '設定權限',
+
+    /*
+     * 權限設定頁的文案（2026-12-16 重整那一頁時從 blade 搬出來）。
+     *
+     * ⚠ 原本是寫死的繁體中文 ＋ 內嵌 `<script>`，切 cn/en 會露餡。
+     */
+    'action_back_to_list' => '返回帳號管理',
+    'perm_select_all'     => '全選',
+    'perm_select_none'    => '取消全選',
+    'perm_save'           => '儲存權限',
+    'perm_saved'          => '權限已更新',
+    'perm_save_failed'    => '儲存失敗',
     'action_save' => '儲存',
     'password_hint' => '不修改請留空',
     'field_level' => '身份',

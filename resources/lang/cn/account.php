@@ -97,6 +97,14 @@ return [
     'action_delete' => '删除',
     'action_change_status' => '调整状态',
     'action_assign_permissions' => '设定权限',
+
+    // 权限设定页的文案（2026-12-16 从 blade 搬出来）
+    'action_back_to_list' => '返回帐号管理',
+    'perm_select_all'     => '全选',
+    'perm_select_none'    => '取消全选',
+    'perm_save'           => '储存权限',
+    'perm_saved'          => '权限已更新',
+    'perm_save_failed'    => '储存失败',
     'password_hint' => '不修改请留空',
     'field_level' => '身份',
     'level_admin' => '管理者',

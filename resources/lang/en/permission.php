@@ -3,7 +3,8 @@
 return [
     'group' => [
         'dashboard' => 'Dashboard',
-        'account' => 'Accounts',
+        // ⚠ 2026-12-16: "Accounts" and "Staff Management" merged (keywords unchanged)
+        'staff' => 'Personnel',
         'shift' => 'Shifts',
         'attendance' => 'Attendance',
         'report' => 'Reports',
@@ -13,7 +14,6 @@ return [
         'telegram_chat' => 'Telegram Chat',
         'followup' => 'Pending Follow-ups',
         'quick_reply' => 'Quick Reply Library',
-        'staff_manage' => 'Staff Management',
         'project' => 'Project Management',
         'shared_file' => 'Shared Files',
         'memo' => 'Memos',

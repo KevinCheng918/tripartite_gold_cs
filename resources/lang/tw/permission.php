@@ -3,7 +3,12 @@
 return [
     'group' => [
         'dashboard' => '首頁',
-        'account' => '帳號管理',
+        /*
+         * ⚠ 需求方 2026-12-16 把原本的「帳號管理」與「內部管理」合併成這一個
+         * （「都是管人員，一般來說只要有內勤就會有帳號」）—— 它們本來就是
+         * `user` 表的兩個視圖。**keyword 一個字都沒改，只是併到同一張卡片底下。**
+         */
+        'staff' => '人員管理',
         'shift' => '排班管理',
         'attendance' => '打卡出勤',
         'report' => '報表',
@@ -13,7 +18,6 @@ return [
         'telegram_chat' => 'Telegram 客服',
         'followup' => '待追蹤事項',
         'quick_reply' => '快速回覆題庫',
-        'staff_manage' => '內部管理',
         'project' => '專案管理',
         'shared_file' => '共用文件區',
         'memo' => '備忘錄',

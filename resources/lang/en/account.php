@@ -98,6 +98,14 @@ return [
     'action_delete' => 'Delete',
     'action_change_status' => 'Change status',
     'action_assign_permissions' => 'Permissions',
+
+    // Permission page copy (moved out of the blade on 2026-12-16)
+    'action_back_to_list' => 'Back to accounts',
+    'perm_select_all'     => 'Select all',
+    'perm_select_none'    => 'Deselect all',
+    'perm_save'           => 'Save permissions',
+    'perm_saved'          => 'Permissions updated',
+    'perm_save_failed'    => 'Save failed',
     'password_hint' => 'Leave blank to keep unchanged',
     'field_level' => 'Level',
     'level_admin' => 'Admin',

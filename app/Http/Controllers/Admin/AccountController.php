@@ -225,7 +225,12 @@ class AccountController extends Controller
             abort(403);
         }
 
-        $permissionMap = $this->permissionMapService->getGroupedKeywordsWithLabels();
+        /*
+         * ⚠ 照「分區」組好再給 blade（需求方 2026-12-16）——
+         * 分區就是側邊欄的那 5 群。重整前是 21 張卡平鋪，
+         * 跟選單是兩套分類。
+         */
+        $permissionMap = $this->permissionMapService->getSectionedKeywordsWithLabels();
         $currentKeywords = $user->permissions()->pluck('permission_keyword')->all();
         $operatorKeywords = $operator->isAdmin() ? null : $operator->permissions()->pluck('permission_keyword')->all();
 
@@ -307,7 +312,8 @@ class AccountController extends Controller
         }
 
         $params = $request->validated();
-        $submitted = $params['permissions'] ?? [];
+        // ⚠ 一個都沒勾時送上來的是「沒有這個 key」，不是空陣列 —— 預設給 []
+        $submitted = (array) Arr::get($params, 'permissions', []);
 
         if (!$operator->isAdmin()) {
             // 非 admin：只能操作自己有的權限，其餘保留目標用戶原值
@@ -383,7 +389,17 @@ class AccountController extends Controller
     public function ajaxLoginLog(Request $request, User $user)
     {
         $params = $request->only(['per_page']);
-        $perPage = $params['per_page'] ?? 10;
+        /*
+         * ⚠ **要擋 `< 1`，不是只給預設值。** 網址帶 `?per_page=`（空字串）
+         * 或 `?per_page=0` 的話，取出來轉成 int 是 **0** —— `paginate(0)`
+         * 不是「不分頁」而是壞掉。舊版的 `?? 10` 只擋得了 null，
+         * 空字串照樣會穿過去。
+         */
+        $perPage = (int) Arr::get($params, 'per_page', 10);
+
+        if ($perPage < 1) {
+            $perPage = 10;
+        }
 
         $logs = $this->loginLogService->listByUser($user->id, $perPage);
 

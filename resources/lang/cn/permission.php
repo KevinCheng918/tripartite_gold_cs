@@ -3,7 +3,8 @@
 return [
     'group' => [
         'dashboard' => '首页',
-        'account' => '账号管理',
+        // ⚠ 需求方 2026-12-16 把「账号管理」与「内部管理」合并（keyword 没有改）
+        'staff' => '人员管理',
         'shift' => '排班管理',
         'attendance' => '打卡出勤',
         'report' => '报表',
@@ -13,7 +14,6 @@ return [
         'telegram_chat' => 'Telegram 客服',
         'followup' => '待跟进事项',
         'quick_reply' => '快速回复题库',
-        'staff_manage' => '内部管理',
         'project' => '项目管理',
         'shared_file' => '共用文件区',
         'memo' => '备忘录',
