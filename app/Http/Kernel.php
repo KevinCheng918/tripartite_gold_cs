@@ -61,6 +61,11 @@ class Kernel extends HttpKernel
      * @var array<string, class-string|string>
      */
     protected $routeMiddleware = [
+        /*
+         * ⚠ `admin` 是**例外用的**，不是「管理者限定」的快捷方式 ——
+         * 權限原則仍然是 keyword + `can:`，見 EnsureAdmin 的註解。
+         */
+        'admin' => \App\Http\Middleware\EnsureAdmin::class,
         'auth' => \App\Http\Middleware\Authenticate::class,
         'auth.basic' => \Illuminate\Auth\Middleware\AuthenticateWithBasicAuth::class,
         'cache.headers' => \Illuminate\Http\Middleware\SetCacheHeaders::class,

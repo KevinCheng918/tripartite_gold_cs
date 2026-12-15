@@ -353,7 +353,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     /*
      * 備忘錄（需求方 2026-12-15）。
      *
-     * ⚠ `ajax-all` 綁 `memo.view_all` —— 那一支會回傳**所有人的私人筆記**。
+     * ⚠⚠ `ajax-all` 綁 **`admin`（不是 `can:`）** —— 那一支會回傳**所有人的
+     * 私人筆記**，需求方 2026-12-15 裁示只有管理者看得到，刻意不做成 keyword
+     * （權限頁勾錯一格就等於把所有人的筆記開出去）。理由見 `EnsureAdmin`。
      * Controller 裡還會再驗一次（只擋 route 的話，哪天路由被改動就破了）。
      *
      * ⚠ 改／刪**沒有另外的權限**：能進這一頁就能動自己的，
@@ -362,7 +364,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::prefix('memo')->name('memo.')->group(function () {
         Route::get('/', [MemoController::class, 'index'])->middleware('can:memo.view')->name('index');
         Route::get('/ajax-mine', [MemoController::class, 'ajaxMine'])->middleware('can:memo.view')->name('ajax-mine');
-        Route::get('/ajax-all', [MemoController::class, 'ajaxAll'])->middleware('can:memo.view_all')->name('ajax-all');
+        Route::get('/ajax-all', [MemoController::class, 'ajaxAll'])->middleware('admin')->name('ajax-all');
         Route::post('/ajax-store', [MemoController::class, 'ajaxStore'])->middleware('can:memo.view')->name('ajax-store');
         // ⚠ 用 POST 不是 PUT：要收 multipart，而 PHP 不解析 PUT 的 multipart body
         Route::post('/ajax-update/{memo}', [MemoController::class, 'ajaxUpdate'])->middleware('can:memo.view')->name('ajax-update');

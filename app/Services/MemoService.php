@@ -60,7 +60,7 @@ class MemoService
     /**
      * 全部人的備忘錄
      *
-     * ⚠ **呼叫端必須先驗 `memo.view_all`** —— 這一支會回傳所有人的
+     * ⚠ **呼叫端必須先驗 `isAdmin()`** —— 這一支會回傳所有人的
      * 私人筆記，Repository 與 Service 都不問「誰在看」。
      *
      * @param int|null    $userId  只看某個人的

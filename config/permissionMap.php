@@ -344,16 +344,25 @@ return [
     /*
      * 備忘錄（需求方 2026-12-15）。
      *
-     * ⚠ `view_all` 是「看得到別人的」，**不要寫成只有管理者能用** ——
-     * 這個專案的原則是權限走 keyword，哪天要讓組長也看得到就只是勾一下。
+     * ⚠⚠ **「看全部人的」刻意沒有 keyword** —— 需求方 2026-12-15 裁示
+     * 改成**只有管理者**，走 `admin` middleware（`EnsureAdmin`）而不是
+     * `can:`。備忘錄是個人的私人筆記，而權限頁上勾錯一格就等於把所有人的
+     * 筆記開出去，所以這一項不留「勾一下就有」的路。
+     *
+     * ⚠ 這是這個專案**唯一**的例外，其他 `view_all`（例如
+     * `staff_manage.consumable_view_all`）仍然是 keyword 式。
+     * 不要拿它當先例。
+     *
+     * ⚠ 所以這裡**不要**把 `memo.view_all` 加回來：加回來的那一刻
+     * `AuthServiceProvider` 會替它註冊 Gate，權限頁也會多一格勾選，
+     * 而路由那邊擋的仍然是 `admin` —— 變成勾了卻沒有用。
      *
      * ⚠ 沒有 `edit_others`：需求方指定管理者**只能看**。
      */
     'memo' => [
         'label' => 'permission.group.memo',
         'keywords' => [
-            'memo.view'     => 'permission.memo.view',
-            'memo.view_all' => 'permission.memo.view_all',
+            'memo.view' => 'permission.memo.view',
         ],
     ],
 

@@ -37,7 +37,8 @@ class MemoController extends Controller
         return view('admin.memo.index', [
             // 被提醒人的候選：只有「收得到私訊」的人（見 MemoService 的註解）
             'candidates' => $this->memoService->recipientCandidates(),
-            'canViewAll' => Auth::user()->hasPermission('memo.view_all'),
+            // ⚠ 看全部人的是**管理者限定**（需求方 2026-12-15），刻意不走 keyword
+            'canViewAll' => Auth::user()->isAdmin(),
 
             /*
              * 首屏的備忘錄跟著頁面一起送出去（需求方 2026-12-15 回報
@@ -72,16 +73,19 @@ class MemoController extends Controller
     /**
      * Ajax 全部人的備忘錄
      *
-     * ⚠⚠ **權限擋在這裡。** route 上的 `can:memo.view_all` 是第一道，
+     * ⚠⚠ **權限擋在這裡。** route 上的 `admin` middleware 是第一道，
      * 但這一支會回傳**所有人的私人筆記** —— 多擋一次的成本是一個 if，
      * 漏掉的代價是全公司的備忘錄外洩。
+     *
+     * ⚠ 判準是 `isAdmin()` **不是 keyword**（需求方 2026-12-15 裁示）——
+     * 理由見 `config/permissionMap.php` 的 `memo` 段。
      *
      * @param Request $request
      * @return \Illuminate\Http\JsonResponse|\Illuminate\Http\Resources\Json\AnonymousResourceCollection
      */
     public function ajaxAll(Request $request)
     {
-        if (!Auth::user()->hasPermission('memo.view_all')) {
+        if (!Auth::user()->isAdmin()) {
             return response()->json(['message' => trans('memo.msg.no_permission')], 403);
         }
 
@@ -121,8 +125,8 @@ class MemoController extends Controller
      * Ajax 修改
      *
      * ⚠⚠ **只能改自己的。** 需求方 2026-12-15 指定管理者**只能看** ——
-     * 而網址上只有一個 id，沒有這一關的話，有 `memo.view_all` 的人
-     * 看到別人的備忘錄之後直接打這支就改得動。
+     * 而網址上只有一個 id，沒有這一關的話，**管理者**看到別人的備忘錄
+     * 之後直接打這支就改得動。
      *
      * @param UpdateMemoRequest $request
      * @param Memo              $memo

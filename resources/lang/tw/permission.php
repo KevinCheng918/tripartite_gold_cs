@@ -140,9 +140,9 @@ return [
          */
         'assign_owner' => '指派專案負責人',
     ],
+    // ⚠ 刻意沒有 `view_all`：看全部人的是管理者限定，不做成勾選項（見 permissionMap）
     'memo' => [
-        'view'     => '使用備忘錄',
-        'view_all' => '檢視所有人的備忘錄',
+        'view' => '使用備忘錄',
     ],
     'shared_file' => [
         'view'   => '檢視共用文件',

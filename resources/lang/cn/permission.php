@@ -132,9 +132,9 @@ return [
         'edit' => '编辑项目',
         'assign_owner' => '指派项目负责人',
     ],
+    // ⚠ 刻意没有 `view_all`：看全部人的是管理者限定，不做成勾选项（见 permissionMap）
     'memo' => [
-        'view'     => '使用备忘录',
-        'view_all' => '查看所有人的备忘录',
+        'view' => '使用备忘录',
     ],
     'shared_file' => [
         'view'   => '查看共用文件',

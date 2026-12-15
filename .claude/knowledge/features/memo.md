@@ -29,12 +29,36 @@
 | 身份 | 看得到 |
 |---|---|
 | 建立者 | 自己的全部 |
-| 有 `memo.view_all` 的人（主管）| 全部，**唯讀** |
+| **管理者**（level = ADMIN）| 全部，**唯讀** |
 | 被提醒人 | **看不到**（只收私訊）|
 
-⚠ **權限走 keyword 不寫死 `isAdmin()`**：`memo.view`（進得了這一頁）、
-`memo.view_all`（看得到別人的）。寫死的話，哪天要讓組長也看得到就得改程式
-（這個專案的既有原則，見 [[feedback_permission_via_rbac]]）。
+### ⚠⚠ 「看全部人的」刻意沒有 keyword（需求方 2026-12-15 裁示）
+
+這是**這個專案唯一的例外**。[[feedback_permission_via_rbac]] 說的是
+「一律用 permissionMap keyword + `can:`，不要寫死只有 admin 能用」，
+而這一項需求方選了寫死。
+
+理由：備忘錄是**私人筆記**，權限頁上勾錯一格等於把全公司的筆記開出去，
+而那種事沒有人會發現。其他 `view_all`（例如
+`staff_manage.consumable_view_all`）仍然是 keyword 式，**不要拿這一支當先例**。
+
+| | 怎麼做 |
+|---|---|
+| `memo.view`（進得了這一頁）| keyword + `can:`，照舊 |
+| 看全部人的 | **`admin` middleware**（`app/Http/Middleware/EnsureAdmin.php`）|
+
+⚠⚠ **不要改成「在 `AuthServiceProvider` 定義一條回 `isAdmin()` 的 Gate」**：
+那邊的 Gate 是**照 permissionMap 的 keyword 迴圈註冊**的，手寫一條同名的進去
+會跟迴圈互相覆蓋（誰先誰後決定誰生效）—— 哪天有人把 keyword 加回
+permissionMap，那條 keyword 會**安靜地不生效**，而權限頁上卻看得到那一格。
+所以走 middleware，兩套完全不交會。
+
+⚠ **`memo.view_all` 不要加回 permissionMap**：加回去的那一刻權限頁多一格勾選，
+而路由擋的仍然是 `admin` —— 變成**勾了卻沒有用**，而勾的人以為開通了。
+三份語系的 `permission.memo` 也都刻意只留 `view`。
+
+⚠ 新增的 `admin` middleware 是**例外用的**，不是「管理者限定」的快捷方式。
+新功能一律先問「這能不能做成 keyword」。
 
 ⚠ **只擋畫面擋不住**：備忘錄的網址只有一個 id，編輯／刪除／看單筆的 API
 每一支都要再問一次「這是不是我的」——
@@ -111,7 +135,7 @@
 ```
 備忘錄頁（兩個分頁，比照文件區）
 ├─ 我的備忘錄     ← 自己建的，可增刪改
-└─ 全部備忘錄     ← 需要 memo.view_all，唯讀，可依人員篩選
+└─ 全部備忘錄     ← 管理者限定（admin middleware），唯讀，可依人員篩選
 
 每分鐘 memo:remind
 ├─ 單次：remind_at <= now 且 sent_at 是 null  → 發送 → 寫 sent_at
@@ -143,7 +167,8 @@ public/css/memo.css
 **修改**
 ```
 routes/web.php                     memo 的 ajax- 路由（⚠ 改 routes 要跑 artisan optimize）
-config/permissionMap.php           memo.view / memo.create / memo.view_all（⚠ 要跑 artisan optimize）
+config/permissionMap.php           memo.view（⚠ 要跑 artisan optimize；看全部人的刻意不做 keyword）
+app/Http/Middleware/EnsureAdmin.php  admin middleware（ajax-all 專用，⚠ 這是例外不是常態）
 config/constants.php               MEMO（提醒類型、星期定義、圖片上限、文案）
 config/rules.php                   標題長度、圖片上限
 app/Console/Kernel.php             memo:remind 每分鐘
@@ -202,7 +227,7 @@ return filled($user->telegram_user_id) && (bool) $user->telegram_dm_ready;
 |---|---|
 | DI（Service／Repository／Controller／Command）| ✓ 全數可解析 |
 | 路由 | ✓ `index` / `ajax-mine` / `ajax-all` / `ajax-store` / `ajax-update` / `ajax-destroy` |
-| 權限 keyword | ✓ `memo.view`、`memo.view_all` 進得了 permissionMap |
+| 權限 keyword | ✓ `memo.view` 進得了 permissionMap（`view_all` 已移除，改 `admin` middleware）|
 | 排程指令 | ✓ `memo:remind` 註冊成功 |
 | 三語系鍵（63 個）| ✓ tw／cn／en 完全同步，permission 語系也同步 |
 | JS 語法 | ✓ |
@@ -224,9 +249,9 @@ return filled($user->telegram_user_id) && (bool) $user->telegram_dm_ready;
 
 ## 待辦
 
-- [ ] `php artisan migrate`（`memo`、`memo_recipient` 兩張）
+- [ ] `php artisan migrate`（`memo`、`memo_recipient`、`add_monthly_to_memo` 三張）
 - [x] `php artisan optimize`（改了 routes／permissionMap／constants）
-- [ ] 勾權限 `memo.view` 給所有客服、`memo.view_all` 給主管
+- [ ] 勾權限 `memo.view` 給所有客服（**「全部備忘錄」沒有權限可勾 —— 管理者自動有**）
 - [ ] ⚠ **實際建一則測試**：dev 庫沒有資料，提醒的**私訊送達**（含圖片）
       與整個頁面的互動都還沒真的跑過，驗到的是程式層
 
@@ -341,3 +366,59 @@ if (min($day, $lastDay) === $today) { return true; }
 
 **驗證規則**：每天／每週一三／每月 1,15,31 都通過；
 每週沒選星期、每月沒選日期、32 號、不存在的週期、固定但沒選週期 —— 全部擋下。
+
+## 「看全部人的」改成管理者限定（2026-12-15 裁示）
+
+> 我問：`memo.view_all` 要維持 keyword 式（勾了就有）還是改成只有管理者？
+> 需求方選：**改成只有管理者**。
+
+這條**推翻了我原本照 [[feedback_permission_via_rbac]] 寫的那段註解**
+（`config/permissionMap.php` 原本寫著「⚠ `view_all` 是『看得到別人的』，
+不要寫成只有管理者能用」）—— 那條原則仍然成立，這一項是需求方指定的例外。
+
+### 做法
+
+| 檔案 | 改了什麼 |
+|---|---|
+| `app/Http/Middleware/EnsureAdmin.php` | 新增，`filled($user) && isAdmin()` 才放行，否則 `Log::warning` ＋ 403 |
+| `app/Http/Kernel.php` | `routeMiddleware` 加 `'admin'` |
+| `config/permissionMap.php` | 拿掉 `memo.view_all` keyword，註解改寫成「不要加回來」 |
+| `routes/web.php` | `ajax-all` 的 `can:memo.view_all` → `admin` |
+| `MemoController` | `hasPermission('memo.view_all')` → `isAdmin()`（兩處）|
+| `resources/lang/{tw,cn,en}/permission.php` | 拿掉 `memo.view_all` 標籤 |
+
+⚠ **為什麼要記 `Log::warning`**：被擋下來的如果是真的管理者
+（例如 `level` 沒設好），畫面上只會是一個 403，**沒有人查得出來為什麼**。
+
+⚠ **route 擋了 Controller 還是要擋**：route 擋的是「這支 API 能不能被呼叫」，
+Controller 那一道問的是「這一筆是不是他的」，兩件事。
+
+### 實跑驗證（2026-12-15）
+
+`EnsureAdmin::handle()` 直接餵真實帳號：
+
+| 身份 | 結果 |
+|---|---|
+| ADMIN (level 0) | **PASS** |
+| BOSS (1) / LEADER (2) / ENGINEER (3) / CS (4) | 403 |
+| 未登入 | 403 |
+| `level` 是 null | 403 |
+
+設定層：`getAllKeywords()` 的 memo 只剩 `memo.view`；
+`Gate::has('memo.view_all')` 回 **false**（keyword 拔掉之後 Gate 也跟著消失，
+所以就算哪天 route 被改回 `can:memo.view_all`，結果會是**全部擋下**而不是全部放行
+—— 失效的方向是安全的那一邊）。
+`route:list` 確認 `admin/memo/ajax-all` 掛的是 `App\Http\Middleware\EnsureAdmin`。
+
+### 不用清資料
+
+dev 庫 `user_permissions` 裡 `memo.view_all` **0 筆**（功能還沒上線，
+權限頁才剛長出那一格，沒有人勾得到）—— 所以沒有孤兒權限列要清。
+⚠ 線上同理，但**上線前請再確認一次**（v4.35 整包還沒部署）。
+
+### 版本紀錄不動
+
+v4.35 還沒上線，而且需求方 2026-12-15 已經把
+「主管（有權限的人）看得到所有人的備忘錄」那一條**刪掉**了 ——
+現在再補一句「只有管理者看得到」等於把它加回去。
+⚠ 客服看得到的版本紀錄裡**刻意不提**這件事。

@@ -132,9 +132,9 @@ return [
         'edit' => 'Edit projects',
         'assign_owner' => 'Assign project owner',
     ],
+    // ⚠ No `view_all` on purpose: viewing everyone's memos is admin-only, not a grantable keyword
     'memo' => [
-        'view'     => 'Use memos',
-        'view_all' => "View everyone's memos",
+        'view' => 'Use memos',
     ],
     'shared_file' => [
         'view'   => 'View shared files',
