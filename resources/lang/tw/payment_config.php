@@ -13,6 +13,9 @@ return [
     'field_status'     => '狀態',
     'field_sort'       => '排序',
 
+    // 刪除確認視窗裡那張小表的欄名（2026-12-16 抽 JS 時從寫死的中文改過來）
+    'delete_field_name' => '名稱',
+
     'template_hint'    => '可用變數：{station} 站台、{amount} 金額、{month} 月份、{due_date} 繳款日、{content} 繳款資訊。用 <code>文字</code> 包住可讓 Telegram 點擊複製',
     'template_example' => "【繳款通知】\n站台：{station}\n月份：{month}\n金額：<code>{amount}</code>\n\n{content}",
 
@@ -68,6 +71,16 @@ return [
 
         'alert_saved'              => '告警設定已儲存',
         'alert_save_failed'        => '告警設定儲存失敗',
+
+        /*
+         * 前端的退路文案（2026-12-16 把內嵌 JS 抽到
+         * `public/js/payment-config.js` 時補的）—— 原本寫死在 blade 的
+         * `<script>` 裡，切 cn/en 會露餡。
+         *
+         * ⚠ 只在後端沒回 `message` 時才用得到。
+         */
+        'action_failed'            => '操作失敗',
+        'preview_failed'           => '預覽失敗',
         'alert_template_required'  => '請填寫告警公版',
         'alert_template_max'       => '告警公版不可超過 :value 字',
         'alert_threshold_required' => '請填寫告警門檻',

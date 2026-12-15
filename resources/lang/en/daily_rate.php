@@ -67,5 +67,10 @@ return [
         'screenshot_no_support_group' => 'Internal support group is not configured',
         'screenshot_capture_failed'   => 'Screenshot failed — see the log (the site may be slow, or the wait time too short)',
         'screenshot_send_failed'      => 'Captured but failed to send — see the log',
+
+        // Front-end fallbacks (added 2026-12-16 when the inline JS was extracted)
+        'shot_sent'                   => 'Sent',
+        'shot_failed'                 => 'Screenshot test failed',
+        'preview_failed'              => 'Preview failed',
     ],
 ];

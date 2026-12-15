@@ -13,6 +13,9 @@ return [
     'field_status'     => '状态',
     'field_sort'       => '排序',
 
+    // 删除确认视窗里那张小表的栏名
+    'delete_field_name' => '名称',
+
     'template_hint'    => '可用变量：{station} 站台、{amount} 金额、{month} 月份、{due_date} 缴款日、{content} 缴款资讯。用 <code>文字</code> 包住可让 Telegram 点击复制',
     'template_example' => "【缴款通知】\n站台：{station}\n月份：{month}\n金额：<code>{amount}</code>\n\n{content}",
 
@@ -68,6 +71,10 @@ return [
 
         'alert_saved'              => '告警设定已储存',
         'alert_save_failed'        => '告警设定储存失败',
+
+        // 前端的退路文案（2026-12-16 抽 JS 时补；原本写死在 blade 里）
+        'action_failed'            => '操作失败',
+        'preview_failed'           => '预览失败',
         'alert_template_required'  => '请填写告警公版',
         'alert_template_max'       => '告警公版不可超过 :value 字',
         'alert_threshold_required' => '请填写告警门槛',

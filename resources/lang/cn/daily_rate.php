@@ -67,5 +67,10 @@ return [
         'screenshot_no_support_group' => '尚未设定内部支援群组，没有地方可以发',
         'screenshot_capture_failed'   => '截图失败，详见 log（可能是网站太慢或等待时间不够）',
         'screenshot_send_failed'      => '截到图了但发送失败，详见 log',
+
+        // 前端的退路文案（2026-12-16 抽 JS 时补；原本写死在 blade 里）
+        'shot_sent'                   => '已送出',
+        'shot_failed'                 => '截图测试失败',
+        'preview_failed'              => '预览失败',
     ],
 ];

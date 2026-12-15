@@ -13,6 +13,9 @@ return [
     'field_status'     => 'Status',
     'field_sort'       => 'Sort Order',
 
+    // Column label inside the delete-confirmation table
+    'delete_field_name' => 'Name',
+
     'template_hint'    => 'Variables: {station} station, {amount} amount, {month} month, {due_date} due date, {content} payment info. Wrap with <code>text</code> for tap-to-copy in Telegram',
     'template_example' => "[Payment Notice]\nStation: {station}\nMonth: {month}\nAmount: <code>{amount}</code>\n\n{content}",
 
@@ -68,6 +71,10 @@ return [
 
         'alert_saved'              => 'Alert settings saved',
         'alert_save_failed'        => 'Failed to save alert settings',
+
+        // Front-end fallbacks (added 2026-12-16 when the inline JS was extracted)
+        'action_failed'            => 'Action failed',
+        'preview_failed'           => 'Preview failed',
         'alert_template_required'  => 'Alert template is required',
         'alert_template_max'       => 'Alert template must not exceed :value characters',
         'alert_threshold_required' => 'Alert threshold is required',

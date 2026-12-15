@@ -242,207 +242,37 @@
         </div>
     </div>
 
+    {{--
+        JS 的設定值（2026-12-16 把內嵌 `<script>` 抽到 `public/js/payment-config.js`）
+
+        ⚠⚠ 原本那一支裡有**四個寫死的網址路徑**（`/admin/payment-config/ajax-update/`
+        之類）—— 路由改名時會安靜地 404，而且 `route:list` 上看不出有人在用。
+        帶 id 的用 `__ID__` 當佔位字串，JS 只負責填值、不拼路徑。
+    --}}
+    <div id="pc-config" class="d-none"
+         data-url-index="{{ route('admin.payment-config.index') }}"
+         data-url-store="{{ route('admin.payment-config.ajax-store') }}"
+         data-url-update="{{ route('admin.payment-config.ajax-update', ['config' => '__ID__']) }}"
+         data-url-delete="{{ route('admin.payment-config.ajax-delete', ['config' => '__ID__']) }}"
+         data-url-test-topup="{{ route('admin.payment-config.ajax-test-topup', ['config' => '__ID__']) }}"
+         data-url-render-template="{{ route('admin.payment-config.ajax-render-template') }}"
+         data-url-alert-setting="{{ route('admin.payment-config.ajax-alert-setting') }}"
+         data-label-create="{{ trans('payment_config.action_create') }}"
+         data-label-edit="{{ trans('payment_config.action_edit') }}"
+         data-label-field-system="{{ trans('payment_config.field_system') }}"
+         data-label-field-name="{{ trans('payment_config.delete_field_name') }}"
+         data-label-preview-station="{{ trans('payment_config.alert_preview_station') }}"
+         data-msg-updated="{{ trans('payment_config.msg.updated') }}"
+         data-msg-action-failed="{{ trans('payment_config.msg.action_failed') }}"
+         data-msg-delete-failed="{{ trans('payment_config.msg.delete_failed') }}"
+         data-msg-sent="{{ trans('payment_config.msg.sent') }}"
+         data-msg-send-failed="{{ trans('payment_config.msg.send_failed') }}"
+         data-msg-preview-failed="{{ trans('payment_config.msg.preview_failed') }}"
+         data-msg-alert-saved="{{ trans('payment_config.msg.alert_saved') }}"
+         data-msg-alert-save-failed="{{ trans('payment_config.msg.alert_save_failed') }}"></div>
+
 @endsection
 
 @section('scripts')
-<script>
-$(function () {
-    var csrfToken = $('meta[name="csrf-token"]').attr('content');
-
-    function showMessage(msg) {
-        $('#modal-pc-msg-text').text(msg);
-        var hasBackdrop = document.querySelectorAll('.modal-backdrop').length > 0;
-        if (hasBackdrop) {
-            setTimeout(function () { showBsModal('modal-pc-msg'); }, 400);
-        } else {
-            showBsModal('modal-pc-msg');
-        }
-    }
-
-    // 篩選
-    $('#btn-filter').on('click', function () {
-        var systemId = $('#filter-system').val();
-        var url = systemId ? '?system_id=' + systemId : '';
-        location.href = '{{ route("admin.payment-config.index") }}' + url;
-    });
-
-    // 新增 Modal 清空
-    $('[data-bs-target="#modal-payment-config"]').on('click', function () {
-        $('#config-id').val('');
-        $('#form-payment-config')[0].reset();
-        $('#modal-payment-config .modal-title').text('{{ trans("payment_config.action_create") }}');
-    });
-
-    // 編輯
-    $('.js-edit-config').on('click', function () {
-        var $btn = $(this);
-        $('#config-id').val($btn.data('id'));
-        $('#config-system').val($btn.data('system-id'));
-        $('#config-title').val($btn.data('title'));
-        $('#config-content').val($btn.data('content'));
-        $('#config-template').val($btn.data('template'));
-        $('#config-topup-template').val($btn.data('topup-template'));
-        $('#config-sort').val($btn.data('sort'));
-        $('#config-image').val('');
-        $('#modal-payment-config .modal-title').text('{{ trans("payment_config.action_edit") }}');
-        showBsModal('modal-payment-config');
-    });
-
-    // 新增/編輯提交
-    $('#form-payment-config').on('submit', function (e) {
-        e.preventDefault();
-        var id = $('#config-id').val();
-        var url = id ? '/admin/payment-config/ajax-update/' + id : '/admin/payment-config/ajax-store';
-
-        var formData = new FormData();
-        formData.append('system_id', $('#config-system').val());
-        formData.append('title', $('#config-title').val());
-        formData.append('content', $('#config-content').val());
-        formData.append('template', $('#config-template').val());
-        formData.append('topup_template', $('#config-topup-template').val());
-        formData.append('sort_order', $('#config-sort').val());
-
-        var imageFile = document.getElementById('config-image').files[0];
-        if (imageFile) { formData.append('image', imageFile); }
-
-        $.ajax({
-            url: url,
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            data: formData,
-            processData: false,
-            contentType: false,
-            success: function (body) {
-                hideBsModal(document.getElementById('modal-payment-config'));
-                showMessage(body.message || '{{ trans("payment_config.msg.updated") }}');
-                // OK 按下後 reload
-                $('#modal-pc-msg').off('hidden.bs.modal.reload').on('hidden.bs.modal.reload', function () {
-                    location.reload();
-                });
-            },
-            error: function (xhr) {
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '操作失敗');
-            }
-        });
-    });
-
-    // 刪除
-    var deleteId = null;
-    $('.js-delete-config').on('click', function () {
-        deleteId = $(this).data('id');
-        var title = $(this).data('title');
-        var system = $(this).data('system');
-        $('#pc-delete-detail').html(
-            '<table class="table table-sm text-center"><tbody>' +
-            '<tr><th style="width:80px">系統</th><td>' + system + '</td></tr>' +
-            '<tr><th>名稱</th><td>' + title + '</td></tr>' +
-            '</tbody></table>'
-        );
-        showBsModal('modal-pc-confirm');
-    });
-
-    $('#btn-confirm-delete').on('click', function () {
-        if (!deleteId) { return; }
-        $.ajax({
-            url: '/admin/payment-config/ajax-delete/' + deleteId,
-            method: 'DELETE',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            success: function () { location.reload(); },
-            error: function (xhr) {
-                hideBsModal(document.getElementById('modal-pc-confirm'));
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '刪除失敗');
-            }
-        });
-    });
-
-    // 測試補點訊息：只發到內部支援群組，客戶收不到，所以不用確認視窗
-    $('.js-test-topup').on('click', function () {
-        var $btn = $(this);
-        $btn.prop('disabled', true);
-
-        $.ajax({
-            url: '/admin/payment-config/ajax-test-topup/' + $btn.data('id'),
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            success: function (body) {
-                showMessage(body.message || '已發送');
-            },
-            error: function (xhr) {
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '發送失敗');
-            },
-            complete: function () { $btn.prop('disabled', false); }
-        });
-    });
-
-    // ── 站台餘點告警設定 ──
-
-    // 展開/收起時箭頭跟著轉，否則看不出目前是開還是關
-    $('#pc-alert-section')
-        .on('show.bs.collapse', function () {
-            $('[data-bs-target="#pc-alert-section"] .fa-chevron-down').addClass('fa-rotate-180');
-        })
-        .on('hide.bs.collapse', function () {
-            $('[data-bs-target="#pc-alert-section"] .fa-chevron-down').removeClass('fa-rotate-180');
-        });
-
-    /*
-     * 預覽走後端的 render-template，不在前端自己做字串替換 ——
-     * 變數代換只有一份實作，客服看到的就是客戶會收到的。
-     */
-    $('#btn-pc-alert-preview').on('click', function () {
-        var $btn = $(this);
-        $btn.prop('disabled', true);
-
-        $.ajax({
-            url: '{{ route("admin.payment-config.ajax-render-template") }}',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            data: {
-                template: $('#pc-alert-template').val(),
-                station: '{{ trans("payment_config.alert_preview_station") }}',
-                // 範例點數，只為了看格式；實際數字由每天的同步帶入
-                credit: '16390.94',
-                threshold: $('#pc-alert-threshold').val()
-            },
-            success: function (body) {
-                $('#pc-alert-preview-box').text(body.text || '');
-                $('#pc-alert-preview-wrap').removeClass('d-none');
-            },
-            error: function (xhr) {
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '預覽失敗');
-            },
-            complete: function () { $btn.prop('disabled', false); }
-        });
-    });
-
-    $('#btn-pc-alert-save').on('click', function () {
-        var $btn = $(this);
-        var $fields = $('#pc-alert-threshold, #pc-alert-template');
-
-        // 存檔中鎖住欄位，避免等回傳的空檔又被改掉
-        $btn.prop('disabled', true);
-        $fields.prop('disabled', true);
-
-        $.ajax({
-            url: '{{ route("admin.payment-config.ajax-alert-setting") }}',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            data: {
-                alert_template: $('#pc-alert-template').val(),
-                threshold: $('#pc-alert-threshold').val()
-            },
-            success: function (body) {
-                showMessage(body.message || '{{ trans("payment_config.msg.alert_saved") }}');
-            },
-            error: function (xhr) {
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '{{ trans("payment_config.msg.alert_save_failed") }}');
-            },
-            complete: function () {
-                $btn.prop('disabled', false);
-                $fields.prop('disabled', false);
-            }
-        });
-    });
-});
-</script>
+    <script src="{{ asset('js/payment-config.js') }}?v={{ filemtime(public_path('js/payment-config.js')) }}"></script>
 @endsection

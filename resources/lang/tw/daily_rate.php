@@ -67,5 +67,17 @@ return [
         'screenshot_no_support_group' => '尚未設定內部支援群組，沒有地方可以發',
         'screenshot_capture_failed'   => '截圖失敗，詳見 log（可能是網站太慢或等待時間不夠）',
         'screenshot_send_failed'      => '截到圖了但發送失敗，詳見 log',
+
+        /*
+         * 前端的退路文案（2026-12-16 把內嵌 JS 抽到 `public/js/daily-rate.js`
+         * 時補的）—— 原本這三句是**寫死在 blade 的 `<script>` 裡的繁體中文**，
+         * 切 cn/en 會露餡。
+         *
+         * ⚠ 它們只在後端沒回 `message` 時才會用到（正常情況用的是上面那些
+         * 講得更清楚的句子）。
+         */
+        'shot_sent'                   => '已送出',
+        'shot_failed'                 => '截圖測試失敗',
+        'preview_failed'              => '預覽失敗',
     ],
 ];

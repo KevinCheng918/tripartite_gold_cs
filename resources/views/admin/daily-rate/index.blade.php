@@ -224,158 +224,30 @@
         </div>
     </div>
 
+    {{--
+        JS 的設定值（2026-12-16 把內嵌 `<script>` 抽到 `public/js/daily-rate.js`）
+
+        ⚠ 網址走 `route()`、文案走 `trans()`，JS 檔那邊只讀 data 屬性 ——
+        寫死的網址會在路由改名時安靜地 404，寫死的中文則是切 cn/en 時露餡。
+    --}}
+    <div id="dr-config" class="d-none"
+         data-url-update-rate="{{ route('admin.daily-rate.ajax-update-rate') }}"
+         data-url-ask-now="{{ route('admin.daily-rate.ajax-ask-now') }}"
+         data-url-test-screenshot="{{ route('admin.daily-rate.ajax-test-screenshot') }}"
+         data-url-preview-template="{{ route('admin.daily-rate.ajax-preview-template') }}"
+         data-url-update-template="{{ route('admin.daily-rate.ajax-update-template') }}"
+         data-msg-saved="{{ trans('daily_rate.msg.saved') }}"
+         data-msg-save-failed="{{ trans('daily_rate.msg.save_failed') }}"
+         data-msg-ask-sent="{{ trans('daily_rate.msg.ask_sent') }}"
+         data-msg-ask-send-failed="{{ trans('daily_rate.msg.ask_send_failed') }}"
+         data-msg-shot-sent="{{ trans('daily_rate.msg.shot_sent') }}"
+         data-msg-shot-failed="{{ trans('daily_rate.msg.shot_failed') }}"
+         data-msg-preview-failed="{{ trans('daily_rate.msg.preview_failed') }}"
+         data-msg-template-saved="{{ trans('daily_rate.msg.template_saved') }}"
+         data-msg-template-save-failed="{{ trans('daily_rate.msg.template_save_failed') }}"></div>
+
 @endsection
 
 @section('scripts')
-<script>
-$(function () {
-    var csrfToken = $('meta[name="csrf-token"]').attr('content');
-
-    function showMessage(msg) {
-        $('#modal-dr-msg-text').text(msg);
-        // 另一個 modal 還在關閉動畫中就等它收完，不然 backdrop 會疊在一起
-        var hasBackdrop = document.querySelectorAll('.modal-backdrop').length > 0;
-        if (hasBackdrop) {
-            setTimeout(function () { showBsModal('modal-dr-msg'); }, 400);
-        } else {
-            showBsModal('modal-dr-msg');
-        }
-    }
-
-    // 展開/收起時箭頭跟著轉
-    $('#dr-template-section')
-        .on('show.bs.collapse', function () {
-            $('[data-bs-target="#dr-template-section"] .fa-chevron-down').addClass('fa-rotate-180');
-        })
-        .on('hide.bs.collapse', function () {
-            $('[data-bs-target="#dr-template-section"] .fa-chevron-down').removeClass('fa-rotate-180');
-        });
-
-    // 設定匯率
-    $('.js-dr-edit').on('click', function () {
-        var $btn = $(this);
-        $('#dr-edit-date').val($btn.data('date'));
-        $('#dr-edit-rate').val($btn.data('rate'));
-        showBsModal('modal-dr-edit');
-    });
-
-    $('#btn-dr-save-rate').on('click', function () {
-        var $btn = $(this);
-        $btn.prop('disabled', true);
-
-        $.ajax({
-            url: '{{ route("admin.daily-rate.ajax-update-rate") }}',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            data: { date: $('#dr-edit-date').val(), rate: $('#dr-edit-rate').val() },
-            success: function (body) {
-                hideBsModal(document.getElementById('modal-dr-edit'));
-                showMessage(body.message || '{{ trans("daily_rate.msg.saved") }}');
-                $('#modal-dr-msg').off('hidden.bs.modal.reload').on('hidden.bs.modal.reload', function () {
-                    location.reload();
-                });
-            },
-            error: function (xhr) {
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '{{ trans("daily_rate.msg.save_failed") }}');
-            },
-            complete: function () { $btn.prop('disabled', false); }
-        });
-    });
-
-    // 立即報價：會真的發訊息，所以先確認
-    $('#btn-dr-ask-now').on('click', function () {
-        showBsModal('modal-dr-ask-confirm');
-    });
-
-    $('#btn-dr-ask-confirm').on('click', function () {
-        var $btn = $(this);
-        $btn.prop('disabled', true);
-
-        $.ajax({
-            url: '{{ route("admin.daily-rate.ajax-ask-now") }}',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            success: function (body) {
-                hideBsModal(document.getElementById('modal-dr-ask-confirm'));
-                showMessage(body.message || '{{ trans("daily_rate.msg.ask_sent") }}');
-                // 報價會建立今天那筆紀錄，關掉訊息後重整才看得到
-                $('#modal-dr-msg').off('hidden.bs.modal.reload').on('hidden.bs.modal.reload', function () {
-                    location.reload();
-                });
-            },
-            error: function (xhr) {
-                hideBsModal(document.getElementById('modal-dr-ask-confirm'));
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '{{ trans("daily_rate.msg.ask_send_failed") }}');
-            },
-            complete: function () { $btn.prop('disabled', false); }
-        });
-    });
-
-    // 截圖測試：只驗證截得到圖，不會動到今天的報價紀錄
-    $('#btn-dr-test-shot').on('click', function () {
-        var $btn = $(this);
-        $btn.prop('disabled', true);
-
-        $.ajax({
-            url: '{{ route("admin.daily-rate.ajax-test-screenshot") }}',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            success: function (body) {
-                showMessage(body.message || '已送出');
-            },
-            error: function (xhr) {
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '截圖測試失敗');
-            },
-            complete: function () { $btn.prop('disabled', false); }
-        });
-    });
-
-    // 公版預覽：走後端渲染，看到的排版就是實際送出去的
-    $('#btn-dr-preview').on('click', function () {
-        var $btn = $(this);
-        $btn.prop('disabled', true);
-
-        $.ajax({
-            url: '{{ route("admin.daily-rate.ajax-preview-template") }}',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            data: { template: $('#dr-template').val() },
-            success: function (body) {
-                $('#dr-preview-box').text(body.text || '');
-                $('#dr-preview-wrap').removeClass('d-none');
-            },
-            error: function (xhr) {
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '預覽失敗');
-            },
-            complete: function () { $btn.prop('disabled', false); }
-        });
-    });
-
-    $('#btn-dr-save-template').on('click', function () {
-        var $btn = $(this);
-        var $field = $('#dr-template');
-
-        // 存檔中鎖住欄位，避免等回傳的空檔又被改掉
-        $btn.prop('disabled', true);
-        $field.prop('disabled', true);
-
-        $.ajax({
-            url: '{{ route("admin.daily-rate.ajax-update-template") }}',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            data: { template: $field.val() },
-            success: function (body) {
-                showMessage(body.message || '{{ trans("daily_rate.msg.template_saved") }}');
-            },
-            error: function (xhr) {
-                showMessage((xhr.responseJSON && xhr.responseJSON.message) || '{{ trans("daily_rate.msg.template_save_failed") }}');
-            },
-            complete: function () {
-                $btn.prop('disabled', false);
-                $field.prop('disabled', false);
-            }
-        });
-    });
-});
-</script>
+    <script src="{{ asset('js/daily-rate.js') }}?v={{ filemtime(public_path('js/daily-rate.js')) }}"></script>
 @endsection
