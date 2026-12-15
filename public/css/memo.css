@@ -74,6 +74,28 @@
 
 .memo-empty { padding: 2rem 0; text-align: center; color: #6c757d; }
 
+/*
+ * 載入骨架（需求方 2026-12-15 回報「刷新會空白閃一下」）。
+ *
+ * ⚠ 用跟卡片同高的灰塊而不是 spinner：清單高度不會在資料到的那一刻跳一下，
+ * 視覺上就不像「閃」。
+ */
+.memo-card--skeleton { pointer-events: none; }
+
+.memo-skeleton-line {
+    height: 0.75rem;
+    border-radius: 0.25rem;
+    background: #e9ecef;
+    animation: memo-skeleton 1.2s ease-in-out infinite;
+}
+
+@keyframes memo-skeleton {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.45; }
+}
+
+[data-theme="dark"] .memo-skeleton-line { background: rgba(255, 255, 255, 0.1); }
+
 /* 待上傳 / 既有圖片的縮圖 */
 .memo-thumb { position: relative; width: 88px; height: 88px; }
 .memo-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 0.25rem; border: 1px solid #dee2e6; }

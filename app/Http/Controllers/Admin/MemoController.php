@@ -38,6 +38,19 @@ class MemoController extends Controller
             // 被提醒人的候選：只有「收得到私訊」的人（見 MemoService 的註解）
             'candidates' => $this->memoService->recipientCandidates(),
             'canViewAll' => Auth::user()->hasPermission('memo.view_all'),
+
+            /*
+             * 首屏的備忘錄跟著頁面一起送出去（需求方 2026-12-15 回報
+             * 「刷新的時候都會空白閃一下」）。
+             *
+             * ⚠ 空白的主因是**那一趟 ajax 往返**，不是後端慢 ——
+             * 查詢本身只要十幾毫秒。資料跟著 HTML 一起到，前端直接畫就好。
+             * （同 `TaskBoardController::index()` 的做法。）
+             *
+             * ⚠ 這一份是用**預設條件**產生的（沒有關鍵字），所以前端只在
+             * 「沒有搜尋」時能用它 —— 否則會把搜尋結果蓋回全部。
+             */
+            'initial' => MemoResource::collection($this->memoService->mine(Auth::id())),
         ]);
     }
 

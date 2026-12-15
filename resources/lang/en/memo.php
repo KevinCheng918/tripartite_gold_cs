@@ -29,6 +29,7 @@ return [
     'title_ph'   => 'e.g. Before every handover',
     'content_ph' => 'Write the details…',
 
+    'all_types'     => 'All',
     'remind_none'   => 'No reminder',
     'remind_once'   => 'Once',
     'remind_repeat' => 'Recurring',

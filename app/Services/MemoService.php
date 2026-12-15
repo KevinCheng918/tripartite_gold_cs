@@ -116,7 +116,15 @@ class MemoService
          * 排程照跑但一個人都發不到，而且不會有任何錯誤。
          */
         return DB::transaction(function () use ($params, $images, $userId) {
-            $memo = $this->memoRepository->create($this->attributesFrom($params, $images, []));
+            /*
+             * ⚠ **`user_id` 要在這裡補上，`attributesFrom()` 不會給。**
+             * 那一支是新增與編輯共用的，而編輯**不能換主人** ——
+             * 放進去的話，改一次就等於把備忘錄送給別人。
+             */
+            $memo = $this->memoRepository->create(array_merge(
+                $this->attributesFrom($params, $images, []),
+                ['user_id' => (int) $userId]
+            ));
 
             $this->memoRepository->syncRecipients($memo->id, (array) Arr::get($params, 'recipient_ids', []));
 
@@ -137,10 +145,27 @@ class MemoService
         return DB::transaction(function () use ($memo, $params, $newImages) {
             $kept = $this->keptImages($memo, Arr::get($params, 'keep_image_indexes'));
 
-            $updated = $this->memoRepository->update(
-                $memo,
-                $this->attributesFrom($params, $newImages, $kept)
-            );
+            $attributes = $this->attributesFrom($params, $newImages, $kept);
+
+            /*
+             * ⚠⚠ **改了固定提醒的排程，要讓它當天還能發。**
+             *
+             * `last_reminded_at` 是「同一天只發一次」的依據。09:00 那則已經
+             * 發過之後把時間改成 15:00，不清掉的話 `getRepeatCandidates()`
+             * 撈不到它 —— **使用者剛親手改成 15:00，15:00 卻什麼都沒發生**。
+             *
+             * ⚠ 但**只在排程真的變了才清**。無條件清的話，改個錯字
+             * 就會把今天已經發過的那一則再發一次 —— 編輯內容不該重新通知。
+             *
+             * ⚠ 已知的小代價：把 09:00 改成 08:00（已經過了的時刻），
+             * 當天會補發一次。那是「他剛改完排程」的合理結果，
+             * 比完全沒反應好。
+             */
+            if ($this->scheduleChanged($memo, $attributes)) {
+                $attributes['last_reminded_at'] = null;
+            }
+
+            $updated = $this->memoRepository->update($memo, $attributes);
 
             $this->memoRepository->syncRecipients($memo->id, (array) Arr::get($params, 'recipient_ids', []));
 
@@ -155,6 +180,35 @@ class MemoService
     public function delete(Memo $memo)
     {
         $this->memoRepository->delete($memo);
+    }
+
+    /**
+     * 固定提醒的排程有沒有被改掉
+     *
+     * ⚠ 只看**時刻與星期**，不看標題、內容、圖片、被提醒人 ——
+     * 那些改了都不該讓今天已經發過的那一則重新發一次。
+     *
+     * @param Memo  $memo       改之前
+     * @param array $attributes 要寫進去的
+     * @return bool
+     */
+    private function scheduleChanged(Memo $memo, array $attributes)
+    {
+        if ((string) $memo->remind_time !== (string) Arr::get($attributes, 'remind_time')) {
+            return true;
+        }
+
+        /*
+         * ⚠ 星期要**排序後再比**：使用者勾選的順序不固定，
+         * `[1,3]` 與 `[3,1]` 是同一個設定，照原順序比會誤判成「改過了」。
+         */
+        $before = array_map('intval', (array) $memo->remind_weekdays);
+        $after = array_map('intval', (array) Arr::get($attributes, 'remind_weekdays'));
+
+        sort($before);
+        sort($after);
+
+        return $before !== $after;
     }
 
     /**

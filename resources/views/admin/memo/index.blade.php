@@ -16,74 +16,68 @@
     <div id="memo-app"
          data-can-view-all="{{ $canViewAll ? '1' : '0' }}"
          data-i18n='@json(trans("memo"), JSON_HEX_APOS | JSON_HEX_QUOT)'
-         data-candidates='@json($candidates, JSON_HEX_APOS | JSON_HEX_QUOT)'>
+         data-candidates='@json($candidates, JSON_HEX_APOS | JSON_HEX_QUOT)'
+         {{-- 首屏資料：避免「進頁面空白閃一下」，理由見 MemoController::index() --}}
+         data-initial='@json($initial->resolve(), JSON_HEX_APOS | JSON_HEX_QUOT)'>
 
-        <ul class="nav nav-tabs mb-3" role="tablist">
-            <li class="nav-item">
-                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-memo-mine" type="button">
-                    <i class="fas fa-user me-1"></i>{{ trans('memo.tab_mine') }}
-                </button>
-            </li>
+        <div class="memo-toolbar">
             @if($canViewAll)
-            <li class="nav-item">
-                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-memo-all" type="button">
-                    <i class="fas fa-users me-1"></i>{{ trans('memo.tab_all') }}
-                </button>
-            </li>
+                <div class="nav memo-tabs" role="tablist">
+                    @foreach(['mine' => 'user', 'all' => 'users'] as $scope => $icon)
+                        <button class="nav-link {{ $scope === 'mine' ? 'active' : '' }}" type="button"
+                                role="tab" id="memo-tab-{{ $scope }}" aria-controls="tab-memo-{{ $scope }}"
+                                aria-selected="{{ $scope === 'mine' ? 'true' : 'false' }}"
+                                data-bs-toggle="tab" data-bs-target="#tab-memo-{{ $scope }}">
+                            <i class="fas fa-{{ $icon }} me-1"></i>{{ trans('memo.tab_' . $scope) }}
+                        </button>
+                    @endforeach
+                </div>
+            @else
+                <h2 class="memo-heading">{{ trans('memo.tab_mine') }}</h2>
             @endif
-        </ul>
+            <div class="memo-tools memo-tools--mine">
+                <div class="memo-search">
+                    <i class="fas fa-search"></i>
+                    <input type="text" class="form-control" id="memo-search" autocomplete="off"
+                           aria-label="{{ trans('memo.search_ph') }}" placeholder="{{ trans('memo.search_ph') }}">
+                    <button type="button" class="d-none" id="memo-search-clear"
+                            aria-label="{{ trans('memo.search_clear') }}"><i class="fas fa-times"></i></button>
+                </div>
+                <button type="button" class="btn btn-primary" id="btn-memo-add">
+                    <i class="fas fa-plus me-1"></i>{{ trans('memo.btn_add') }}
+                </button>
+            </div>
+            @if($canViewAll)
+                <div class="memo-tools memo-tools--all">
+                    <select class="form-select" id="memo-filter-user" aria-label="{{ trans('memo.filter_user') }}">
+                        <option value="">{{ trans('memo.filter_all') }}</option>
+                    </select>
+                    <div class="memo-search">
+                        <i class="fas fa-search"></i>
+                        <input type="search" class="form-control" id="memo-all-search" autocomplete="off"
+                               aria-label="{{ trans('memo.search_ph') }}" placeholder="{{ trans('memo.search_ph') }}">
+                    </div>
+                </div>
+            @endif
+        </div>
 
         <div class="tab-content">
-            {{-- 我的備忘錄 --}}
-            <div class="tab-pane fade show active" id="tab-memo-mine">
-                <div class="main-card mb-3 card">
-                    <div class="card-header d-flex align-items-center flex-wrap gap-2">
-                        <span class="fw-bold"><i class="fas fa-sticky-note me-2 text-muted"></i>{{ trans('memo.tab_mine') }}</span>
-
-                        <div class="input-group input-group-sm ms-auto" style="width:16rem">
-                            <span class="input-group-text"><i class="fas fa-search"></i></span>
-                            <input type="text" class="form-control" id="memo-search" autocomplete="off"
-                                   placeholder="{{ trans('memo.search_ph') }}">
-                            <button type="button" class="btn btn-outline-secondary d-none" id="memo-search-clear"
-                                    title="{{ trans('memo.search_clear') }}"><i class="fas fa-times"></i></button>
-                        </div>
-
-                        <button type="button" class="btn btn-primary btn-sm" id="btn-memo-add">
-                            <i class="fas fa-plus me-1"></i>{{ trans('memo.btn_add') }}
-                        </button>
+            @foreach($canViewAll ? ['mine', 'all'] : ['mine'] as $scope)
+                <div class="tab-pane {{ $scope === 'mine' ? 'show active' : '' }}" id="tab-memo-{{ $scope }}"
+                     @if($canViewAll) role="tabpanel" aria-labelledby="memo-tab-{{ $scope }}" @endif>
+                    <div class="memo-filters" role="group" aria-label="{{ trans('memo.field_remind') }}">
+                        @foreach(['all' => 'all_types', 'ONCE' => 'remind_once', 'REPEAT' => 'remind_repeat', 'NONE' => 'remind_none'] as $type => $label)
+                            <button type="button" data-type="{{ $type === 'all' ? 'all' : config('constants.MEMO.REMIND_TYPE.' . $type) }}"
+                                    aria-pressed="{{ $type === 'all' ? 'true' : 'false' }}">
+                                {{ trans('memo.' . $label) }} <span></span>
+                            </button>
+                        @endforeach
                     </div>
-                    <div class="card-body">
-                        {{-- ⚠ 這一句不能省：被提醒人看不到備忘錄本身（需求方 2026-12-15） --}}
-                        <p class="text-muted" style="font-size:0.875rem">{{ trans('memo.mine_hint') }}</p>
-                        <div id="memo-mine-list" class="memo-grid"></div>
-                    </div>
+                    {{-- 被提醒人只能收到私訊，必須保留可見範圍說明 --}}
+                    <p class="memo-hint"><i class="fas fa-{{ $scope === 'mine' ? 'lock' : 'eye' }}"></i>{{ trans('memo.' . $scope . '_hint') }}</p>
+                    <div id="memo-{{ $scope }}-list" class="memo-grid" aria-live="polite"></div>
                 </div>
-            </div>
-
-            @if($canViewAll)
-            {{-- 全部備忘錄（唯讀）--}}
-            <div class="tab-pane fade" id="tab-memo-all">
-                <div class="main-card mb-3 card">
-                    <div class="card-header d-flex align-items-center flex-wrap gap-2">
-                        <span class="fw-bold"><i class="fas fa-users me-2 text-muted"></i>{{ trans('memo.tab_all') }}</span>
-
-                        <select class="form-select form-select-sm ms-auto" id="memo-filter-user" style="width:12rem">
-                            <option value="">{{ trans('memo.filter_all') }}</option>
-                        </select>
-
-                        <div class="input-group input-group-sm" style="width:16rem">
-                            <span class="input-group-text"><i class="fas fa-search"></i></span>
-                            <input type="text" class="form-control" id="memo-all-search" autocomplete="off"
-                                   placeholder="{{ trans('memo.search_ph') }}">
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <p class="text-muted" style="font-size:0.875rem">{{ trans('memo.all_hint') }}</p>
-                        <div id="memo-all-list" class="memo-grid"></div>
-                    </div>
-                </div>
-            </div>
-            @endif
+            @endforeach
         </div>
     </div>
 

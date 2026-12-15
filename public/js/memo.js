@@ -13,6 +13,20 @@
     var CANDIDATES = JSON.parse(root.dataset.candidates || '[]');
     var CAN_VIEW_ALL = root.dataset.canViewAll === '1';
 
+    /**
+     * 首屏資料（只能用一次）
+     *
+     * ⚠ 進頁面會「空白閃一下」的主因是**那一趟 ajax 往返** ——
+     * 後端查詢只要十幾毫秒（需求方 2026-12-15 回報）。
+     * 資料跟著 HTML 一起到了，直接畫就好。
+     *
+     * ⚠ 它是用**預設條件**產生的（沒有關鍵字），所以只有在「沒有搜尋」
+     * 時能用 —— 否則會把搜尋結果蓋回全部。
+     *
+     * @type {Array|null}
+     */
+    var initialData = JSON.parse(root.dataset.initial || 'null');
+
     var REMIND_NONE = 0;
     var REMIND_ONCE = 1;
     var REMIND_REPEAT = 2;
@@ -93,6 +107,7 @@
     function renderCard(memo, readonly) {
         var html = '<div class="memo-card" data-id="' + memo.id + '">';
 
+        html += '<div>' + remindBadge(memo) + '</div>';
         html += '<div class="memo-card__title">' + escapeHtml(memo.title) + '</div>';
 
         if (memo.content) {
@@ -103,12 +118,10 @@
             html += '<div class="memo-card__thumbs">';
             memo.images.forEach(function (img) {
                 if (!img.url) { return; }
-                html += '<img src="' + escapeAttr(img.url) + '" alt="' + escapeAttr(img.name) + '">';
+                html += '<img loading="lazy" src="' + escapeAttr(img.url) + '" alt="' + escapeAttr(img.name) + '">';
             });
             html += '</div>';
         }
-
-        html += '<div>' + remindBadge(memo) + '</div>';
 
         if ((memo.recipients || []).length) {
             html += '<div class="memo-card__meta">' + escapeHtml(I18N.field_recipient) + '：'
@@ -118,23 +131,23 @@
                 + '</div>';
         }
 
-        html += '<div class="memo-card__meta">';
+        html += '<div class="memo-card__footer">';
         if (readonly) {
-            html += escapeHtml(I18N.field_owner) + '：' + escapeHtml(memo.owner_name || '-') + ' · ';
+            html += '<span><i class="fas fa-user me-1"></i>' + escapeHtml(I18N.field_owner)
+                + ' · ' + escapeHtml(memo.owner_name || '-') + '</span>';
         }
-        html += escapeHtml(memo.updated_at || '');
-        html += '</div>';
+        html += '<span title="' + escapeAttr(I18N.field_updated) + '"><i class="far fa-clock me-1"></i>'
+            + escapeHtml(memo.updated_at || '') + '</span>';
 
         if (!readonly) {
-            html += '<div class="d-flex gap-2">'
-                + '<button type="button" class="btn btn-sm btn-outline-secondary js-memo-edit">'
-                + '<i class="fas fa-edit me-1"></i>' + escapeHtml(I18N.btn_edit) + '</button>'
-                + '<button type="button" class="btn btn-sm btn-outline-danger js-memo-delete">'
-                + '<i class="fas fa-trash-alt me-1"></i>' + escapeHtml(I18N.btn_delete) + '</button>'
-                + '</div>';
+            html += '<div class="memo-actions">'
+                + '<button type="button" class="js-memo-edit">'
+                + '<i class="fas fa-pen me-1"></i>' + escapeHtml(I18N.btn_edit) + '</button>'
+                + '<button type="button" class="js-memo-delete" aria-label="' + escapeAttr(I18N.btn_delete)
+                + '" title="' + escapeAttr(I18N.btn_delete) + '"><i class="fas fa-trash-alt"></i></button></div>';
         }
 
-        return html + '</div>';
+        return html + '</div></div>';
     }
 
     /**
@@ -145,24 +158,24 @@
      */
     function remindBadge(memo) {
         if (memo.owner_disabled) {
-            return '<span class="memo-badge memo-badge--stopped">' + escapeHtml(I18N.owner_disabled) + '</span>';
+            return '<span class="memo-badge memo-badge--stopped"><i class="fas fa-pause-circle"></i>' + escapeHtml(I18N.owner_disabled) + '</span>';
         }
 
         if (memo.remind_type === REMIND_ONCE) {
-            return '<span class="memo-badge memo-badge--once">'
+            return '<span class="memo-badge memo-badge--once"><i class="fas fa-bell"></i>'
                 + escapeHtml(I18N.remind_once) + ' · ' + escapeHtml(memo.remind_at || '') + '</span>';
         }
 
         if (memo.remind_type === REMIND_REPEAT) {
             var days = (memo.remind_weekdays || []).length
-                ? memo.remind_weekdays.map(function (d) { return I18N['weekday_' + d]; }).join('')
+                ? memo.remind_weekdays.map(function (d) { return I18N['weekday_' + d]; }).join(' · ')
                 : I18N.weekday_every;
 
-            return '<span class="memo-badge memo-badge--repeat">'
+            return '<span class="memo-badge memo-badge--repeat"><i class="fas fa-sync-alt"></i>'
                 + escapeHtml(I18N.remind_repeat) + ' · ' + escapeHtml(days) + ' ' + escapeHtml(memo.remind_time || '') + '</span>';
         }
 
-        return '<span class="memo-badge">' + escapeHtml(I18N.remind_none) + '</span>';
+        return '<span class="memo-badge"><i class="fas fa-bell-slash"></i>' + escapeHtml(I18N.remind_none) + '</span>';
     }
 
     /**
@@ -175,27 +188,103 @@
         var el = document.getElementById(containerId);
         if (!el) { return; }
 
-        if (!items.length) {
-            /*
-             * ⚠ 「還沒有備忘錄」與「搜不到」是兩件事 ——
-             * 搜不到卻寫「還沒有」會讓人以為資料不見了。
-             */
-            el.innerHTML = '<div class="memo-empty">'
-                + escapeHtml(searching ? I18N.empty_search : I18N.empty) + '</div>';
+        el.removeAttribute('aria-busy');
+        var filters = el.parentNode.querySelector('.memo-filters');
+        var selected = filters.querySelector('[aria-pressed="true"]').dataset.type;
+        filters.querySelectorAll('button').forEach(function (button) {
+            var type = button.dataset.type;
+            var count = type === 'all' ? items.length : items.filter(function (m) {
+                return String(m.remind_type) === type;
+            }).length;
+            button.querySelector('span').textContent = count;
+        });
+
+        // 保留完整搜尋結果，切換提醒方式時不用重新請求。
+        filters.onclick = function (event) {
+            var button = event.target.closest('button');
+            if (!button || el.hasAttribute('aria-busy')) { return; }
+            filters.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
+            button.setAttribute('aria-pressed', 'true');
+            renderList(containerId, items, readonly, searching);
+        };
+
+        var visible = selected === 'all' ? items : items.filter(function (m) {
+            return String(m.remind_type) === selected;
+        });
+
+        if (!visible.length) {
+            var filtered = searching || selected !== 'all';
+            el.innerHTML = '<div class="memo-empty"><i class="fas fa-' + (filtered ? 'search' : 'sticky-note')
+                + '"></i>' + escapeHtml(filtered ? I18N.empty_search : I18N.empty) + '</div>';
             return;
         }
 
-        el.innerHTML = items.map(function (m) { return renderCard(m, readonly); }).join('');
+        el.innerHTML = visible.map(function (m) { return renderCard(m, readonly); }).join('');
     }
+
+    // 快速輸入時，只顯示最後一次搜尋的結果。
+    var mineRequest = 0;
+    var allRequest = 0;
 
     function loadMine() {
         var keyword = document.getElementById('memo-search').value.trim();
 
+        /*
+         * 首屏直接畫，不發 ajax —— 這就是「空白閃一下」消失的地方。
+         *
+         * ⚠ 只用一次：之後的重新載入一定要拿最新的（別人可能改過，
+         * 自己也可能剛存完）。
+         */
+        if (initialData && keyword.length === 0) {
+            mineData = initialData;
+            initialData = null;
+            renderList('memo-mine-list', mineData, false, false);
+
+            return;
+        }
+
+        initialData = null;
+
+        /*
+         * ⚠ 重載時先放骨架，不要留空白。
+         * 空的容器看起來像「我的備忘錄被清光了」——
+         * 搜尋時每打一個字閃一次更明顯。
+         */
+        var request = ++mineRequest;
+        showSkeleton('memo-mine-list');
+
         fetchJson('/admin/memo/ajax-mine' + (keyword ? '?keyword=' + encodeURIComponent(keyword) : ''))
             .then(function (body) {
+                if (request !== mineRequest) { return; }
                 mineData = (body && body.data) || [];
                 renderList('memo-mine-list', mineData, false, keyword.length > 0);
+            })
+            .catch(function () {
+                if (request !== mineRequest) { return; }
+                renderList('memo-mine-list', [], false, keyword.length > 0);
             });
+    }
+
+    /**
+     * 載入中的骨架卡
+     *
+     * ⚠ 不用 spinner 而用跟卡片同高的灰塊：清單的高度不會在資料到的那一刻
+     * 跳一下，視覺上就不像「閃」。
+     *
+     * @param {string} containerId
+     */
+    function showSkeleton(containerId) {
+        var el = document.getElementById(containerId);
+        if (!el) { return; }
+
+        el.setAttribute('aria-busy', 'true');
+        var one = '<div class="memo-card memo-card--skeleton">'
+            + '<div class="memo-skeleton-line" style="width:60%"></div>'
+            + '<div class="memo-skeleton-line" style="width:90%"></div>'
+            + '<div class="memo-skeleton-line" style="width:40%"></div>'
+            + '</div>';
+
+        el.innerHTML = one + one + one;
     }
 
     function loadAll() {
@@ -208,9 +297,17 @@
         if (userId) { params.push('user_id=' + encodeURIComponent(userId)); }
         if (keyword) { params.push('keyword=' + encodeURIComponent(keyword)); }
 
+        var request = ++allRequest;
+        showSkeleton('memo-all-list');
+
         fetchJson('/admin/memo/ajax-all' + (params.length ? '?' + params.join('&') : ''))
             .then(function (body) {
-                renderList('memo-all-list', (body && body.data) || [], true, keyword.length > 0);
+                if (request !== allRequest) { return; }
+                renderList('memo-all-list', (body && body.data) || [], true, !!userId || keyword.length > 0);
+            })
+            .catch(function () {
+                if (request !== allRequest) { return; }
+                renderList('memo-all-list', [], true, !!userId || keyword.length > 0);
             });
     }
 

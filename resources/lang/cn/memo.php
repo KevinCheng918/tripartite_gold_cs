@@ -29,6 +29,7 @@ return [
     'title_ph'   => '例如：每日交班前要做的事',
     'content_ph' => '写下细节……',
 
+    'all_types'     => '全部',
     'remind_none'   => '不提醒',
     'remind_once'   => '单次提醒',
     'remind_repeat' => '固定提醒',
