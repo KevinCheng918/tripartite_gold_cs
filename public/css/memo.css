@@ -1,0 +1,115 @@
+/*
+ * 備忘錄（需求方 2026-12-15）
+ *
+ * ⚠ 深色模式一律用 `[data-theme="dark"]` 前綴（全站的做法）。
+ * 只寫淺色的話，深色模式下會出現白底白字那種「整塊消失」的狀況。
+ */
+
+.memo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.75rem;
+}
+
+.memo-card {
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.memo-card__title {
+    font-weight: 700;
+    word-break: break-word;
+}
+
+.memo-card__content {
+    font-size: 0.875rem;
+    color: #6c757d;
+    white-space: pre-wrap;
+    word-break: break-word;
+    /* 內容可能很長，卡片上只給摘要，點編輯才看全文 */
+    max-height: 6rem;
+    overflow: hidden;
+}
+
+.memo-card__thumbs { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.memo-card__thumbs img {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 0.25rem;
+    border: 1px solid #dee2e6;
+}
+
+.memo-card__meta { font-size: 0.75rem; color: #6c757d; }
+
+.memo-badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 1rem;
+    background: #e9ecef;
+    color: #495057;
+}
+
+.memo-badge--once   { background: #cfe2ff; color: #084298; }
+.memo-badge--repeat { background: #d1e7dd; color: #0f5132; }
+/* 建立者停用 → 提醒已停止，用警示色讓它跟正常的分得開 */
+.memo-badge--stopped { background: #f8d7da; color: #842029; }
+
+.memo-recipients {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    max-height: 10rem;
+    overflow-y: auto;
+    padding: 0.5rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+}
+
+.memo-empty { padding: 2rem 0; text-align: center; color: #6c757d; }
+
+/* 待上傳 / 既有圖片的縮圖 */
+.memo-thumb { position: relative; width: 88px; height: 88px; }
+.memo-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 0.25rem; border: 1px solid #dee2e6; }
+.memo-thumb__remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #fff;
+}
+
+/* ===== 深色模式 ===== */
+[data-theme="dark"] .memo-card {
+    background: #1e1e1e;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+[data-theme="dark"] .memo-card__content,
+[data-theme="dark"] .memo-card__meta { color: rgba(255, 255, 255, 0.5); }
+[data-theme="dark"] .memo-card__thumbs img,
+[data-theme="dark"] .memo-thumb img { border-color: rgba(255, 255, 255, 0.15); }
+[data-theme="dark"] .memo-badge { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.7); }
+[data-theme="dark"] .memo-badge--once   { background: rgba(13, 110, 253, 0.2); color: #9ec5fe; }
+[data-theme="dark"] .memo-badge--repeat { background: rgba(25, 135, 84, 0.2); color: #75b798; }
+[data-theme="dark"] .memo-badge--stopped { background: rgba(220, 53, 69, 0.2); color: #ea868f; }
+[data-theme="dark"] .memo-recipients { border-color: rgba(255, 255, 255, 0.12); }
+[data-theme="dark"] .memo-empty { color: rgba(255, 255, 255, 0.4); }
+
+/*
+ * ⚠ 縮圖右上角的叉掉鈕刻意維持**白底**（才不會跟深色照片糊在一起），
+ * 所以它**不能跟著深色模式反白** —— 白底＋白叉等於整顆消失。
+ * 全站的那一條規則在 custom.css（`.bg-white > .btn-close`），
+ * 這裡的 class 不一樣，要自己再寫一次。
+ */
+[data-theme="dark"] .memo-thumb__remove .btn-close { filter: none !important; }

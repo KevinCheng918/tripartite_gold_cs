@@ -240,6 +240,15 @@
                                 </a>
                             </li>
                             @endif
+                            {{-- 備忘錄（需求方 2026-12-15：放在主要功能最下面）--}}
+                            @if(Auth::user()->hasPermission('memo.view'))
+                            <li>
+                                <a href="{{ route('admin.memo.index') }}" class="{{ request()->routeIs('admin.memo.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-sticky-note"></i>
+                                    {{ trans('memo.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
                             {{-- 通訊管理：所有「系統主動對外發訊」的設定都收在這裡 --}}
                             @if(Auth::user()->hasPermission('telegram_chat.reply') || Auth::user()->hasPermission('telegram_chat.assign') || Auth::user()->hasPermission('telegram_chat.broadcast') || Auth::user()->hasPermission('notification.view') || Auth::user()->hasPermission('followup.index'))
                             <li class="app-sidebar__heading">{{ trans('notification.section_label') }}</li>

@@ -16,6 +16,7 @@ return [
         'staff_manage' => 'Staff Management',
         'project' => 'Project Management',
         'shared_file' => 'Shared Files',
+        'memo' => 'Memos',
         'finance' => 'Finance Management',
         'leave_request' => 'Leave Management',
         'task_board' => 'Task Board',
@@ -130,6 +131,10 @@ return [
         'view' => 'View projects',
         'edit' => 'Edit projects',
         'assign_owner' => 'Assign project owner',
+    ],
+    'memo' => [
+        'view'     => 'Use memos',
+        'view_all' => "View everyone's memos",
     ],
     'shared_file' => [
         'view'   => 'View shared files',

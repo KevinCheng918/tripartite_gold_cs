@@ -1,0 +1,466 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Memo;
+use App\Repositories\MemoRepository;
+use App\Repositories\UserRepository;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * 備忘錄 Service
+ *
+ * 需求方 2026-12-15：自己的備忘錄（文字＋圖片），可設定提醒
+ * （不提醒／單次／固定），被提醒人多選、以 Telegram 私訊送達。
+ *
+ * 詳見 .claude/knowledge/features/memo.md
+ */
+class MemoService
+{
+    private $memoRepository;
+    private $userRepository;
+    private $imageUploadService;
+    private $staffDmService;
+
+    public function __construct(
+        MemoRepository $memoRepository,
+        UserRepository $userRepository,
+        ImageUploadService $imageUploadService,
+        StaffDmService $staffDmService
+    ) {
+        $this->memoRepository = $memoRepository;
+        $this->userRepository = $userRepository;
+        $this->imageUploadService = $imageUploadService;
+        /*
+         * ⚠ 提醒一律走這一支，不要自己打 Telegram —— 它才有綁定檢查、
+         * 靜音設定與「把 message_id 記進 dm_message」（私訊清除要用）。
+         */
+        $this->staffDmService = $staffDmService;
+    }
+
+    // ---------------------------------------------------------------
+    //  一、清單與維護
+    // ---------------------------------------------------------------
+
+    /**
+     * 我的備忘錄
+     *
+     * @param int         $userId
+     * @param string|null $keyword
+     * @return \Illuminate\Database\Eloquent\Collection
+     */
+    public function mine($userId, $keyword = null)
+    {
+        return $this->memoRepository->getByUser($userId, $keyword);
+    }
+
+    /**
+     * 全部人的備忘錄
+     *
+     * ⚠ **呼叫端必須先驗 `memo.view_all`** —— 這一支會回傳所有人的
+     * 私人筆記，Repository 與 Service 都不問「誰在看」。
+     *
+     * @param int|null    $userId  只看某個人的
+     * @param string|null $keyword
+     * @return \Illuminate\Database\Eloquent\Collection
+     */
+    public function all($userId = null, $keyword = null)
+    {
+        return $this->memoRepository->getAll($userId, $keyword);
+    }
+
+    /**
+     * @param int $id
+     * @return Memo|null
+     */
+    public function find($id)
+    {
+        return $this->memoRepository->find($id);
+    }
+
+    /**
+     * 可以被設成被提醒人的名單
+     *
+     * ⚠⚠ **用 `getDmCandidates()`，不要自己組一份。**
+     * 「收得到私訊」的條件是 `telegram_user_id` **且** `telegram_dm_ready`
+     * （見 `StaffDmService::canDm()`）—— 只看有沒有填 Telegram 帳號的話，
+     * 會把一堆其實收不到的人列進來，設定的人要等三個月後對方說
+     * 「我沒收到過」才知道。這個專案 2026-12-07 在交接那邊才踩過同一個坑。
+     *
+     * ⚠ 這一支**刻意不含管理者**（需求方 2026-10-06：「管理者不在收件人
+     * 之列」），所以管理者帳號不能被設成被提醒人。
+     *
+     * @return \Illuminate\Database\Eloquent\Collection
+     */
+    public function recipientCandidates()
+    {
+        return $this->userRepository->getDmCandidates();
+    }
+
+    /**
+     * 建立
+     *
+     * @param array $params
+     * @param array $images 已經上傳好的 [{path, name}]
+     * @param int   $userId
+     * @return Memo
+     */
+    public function create(array $params, array $images, $userId)
+    {
+        /*
+         * 多表寫入（`memo` ＋ `memo_recipient`）包在同一個 transaction：
+         * 只寫到一半的話，會出現「設了提醒卻沒有收件人」——
+         * 排程照跑但一個人都發不到，而且不會有任何錯誤。
+         */
+        return DB::transaction(function () use ($params, $images, $userId) {
+            $memo = $this->memoRepository->create($this->attributesFrom($params, $images, []));
+
+            $this->memoRepository->syncRecipients($memo->id, (array) Arr::get($params, 'recipient_ids', []));
+
+            return $memo;
+        });
+    }
+
+    /**
+     * 更新
+     *
+     * @param Memo  $memo
+     * @param array $params
+     * @param array $newImages 這次新上傳的
+     * @return Memo
+     */
+    public function update(Memo $memo, array $params, array $newImages)
+    {
+        return DB::transaction(function () use ($memo, $params, $newImages) {
+            $kept = $this->keptImages($memo, Arr::get($params, 'keep_image_indexes'));
+
+            $updated = $this->memoRepository->update(
+                $memo,
+                $this->attributesFrom($params, $newImages, $kept)
+            );
+
+            $this->memoRepository->syncRecipients($memo->id, (array) Arr::get($params, 'recipient_ids', []));
+
+            return $updated;
+        });
+    }
+
+    /**
+     * @param Memo $memo
+     * @return void
+     */
+    public function delete(Memo $memo)
+    {
+        $this->memoRepository->delete($memo);
+    }
+
+    /**
+     * 組要寫進資料表的欄位
+     *
+     * ⚠ **用不到的提醒欄位要清成 null**，不要留著上一次的值。
+     * 從「固定」改成「單次」卻把 `remind_time` 留著的話，資料上會同時
+     * 存在兩種設定 —— 之後任何人看這一列都說不準它到底什麼時候發。
+     *
+     * @param array $params
+     * @param array $newImages
+     * @param array $keptImages
+     * @return array
+     */
+    private function attributesFrom(array $params, array $newImages, array $keptImages)
+    {
+        $types = (array) config('constants.MEMO.REMIND_TYPE');
+        $type = (int) Arr::get($params, 'remind_type', Arr::get($types, 'NONE'));
+        $images = array_merge($keptImages, $newImages);
+
+        $attributes = [
+            'title'       => Arr::get($params, 'title'),
+            'content'     => Arr::get($params, 'content'),
+            'images'      => filled($images) ? array_values($images) : null,
+            'remind_type' => $type,
+
+            // 先全部清掉，下面再依類型填回需要的那幾個
+            'remind_at'       => null,
+            'remind_time'     => null,
+            'remind_weekdays' => null,
+        ];
+
+        if ($type === (int) Arr::get($types, 'ONCE')) {
+            $attributes['remind_at'] = Arr::get($params, 'remind_at');
+            /*
+             * ⚠ 改了時間要把「發過了」清掉，否則新時間到了也不會發 ——
+             * 而使用者剛剛才親手把它改成未來的某一刻。
+             */
+            $attributes['sent_at'] = null;
+        }
+
+        if ($type === (int) Arr::get($types, 'REPEAT')) {
+            $attributes['remind_time'] = Arr::get($params, 'remind_time');
+
+            /*
+             * ⚠ 空陣列要存成 **null（＝每天）**，不是 `[]`。
+             * 存 `[]` 的話比對「今天是不是指定的星期」永遠不成立 ——
+             * 那一則就再也不會發，而畫面上看起來設定得好好的。
+             */
+            $weekdays = array_values(array_filter(array_map('intval', (array) Arr::get($params, 'remind_weekdays', []))));
+            $attributes['remind_weekdays'] = filled($weekdays) ? $weekdays : null;
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * 編輯時要留下來的既有圖片
+     *
+     * ⚠⚠ **前端只送索引，不送路徑。** 收路徑等於讓人把伺服器上任意檔案
+     * 指進這一則備忘錄，而提醒會把它私訊出去 ——
+     * 這條規則跟公告範本那邊是同一條（見 `broadcast-template`）。
+     *
+     * ⚠ **沒送索引＝一個都不留**，不是「全部留著」。FormData 表達不出
+     * 空陣列，所以語意定成這樣，由前端負責在開編輯視窗時就把全部索引裝進去。
+     *
+     * @param Memo       $memo
+     * @param array|null $indexes
+     * @return array
+     */
+    private function keptImages(Memo $memo, $indexes)
+    {
+        $existing = (array) $memo->images;
+        $kept = [];
+
+        foreach ((array) $indexes as $index) {
+            $item = Arr::get($existing, (int) $index);
+
+            if (filled($item)) {
+                $kept[] = $item;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * 上傳圖片
+     *
+     * @param array $files
+     * @return array [{path, name}]
+     */
+    public function uploadImages(array $files)
+    {
+        return $this->imageUploadService->uploadMultipleKeepName(
+            $files,
+            (string) config('constants.MEMO.UPLOAD_FOLDER')
+        );
+    }
+
+    // ---------------------------------------------------------------
+    //  二、提醒
+    // ---------------------------------------------------------------
+
+    /**
+     * 跑一輪提醒（排程每分鐘呼叫）
+     *
+     * @return int 送出幾則備忘錄（不是幾個人）
+     */
+    public function remind()
+    {
+        $now = now();
+        $sent = 0;
+
+        foreach ($this->memoRepository->getDueOnce($now) as $memo) {
+            if ($this->deliver($memo, $memo->remind_at)) {
+                $sent++;
+            }
+
+            // ⚠ 不管有沒有人收到都要標記，否則每分鐘重試一次
+            $this->memoRepository->update($memo, ['sent_at' => $now]);
+        }
+
+        foreach ($this->memoRepository->getRepeatCandidates($now) as $memo) {
+            if (!$this->repeatDueNow($memo, $now)) {
+                continue;
+            }
+
+            if ($this->deliver($memo, $this->repeatScheduledAt($memo, $now))) {
+                $sent++;
+            }
+
+            $this->memoRepository->update($memo, ['last_reminded_at' => $now]);
+        }
+
+        return $sent;
+    }
+
+    /**
+     * 固定提醒：現在該發了嗎
+     *
+     * @param Memo   $memo
+     * @param Carbon $now
+     * @return bool
+     */
+    private function repeatDueNow(Memo $memo, Carbon $now)
+    {
+        /*
+         * ⚠⚠ **星期用 ISO-8601（1=一 … 7=日）。**
+         * `Carbon::dayOfWeek` 是 0=星期日 —— 兩套混用的結果是
+         * 「選星期一卻星期日發」，而且**只有週末才看得出來**。
+         */
+        $weekdays = (array) $memo->remind_weekdays;
+
+        if (filled($weekdays) && !in_array($now->dayOfWeekIso, array_map('intval', $weekdays), true)) {
+            return false;
+        }
+
+        $scheduled = $this->repeatScheduledAt($memo, $now);
+
+        if (blank($scheduled)) {
+            return false;
+        }
+
+        /*
+         * 已經到時間了（含補發：排程掛掉一小時，10:00 回來補發 09:00 那則）。
+         *
+         * ⚠ **跨日不補** —— 這裡比的是「今天的那個時刻」，而
+         * `getRepeatCandidates()` 已經擋掉今天發過的。所以昨天漏掉的
+         * 不會在今天被補發（需求方 2026-12-15 的決定）。
+         */
+        return $now->greaterThanOrEqualTo($scheduled);
+    }
+
+    /**
+     * 固定提醒今天的那個時刻
+     *
+     * @param Memo   $memo
+     * @param Carbon $now
+     * @return Carbon|null 時間格式不對時回 null
+     */
+    private function repeatScheduledAt(Memo $memo, Carbon $now)
+    {
+        $parts = explode(':', (string) $memo->remind_time);
+
+        if (count($parts) !== 2 || !is_numeric($parts[0]) || !is_numeric($parts[1])) {
+            Log::warning('備忘錄的固定提醒時間格式不對', [
+                'memo_id' => $memo->id,
+                'value'   => $memo->remind_time,
+            ]);
+
+            return null;
+        }
+
+        return $now->copy()->startOfDay()->addHours((int) $parts[0])->addMinutes((int) $parts[1]);
+    }
+
+    /**
+     * 把一則備忘錄私訊給它的被提醒人
+     *
+     * @param Memo        $memo
+     * @param Carbon|null $scheduledAt 原訂時間（補發時要標出來）
+     * @return bool 有沒有送出至少一則
+     */
+    private function deliver(Memo $memo, $scheduledAt = null)
+    {
+        /*
+         * ⚠ **建立者停用就整則停發**（需求方 2026-12-15）——
+         * 否則會出現「每天被一個已經離職的人提醒」。
+         *
+         * ⚠ 帳號是軟刪除的，FK cascade 不會觸發，所以一定要在這裡判。
+         */
+        $owner = $memo->owner;
+        $normal = (int) config('constants.USER.STATUS.NORMAL');
+
+        if (blank($owner) || (int) $owner->status !== $normal) {
+            return false;
+        }
+
+        $text = $this->buildText($memo, $owner, $scheduledAt);
+        $sent = 0;
+
+        foreach ($memo->recipients as $recipient) {
+            $user = $recipient->user;
+
+            // 被提醒人停用就跳過他，其他人照常收（需求方 2026-12-15）
+            if (blank($user) || (int) $user->status !== $normal) {
+                continue;
+            }
+
+            if (!$this->staffDmService->send($user, $text)) {
+                continue;
+            }
+
+            $sent++;
+            $this->deliverImages($memo, $user);
+        }
+
+        Log::info('備忘錄提醒已處理', [
+            'memo_id' => $memo->id,
+            'sent'    => $sent,
+            'late'    => filled($scheduledAt) && now()->diffInMinutes($scheduledAt) > 1,
+        ]);
+
+        return $sent > 0;
+    }
+
+    /**
+     * 把圖片一起私訊過去
+     *
+     * ⚠ 需求方 2026-12-15 選「提醒帶圖」—— 被提醒人在頁面上看不到這則
+     * 備忘錄，不帶圖的話那些圖對他而言等於不存在。
+     *
+     * ⚠ 失敗的那一張**不重送**：文字那則已經到了，重送只會洗版。
+     *
+     * @param Memo   $memo
+     * @param object $user
+     * @return void
+     */
+    private function deliverImages(Memo $memo, $user)
+    {
+        foreach ((array) $memo->images as $image) {
+            $path = Arr::get((array) $image, 'path');
+
+            if (blank($path)) {
+                continue;
+            }
+
+            $this->staffDmService->sendPhoto($user, asset('storage/' . $path));
+        }
+    }
+
+    /**
+     * 提醒私訊的文字
+     *
+     * @param Memo        $memo
+     * @param object      $owner
+     * @param Carbon|null $scheduledAt
+     * @return string
+     */
+    private function buildText(Memo $memo, $owner, $scheduledAt)
+    {
+        $text = (string) config('constants.MEMO.TEXT.DM_HEADER');
+
+        $text .= strtr((string) config('constants.MEMO.TEXT.DM_TITLE'), [
+            '{title}' => (string) $memo->title,
+        ]);
+
+        if (filled($memo->content)) {
+            $text .= strtr((string) config('constants.MEMO.TEXT.DM_CONTENT'), [
+                '{content}' => (string) $memo->content,
+            ]);
+        }
+
+        /*
+         * ⚠ 補發時要標明原訂時間（需求方 2026-12-15）——
+         * 不標的話，10:03 收到「09:00 的提醒」會被當成現在才該做的事。
+         */
+        if (filled($scheduledAt) && now()->diffInMinutes($scheduledAt) > 1) {
+            $text .= strtr((string) config('constants.MEMO.TEXT.DM_LATE'), [
+                '{time}' => $scheduledAt->format('H:i'),
+            ]);
+        }
+
+        return $text . strtr((string) config('constants.MEMO.TEXT.DM_FOOTER'), [
+            '{owner}' => (string) $owner->nickname,
+        ]);
+    }
+}

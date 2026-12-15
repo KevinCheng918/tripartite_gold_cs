@@ -1,0 +1,225 @@
+# 備忘錄（Memo）
+
+> **狀態：已實作（v4.35，2026-12-15）。待跑 migration（2 張）。**
+
+## 需求（2026-12-15）
+
+> 「我要做一個功能是備忘錄，那我要像文件區一樣，自己有自己的備忘錄，
+> 然後管理者可以看得到大家的備忘錄，備忘錄可以放文字、圖片，還可以設定提醒，
+> 提醒部分可以設定單次提醒、固定時間提醒、不提醒，還可以設定被提醒的人，
+> 例如：Ａ客服可以設一個備忘錄，每天提醒Ｂ要做什麼，被提醒人可以多選」
+
+## 四題裁示（2026-12-15）
+
+| 題目 | 決定 |
+|---|---|
+| 提醒從哪裡發 | **Telegram 私訊**（沿用 `StaffDmService`，跟其他通知一致）|
+| 固定提醒的週期 | **每天／每週幾**（可複選星期）|
+| 被提醒人看不看得到備忘錄 | **看不到** —— 只收得到提醒訊息 |
+| 管理者能不能改別人的 | **只能看** |
+
+## 可見範圍
+
+| 身份 | 看得到 |
+|---|---|
+| 建立者 | 自己的全部 |
+| 有 `memo.view_all` 的人（主管）| 全部，**唯讀** |
+| 被提醒人 | **看不到**（只收私訊）|
+
+⚠ **權限走 keyword 不寫死 `isAdmin()`**：`memo.view`（進得了這一頁）、
+`memo.view_all`（看得到別人的）。寫死的話，哪天要讓組長也看得到就得改程式
+（這個專案的既有原則，見 [[feedback_permission_via_rbac]]）。
+
+⚠ **只擋畫面擋不住**：備忘錄的網址只有一個 id，編輯／刪除／看單筆的 API
+每一支都要再問一次「這是不是我的」——
+唯讀的人連 `ajax-update` 都不該打得進去。
+
+## 資料結構
+
+### `memo`
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `user_id` | FK `user`，`cascadeOnDelete` | 擁有者 |
+| `title` | `string(100)` | |
+| `content` | `text` nullable | 純文字 |
+| `images` | `json` nullable | `[{path, name}]`，**跟公告範本同形狀** |
+| `remind_type` | `tinyInteger` | 0=不提醒 1=單次 2=固定 |
+| `remind_at` | `dateTime` nullable | 單次用 |
+| `remind_time` | `string(5)` nullable | 固定用，`HH:mm`（跟 `shifts.reply_start_time` 同型別）|
+| `remind_weekdays` | `json` nullable | 固定用；null ＝ 每天 |
+| `sent_at` | `dateTime` nullable | 單次：發過了沒 |
+| `last_reminded_at` | `dateTime` nullable | 固定：上次發的時間（**同一天只發一次**靠它）|
+
+⚠ `user_id` 用 `cascadeOnDelete` 而不是本專案慣用的 `nullOnDelete`：
+備忘錄是**個人工作筆記**，擁有者沒了就沒有歸屬。留 `user_id = null` 的話，
+它會變成一筆誰都不是主人、卻還會照常發提醒的孤兒。
+
+⚠ 但帳號是**軟刪除**的（`deleted_at`），cascade 只在真的 `DELETE` 時觸發 ——
+所以停用／離職的人的備忘錄**還在、提醒也還會發**。要停得另外判斷，
+見下面「發送前要再確認一次」。
+
+### `memo_recipient`（被提醒人，多選）
+
+`memo_id` FK cascade ＋ `user_id` FK cascade ＋ `unique(memo_id, user_id)`。
+
+⚠ 用關聯表不用 JSON 欄位：要能「查某個人被誰設了提醒」（之後做
+「提醒我的」或稽核時會用到），而 JSON 欄位在 MySQL 5.7 上
+`whereJsonContains` 不保證可用 —— 這個專案已經為同一件事繞過路
+（見 `TaskRepository::getForAssigneeQuery()` 的註解）。
+
+## ⚠⚠ 固定提醒：同一天只能發一次
+
+排程每分鐘跑。條件若只寫「現在時間 ≥ `remind_time`」，09:00 的提醒會從
+09:00 一路發到午夜 —— **每分鐘一則**。
+
+判斷必須是「**今天還沒發過**」：`last_reminded_at` 的日期 ≠ 今天。
+
+## ⚠⚠ 星期要明確定義，不然會差一天
+
+`remind_weekdays` 存 **ISO-8601**（1=一 … 7=日），比對用
+`Carbon::dayOfWeekIso`。
+
+⚠ **不要用 `dayOfWeek`** —— 那個是 0=星期日，兩套混用的結果是
+「選星期一，結果星期日發」，而且只有週末才看得出來。
+
+## ⚠⚠ 被提醒人收不收得到，要在選人的時候就講
+
+這個專案 2026-12-07 才踩過一模一樣的坑（見 [[handover-confirm]]）：
+**「列進名單」用 `telegram_username`，「實際送達」卻要 `telegram_user_id`**
+—— 沒私訊過機器人綁定的人，看起來設定好了，其實永遠收不到。
+
+所以選被提醒人的下拉**只列收得到私訊的人**，或至少把沒綁定的標出來並
+擋住儲存。設定的人要在**設定當下**就知道，而不是等對方三個月後說
+「我沒收到過」。
+
+## ⚠ 發送前要再確認一次
+
+排程撈到該發的之後，送出前還要過一次：
+
+- 被提醒人**還在職、還是啟用狀態**嗎（帳號軟刪除後 cascade 不會觸發）
+- 建立者還在嗎（他離職了，他設給別人的每日提醒要不要繼續？見待釐清）
+
+## 流程
+
+```
+備忘錄頁（兩個分頁，比照文件區）
+├─ 我的備忘錄     ← 自己建的，可增刪改
+└─ 全部備忘錄     ← 需要 memo.view_all，唯讀，可依人員篩選
+
+每分鐘 memo:remind
+├─ 單次：remind_at <= now 且 sent_at 是 null  → 發送 → 寫 sent_at
+└─ 固定：今天是指定的星期（或每天）
+          且 now 的時間 >= remind_time
+          且 last_reminded_at 不是今天        → 發送 → 寫 last_reminded_at
+```
+
+## 檔案（預估）
+
+**新增**
+```
+database/migrations/..._create_memo_table.php
+database/migrations/..._create_memo_recipient_table.php
+app/Models/Memo.php
+app/Models/MemoRecipient.php
+app/Repositories/MemoRepository.php
+app/Services/MemoService.php
+app/Http/Controllers/Admin/MemoController.php
+app/Http/Requests/Memo/StoreMemoRequest.php
+app/Http/Requests/Memo/UpdateMemoRequest.php
+app/Http/Resources/MemoResource.php
+app/Console/Commands/MemoRemindCommand.php
+resources/views/admin/memo/index.blade.php
+public/js/memo.js
+public/css/memo.css
+```
+
+**修改**
+```
+routes/web.php                     memo 的 ajax- 路由（⚠ 改 routes 要跑 artisan optimize）
+config/permissionMap.php           memo.view / memo.create / memo.view_all（⚠ 要跑 artisan optimize）
+config/constants.php               MEMO（提醒類型、星期定義、圖片上限、文案）
+config/rules.php                   標題長度、圖片上限
+app/Console/Kernel.php             memo:remind 每分鐘
+resources/lang/{tw,cn,en}/memo.php 新語系檔
+resources/views/layouts/*          側邊選單加一項
+config/changelog.php               新版號
+```
+
+## 四題追加裁示（2026-12-15）
+
+| 題目 | 決定 |
+|---|---|
+| 提醒要不要帶圖 | **帶圖** —— 被提醒人看不到備忘錄本身，不帶圖那些圖對他等於不存在 |
+| 錯過的提醒 | **當天內補發，跨日不補**（昨天的提醒今天才發只會造成誤解）|
+| 沒綁定 Telegram 的人 | **列出來但標「未綁定」，而且擋住儲存** |
+| 離職（停用） | **建立者停用 → 整則停發並在清單標示；被提醒人停用 → 只跳過他** |
+
+## ⚠ 發送端的兩個既有限制（查出來的，不是設計選擇）
+
+### 1. 「收得到私訊」有兩個條件，而且**管理者一律收不到**
+
+`StaffDmService::canDm()`：
+
+```php
+return filled($user->telegram_user_id) && (bool) $user->telegram_dm_ready;
+```
+
+所以「綁定過」不等於「收得到」—— 還要 `telegram_dm_ready`
+（真的私訊過機器人一次）。被提醒人的下拉直接用
+`UserRepository::getDmCandidates()`，它給的正是這份名單。
+
+⚠ **那支刻意排除管理者**（`level > ADMIN`，需求方 2026-10-06 的決定：
+「管理者不在收件人之列」），所以**管理者帳號不能被設成被提醒人** ——
+下拉裡本來就不會有他。主管／老闆不受影響（level 2 以下才被排除）。
+
+### 2. 私訊要帶圖的話，得替 `StaffDmService` 加一支
+
+現在只有 `sendToUserIds($userIds, $text)`，沒有送圖的。
+
+⚠ **不能繞過它直接用 `TelegramBotService`**：那一層沒有
+①綁定檢查 ②管理者排除 ③**把 `message_id` 記進 `dm_message`**。
+少了第三點，這些圖片私訊**永遠清不掉** ——
+而「私訊清除」是給「同仁手機或帳號被人看到」用的功能
+（見 [[staff-dm-wipe]] 的說明），漏掉圖片等於那道防線有一個洞。
+
+## 相關
+
+- [[shared-file]] —— 個人／共用的可見範圍模型，這一版照抄
+- [[scheduled-reminder]] —— 既有的預約提醒（走群組話題、只支援單次，跟這個不同）
+- [[handover-confirm]] —— 「列名單用 username、送達要 user_id」那個坑的出處
+
+
+## 實作後的驗證（2026-12-15）
+
+| 項目 | 結果 |
+|---|---|
+| DI（Service／Repository／Controller／Command）| ✓ 全數可解析 |
+| 路由 | ✓ `index` / `ajax-mine` / `ajax-all` / `ajax-store` / `ajax-update` / `ajax-destroy` |
+| 權限 keyword | ✓ `memo.view`、`memo.view_all` 進得了 permissionMap |
+| 排程指令 | ✓ `memo:remind` 註冊成功 |
+| 三語系鍵（63 個）| ✓ tw／cn／en 完全同步，permission 語系也同步 |
+| JS 語法 | ✓ |
+
+### 提醒判斷實跑（以 2026-12-15 09:30，ISO 星期 2 為基準）
+
+| 設定 | 結果 | 期望 |
+|---|---|---|
+| 每天 09:00 | true | true（已過，當天補發）|
+| 每天 10:00 | false | false（還沒到）|
+| 週二 09:00 | true | true |
+| 週一 09:00 | false | false |
+| 週六日 09:00 | false | false |
+| 時間格式壞掉（`abc`）| false | false，**而且不丟例外** |
+
+⚠ 寫這個測試時我自己先踩了一次 ISO 的坑：以為 2026-12-15 是星期一，
+其實是**星期二**。這正是文件裡那條「不要用 `dayOfWeek`」要防的那種差一天
+——連寫測試的人都會記錯，何況是讀程式的人。
+
+## 待辦
+
+- [ ] `php artisan migrate`（`memo`、`memo_recipient` 兩張）
+- [x] `php artisan optimize`（改了 routes／permissionMap／constants）
+- [ ] 勾權限 `memo.view` 給所有客服、`memo.view_all` 給主管
+- [ ] ⚠ **實際建一則測試**：dev 庫沒有資料，提醒的**私訊送達**（含圖片）
+      與整個頁面的互動都還沒真的跑過，驗到的是程式層

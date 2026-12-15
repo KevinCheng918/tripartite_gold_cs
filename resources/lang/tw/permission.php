@@ -16,6 +16,7 @@ return [
         'staff_manage' => '內部管理',
         'project' => '專案管理',
         'shared_file' => '共用文件區',
+        'memo' => '備忘錄',
         'finance' => '財務管理',
         'leave_request' => '請假管理',
         'task_board' => '任務看板',
@@ -138,6 +139,10 @@ return [
          * **還是看得到**負責人是誰（顯示不綁權限），只是改不動。
          */
         'assign_owner' => '指派專案負責人',
+    ],
+    'memo' => [
+        'view'     => '使用備忘錄',
+        'view_all' => '檢視所有人的備忘錄',
     ],
     'shared_file' => [
         'view'   => '檢視共用文件',

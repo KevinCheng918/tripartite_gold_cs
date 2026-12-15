@@ -23,6 +23,7 @@ use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\FinanceController;
 use App\Http\Controllers\Admin\SharedFileController;
+use App\Http\Controllers\Admin\MemoController;
 use App\Http\Controllers\Admin\TaskBoardController;
 use App\Http\Controllers\Auth\LoginController;
 use Illuminate\Support\Facades\Auth;
@@ -349,6 +350,25 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     });
 
     // 任務看板
+    /*
+     * 備忘錄（需求方 2026-12-15）。
+     *
+     * ⚠ `ajax-all` 綁 `memo.view_all` —— 那一支會回傳**所有人的私人筆記**。
+     * Controller 裡還會再驗一次（只擋 route 的話，哪天路由被改動就破了）。
+     *
+     * ⚠ 改／刪**沒有另外的權限**：能進這一頁就能動自己的，
+     * 而「是不是自己的」由 Controller 判斷 —— 管理者只能看（需求方指定）。
+     */
+    Route::prefix('memo')->name('memo.')->group(function () {
+        Route::get('/', [MemoController::class, 'index'])->middleware('can:memo.view')->name('index');
+        Route::get('/ajax-mine', [MemoController::class, 'ajaxMine'])->middleware('can:memo.view')->name('ajax-mine');
+        Route::get('/ajax-all', [MemoController::class, 'ajaxAll'])->middleware('can:memo.view_all')->name('ajax-all');
+        Route::post('/ajax-store', [MemoController::class, 'ajaxStore'])->middleware('can:memo.view')->name('ajax-store');
+        // ⚠ 用 POST 不是 PUT：要收 multipart，而 PHP 不解析 PUT 的 multipart body
+        Route::post('/ajax-update/{memo}', [MemoController::class, 'ajaxUpdate'])->middleware('can:memo.view')->name('ajax-update');
+        Route::delete('/ajax-destroy/{memo}', [MemoController::class, 'ajaxDestroy'])->middleware('can:memo.view')->name('ajax-destroy');
+    });
+
     Route::prefix('task-board')->name('task-board.')->group(function () {
         Route::get('/', [TaskBoardController::class, 'index'])->middleware('can:task_board.view')->name('index');
         Route::get('/ajax-board', [TaskBoardController::class, 'ajaxBoard'])->middleware('can:task_board.view')->name('ajax-board');

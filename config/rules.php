@@ -232,4 +232,13 @@ return [
      */
     'HANDOVER_REMIND_MIN_MINUTES' => 5,
     'HANDOVER_REMIND_MAX_MINUTES' => 1440,
+
+    /*
+     * 備忘錄（需求方 2026-12-15）。
+     *
+     * ⚠ 圖片上限沿用公告範本那一組數字 —— 兩邊都走 `ImageUploadService`
+     * 與同一組 Telegram 傳送限制，各訂一套只會讓其中一邊「存得進去卻發不出去」。
+     */
+    'MEMO_TITLE_MAX'   => 100,
+    'MEMO_CONTENT_MAX' => 5000,
 ];

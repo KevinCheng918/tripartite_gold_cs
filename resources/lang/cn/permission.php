@@ -16,6 +16,7 @@ return [
         'staff_manage' => '内部管理',
         'project' => '项目管理',
         'shared_file' => '共用文件区',
+        'memo' => '备忘录',
         'finance' => '财务管理',
         'leave_request' => '请假管理',
         'task_board' => '任务看板',
@@ -130,6 +131,10 @@ return [
         'view' => '查看项目管理',
         'edit' => '编辑项目',
         'assign_owner' => '指派项目负责人',
+    ],
+    'memo' => [
+        'view'     => '使用备忘录',
+        'view_all' => '查看所有人的备忘录',
     ],
     'shared_file' => [
         'view'   => '查看共用文件',

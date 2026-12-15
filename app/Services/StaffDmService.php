@@ -217,6 +217,58 @@ class StaffDmService
     }
 
     /**
+     * 私訊一張圖（備忘錄提醒用，需求方 2026-12-15）
+     *
+     * ⚠⚠ **不要繞過這一支直接打 `TelegramBotService::sendPhoto()`。**
+     * 那一層沒有三件事：①`canDm()` 的綁定檢查 ②靜音設定 ③**把
+     * `message_id` 記進 `dm_message`**。
+     *
+     * 第三點最嚴重：少了它，這些圖片私訊**永遠清不掉** ——
+     * 而「私訊清除」防的正是「同仁的手機或帳號被人看到」，
+     * 圖片往往比文字更敏感（截圖裡有客人資料）。
+     *
+     * ⚠ 一張一則，照順序送：Telegram 的相簿要另一支 API，而備忘錄的圖
+     * 通常只有一兩張。失敗的那一張不重送 —— 文字那則已經到了，
+     * 重送只會洗版。
+     *
+     * @param object      $user
+     * @param string      $photoUrl  本站網址（`asset('storage/...')`）
+     * @param string|null $caption
+     * @param string|null $noticeKey
+     * @return bool
+     */
+    public function sendPhoto($user, $photoUrl, $caption = null, $noticeKey = null)
+    {
+        if (blank($user) || !$this->canDm($user)) {
+            return false;
+        }
+
+        // 他關掉這一種通知就當作沒這回事（理由同 `send()`）
+        if ($this->isMuted($user->id, $noticeKey)) {
+            return true;
+        }
+
+        try {
+            $result = $this->botService->sendPhoto($user->telegram_user_id, $photoUrl, $caption);
+
+            if (filled(Arr::get((array) $result, 'result'))) {
+                $this->recordForWipe($user, $result, $noticeKey);
+
+                return true;
+            }
+
+            Log::warning('私訊圖片未送達', ['user_id' => $user->id, 'response' => $result]);
+
+            return false;
+        } catch (\Exception $e) {
+            // 失敗不丟例外：一張圖發不出去不能讓整輪停掉（同 `send()`）
+            Log::error('私訊圖片失敗', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /**
      * 記下 message_id，讓這則私訊將來刪得掉
      *
      * ⚠⚠ **只記 id，不記內容**。這個功能要防的就是「內部資訊留在同仁的

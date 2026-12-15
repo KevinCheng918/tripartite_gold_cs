@@ -341,6 +341,22 @@ return [
         ],
     ],
 
+    /*
+     * 備忘錄（需求方 2026-12-15）。
+     *
+     * ⚠ `view_all` 是「看得到別人的」，**不要寫成只有管理者能用** ——
+     * 這個專案的原則是權限走 keyword，哪天要讓組長也看得到就只是勾一下。
+     *
+     * ⚠ 沒有 `edit_others`：需求方指定管理者**只能看**。
+     */
+    'memo' => [
+        'label' => 'permission.group.memo',
+        'keywords' => [
+            'memo.view'     => 'permission.memo.view',
+            'memo.view_all' => 'permission.memo.view_all',
+        ],
+    ],
+
     'shared_file' => [
         'label' => 'permission.group.shared_file',
         'keywords' => [

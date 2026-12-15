@@ -172,6 +172,17 @@ class Kernel extends ConsoleKernel
         $schedule->command('shift:handover-remind')->everyMinute()->withoutOverlapping();
 
         /*
+         * 備忘錄提醒（需求方 2026-12-15）。
+         *
+         * ⚠ 每分鐘是必要的：使用者可以把固定提醒設在任意分鐘（09:07），
+         * 跑得比一分鐘疏就會錯過，而補發只在當天內有效。
+         *
+         * ⚠ 這一支自己會短路（沒有到期的就直接回 0），
+         * 每分鐘的成本是兩次有索引的查詢。
+         */
+        $schedule->command('memo:remind')->everyMinute()->withoutOverlapping();
+
+        /*
          * 求助單逾時升級：催到第 N 次還沒人處理就打電話把當班人叫起來
          * （需求方 2026-11-08）。
          *
