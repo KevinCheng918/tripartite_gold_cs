@@ -34,7 +34,9 @@ class MemoResource extends JsonResource
             'remind_type'     => $this->remind_type,
             'remind_at'       => filled($this->remind_at) ? $this->remind_at->format('Y-m-d H:i') : null,
             'remind_time'     => $this->remind_time,
-            'remind_weekdays' => (array) $this->remind_weekdays,
+            'repeat_mode'      => $this->repeat_mode,
+            'remind_weekdays'  => (array) $this->remind_weekdays,
+            'remind_monthdays' => (array) $this->remind_monthdays,
 
             /*
              * 被提醒人。⚠ 同時回 id 與名字：id 給編輯視窗回填勾選，

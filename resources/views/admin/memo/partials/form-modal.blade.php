@@ -73,20 +73,53 @@
                                     <input type="time" class="form-control" id="memo-remind-time" step="60">
                                 </div>
                                 <div class="col-md-8 mb-3">
-                                    <label class="form-label">{{ trans('memo.remind_weekdays') }}</label>
-                                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    {{--
+                                        週期三選一（需求方 2026-12-15 追加「每月」）。
+
+                                        ⚠ 改成**明確的三選一**，不再用「星期有沒有值」去推每天 ——
+                                        多了每月之後，那個推法會多出一個講不清的狀態
+                                        （星期與幾號都有值時算什麼），理由見 migration 的註解。
+                                    --}}
+                                    <label class="form-label">{{ trans('memo.repeat_mode') }}</label>
+                                    <div class="memo-options mb-2" role="radiogroup" aria-label="{{ trans('memo.repeat_mode') }}">
+                                        @foreach(['DAILY' => 'repeat_daily', 'WEEKLY' => 'repeat_weekly', 'MONTHLY' => 'repeat_monthly'] as $key => $label)
                                         <div class="form-check">
-                                            <input class="form-check-input" type="checkbox" id="memo-weekday-every" checked>
-                                            <label class="form-check-label" for="memo-weekday-every">{{ trans('memo.weekday_every') }}</label>
+                                            <input class="form-check-input" type="radio" name="memo_repeat_mode"
+                                                   id="memo-repeat-{{ strtolower($key) }}"
+                                                   value="{{ (int) config('constants.MEMO.REPEAT_MODE.' . $key) }}"
+                                                   {{ $key === 'DAILY' ? 'checked' : '' }}>
+                                            <label class="form-check-label" for="memo-repeat-{{ strtolower($key) }}">{{ trans('memo.' . $label) }}</label>
                                         </div>
-                                        @for($d = 1; $d <= 7; $d++)
-                                        {{-- ⚠ value 是 ISO-8601（1=一 … 7=日），後端比的是 dayOfWeekIso --}}
-                                        <div class="form-check">
-                                            <input class="form-check-input memo-weekday" type="checkbox"
-                                                   id="memo-weekday-{{ $d }}" value="{{ $d }}">
-                                            <label class="form-check-label" for="memo-weekday-{{ $d }}">{{ trans('memo.weekday_' . $d) }}</label>
+                                        @endforeach
+                                    </div>
+
+                                    {{-- 每週 --}}
+                                    <div class="d-none" id="memo-weekly-wrap">
+                                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                                            @for($d = 1; $d <= 7; $d++)
+                                            {{-- ⚠ value 是 ISO-8601（1=一 … 7=日），後端比的是 dayOfWeekIso --}}
+                                            <div class="form-check">
+                                                <input class="form-check-input memo-weekday" type="checkbox"
+                                                       id="memo-weekday-{{ $d }}" value="{{ $d }}">
+                                                <label class="form-check-label" for="memo-weekday-{{ $d }}">{{ trans('memo.weekday_' . $d) }}</label>
+                                            </div>
+                                            @endfor
                                         </div>
-                                        @endfor
+                                    </div>
+
+                                    {{-- 每月 --}}
+                                    <div class="d-none" id="memo-monthly-wrap">
+                                        <div class="memo-monthdays">
+                                            @for($d = 1; $d <= 31; $d++)
+                                            <div class="form-check">
+                                                <input class="form-check-input memo-monthday" type="checkbox"
+                                                       id="memo-monthday-{{ $d }}" value="{{ $d }}">
+                                                <label class="form-check-label" for="memo-monthday-{{ $d }}">{{ $d }}</label>
+                                            </div>
+                                            @endfor
+                                        </div>
+                                        {{-- ⚠ 這一句不能省：選了 29～31 的人一定會問小月怎麼辦 --}}
+                                        <small class="form-text text-muted">{{ trans('memo.monthday_hint') }}</small>
                                     </div>
                                 </div>
                             </div>

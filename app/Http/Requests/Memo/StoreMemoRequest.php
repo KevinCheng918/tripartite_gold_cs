@@ -25,6 +25,7 @@ class StoreMemoRequest extends FormRequest
     public function rules()
     {
         $types = (array) config('constants.MEMO.REMIND_TYPE');
+        $modes = (array) config('constants.MEMO.REPEAT_MODE');
 
         return [
             'title'   => 'required|string|max:' . (int) config('rules.MEMO_TITLE_MAX'),
@@ -41,11 +42,28 @@ class StoreMemoRequest extends FormRequest
             'remind_time' => 'required_if:remind_type,' . Arr::get($types, 'REPEAT') . '|nullable|date_format:H:i',
 
             /*
-             * ⚠ 星期是 **ISO-8601**（1=一 … 7=日）。
-             * 留空＝每天，所以是 `nullable` 而不是 `required_if`。
+             * 固定提醒的週期（需求方 2026-12-15 追加「每月」）。
+             *
+             * ⚠ 明確三選一，不再用「星期有沒有值」推每天 ——
+             * 理由見 migration 與 constants 的註解。
              */
-            'remind_weekdays'   => 'nullable|array',
+            'repeat_mode' => 'required_if:remind_type,' . Arr::get($types, 'REPEAT')
+                . '|nullable|' . Rule::in(array_values((array) config('constants.MEMO.REPEAT_MODE'))),
+
+            /*
+             * ⚠ 星期是 **ISO-8601**（1=一 … 7=日），只在「每週」時必填。
+             * 空的話那一則永遠不會發，而畫面看起來設定好了。
+             */
+            'remind_weekdays'   => 'required_if:repeat_mode,' . Arr::get($modes, 'WEEKLY') . '|nullable|array',
             'remind_weekdays.*' => 'integer|min:1|max:7',
+
+            /*
+             * ⚠ 幾號只在「每月」時必填。29～31 不擋 ——
+             * 小月會**夾到當月最後一天**（需求方 2026-12-15），
+             * 擋掉的話想設「月底」的人就沒得選。
+             */
+            'remind_monthdays'   => 'required_if:repeat_mode,' . Arr::get($modes, 'MONTHLY') . '|nullable|array',
+            'remind_monthdays.*' => 'integer|min:1|max:31',
 
             /*
              * ⚠ **設了提醒就一定要有人收**：沒有收件人的提醒等於沒設，
@@ -71,6 +89,9 @@ class StoreMemoRequest extends FormRequest
             'remind_at.after'         => trans('memo.msg.remind_at_past'),
             'remind_time.required_if' => trans('memo.msg.remind_time_required'),
             'remind_time.date_format' => trans('memo.msg.remind_time_invalid'),
+            'repeat_mode.required_if'      => trans('memo.msg.repeat_mode_required'),
+            'remind_weekdays.required_if'  => trans('memo.msg.weekday_required'),
+            'remind_monthdays.required_if' => trans('memo.msg.monthday_required'),
             'recipient_ids.required_unless' => trans('memo.msg.recipient_required'),
             'images.max'              => trans('memo.msg.too_many_images', ['value' => config('constants.MEMO.MAX_IMAGES')]),
             'images.*.image'          => trans('memo.msg.image_invalid'),

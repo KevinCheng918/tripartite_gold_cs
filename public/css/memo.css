@@ -153,8 +153,23 @@
 
 #modal-memo .modal-content { border-radius: 16px; }
 #modal-memo .form-label { font-weight: 600; }
-.memo-schedule { padding: 1rem; border-radius: 12px; background: var(--soft); color: var(--ink); }
-.memo-schedule > :last-child:not(.d-none), .memo-schedule > :first-child:has(~ .d-none + .d-none + .d-none) { margin-bottom: 0 !important; }
+.memo-schedule { display: grid; gap: 1rem; padding: 1rem; border-radius: 12px; background: var(--soft); color: var(--ink); }
+.memo-schedule > .mb-3, #memo-repeat-wrap .mb-3 { margin-bottom: 0 !important; }
+#memo-repeat-wrap .row { row-gap: 1rem; }
+
+/*
+ * 每月的「幾號」（需求方 2026-12-15 追加）。
+ *
+ * ⚠ 31 個勾選框用 grid 排，不要用 flex-wrap —— 寬度不一致的話
+ * 一位數與兩位數會排成參差的鋸齒，很難一眼找到要的那一天。
+ */
+.memo-monthdays {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(3.25rem, 1fr));
+    gap: 0.25rem 0.5rem;
+}
+
+.memo-monthdays .form-check { margin-bottom: 0; }
 .memo-options .form-check {
     flex: 1 1 8rem;
     background: var(--paper);
@@ -241,3 +256,10 @@
  * 這裡的 class 不一樣，要自己再寫一次。
  */
 [data-theme="dark"] .memo-thumb__remove .btn-close { filter: none !important; }
+
+[data-theme="dark"] #memo-app .form-control::placeholder,
+[data-theme="dark"] #modal-memo .form-control::placeholder {
+    color: var(--secondary) !important;
+    opacity: 1;
+}
+[data-theme="dark"] #modal-memo input { color-scheme: dark; }

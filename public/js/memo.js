@@ -31,6 +31,11 @@
     var REMIND_ONCE = 1;
     var REMIND_REPEAT = 2;
 
+    // 固定提醒的週期（對齊 constants.MEMO.REPEAT_MODE）
+    var REPEAT_DAILY = 1;
+    var REPEAT_WEEKLY = 2;
+    var REPEAT_MONTHLY = 3;
+
     var csrfToken = document.querySelector('meta[name="csrf-token"]')
         ? document.querySelector('meta[name="csrf-token"]').getAttribute('content')
         : '';
@@ -156,6 +161,31 @@
      * ⚠ 建立者停用時要標「已停止提醒」（需求方 2026-12-15）——
      * 不標的話他會以為提醒還在跑。
      */
+    /**
+     * 固定提醒的週期要怎麼寫在卡片上
+     *
+     * ⚠ `repeat_mode` 是 null 的舊資料當成「每天」—— 跟後端
+     * `matchesRepeatDay()` 的退路一致。兩邊不一致的話，畫面寫「每天」
+     * 而實際不發（或相反），沒有人查得出來。
+     *
+     * @param {Object} memo
+     * @returns {string}
+     */
+    function repeatLabel(memo) {
+        if (memo.repeat_mode === REPEAT_WEEKLY) {
+            return (memo.remind_weekdays || [])
+                .map(function (d) { return I18N['weekday_' + d]; })
+                .join(' · ');
+        }
+
+        if (memo.repeat_mode === REPEAT_MONTHLY) {
+            // 夾值的說明在表單那邊講，卡片上不重複
+            return I18N.repeat_monthly + ' ' + (memo.remind_monthdays || []).join(' · ');
+        }
+
+        return I18N.weekday_every;
+    }
+
     function remindBadge(memo) {
         if (memo.owner_disabled) {
             return '<span class="memo-badge memo-badge--stopped"><i class="fas fa-pause-circle"></i>' + escapeHtml(I18N.owner_disabled) + '</span>';
@@ -167,12 +197,9 @@
         }
 
         if (memo.remind_type === REMIND_REPEAT) {
-            var days = (memo.remind_weekdays || []).length
-                ? memo.remind_weekdays.map(function (d) { return I18N['weekday_' + d]; }).join(' · ')
-                : I18N.weekday_every;
-
             return '<span class="memo-badge memo-badge--repeat"><i class="fas fa-sync-alt"></i>'
-                + escapeHtml(I18N.remind_repeat) + ' · ' + escapeHtml(days) + ' ' + escapeHtml(memo.remind_time || '') + '</span>';
+                + escapeHtml(I18N.remind_repeat) + ' · ' + escapeHtml(repeatLabel(memo))
+                + ' ' + escapeHtml(memo.remind_time || '') + '</span>';
         }
 
         return '<span class="memo-badge"><i class="fas fa-bell-slash"></i>' + escapeHtml(I18N.remind_none) + '</span>';
@@ -351,10 +378,20 @@
             : '';
         document.getElementById('memo-remind-time').value = (memo && memo.remind_time) || '';
 
-        var days = (memo && memo.remind_weekdays) || [];
-        document.getElementById('memo-weekday-every').checked = days.length === 0;
+        // 週期：舊資料 repeat_mode 是 null 時當成每天（同後端的退路）
+        var mode = (memo && memo.repeat_mode) || REPEAT_DAILY;
+        document.querySelectorAll('input[name="memo_repeat_mode"]').forEach(function (r) {
+            r.checked = parseInt(r.value, 10) === mode;
+        });
+
+        var weekdays = (memo && memo.remind_weekdays) || [];
         document.querySelectorAll('.memo-weekday').forEach(function (c) {
-            c.checked = days.indexOf(parseInt(c.value, 10)) !== -1;
+            c.checked = weekdays.indexOf(parseInt(c.value, 10)) !== -1;
+        });
+
+        var monthdays = (memo && memo.remind_monthdays) || [];
+        document.querySelectorAll('.memo-monthday').forEach(function (c) {
+            c.checked = monthdays.indexOf(parseInt(c.value, 10)) !== -1;
         });
 
         renderRecipients((memo && memo.recipients ? memo.recipients : []).map(function (r) { return r.id; }));
@@ -375,6 +412,29 @@
         document.getElementById('memo-once-wrap').classList.toggle('d-none', type !== REMIND_ONCE);
         document.getElementById('memo-repeat-wrap').classList.toggle('d-none', type !== REMIND_REPEAT);
         document.getElementById('memo-recipient-wrap').classList.toggle('d-none', type === REMIND_NONE);
+        syncRepeatFields();
+    }
+
+    /**
+     * 依週期顯示「星期」或「幾號」
+     *
+     * ⚠ 兩組同時攤在畫面上的話，使用者會兩邊都勾，而後端只採用其中一組
+     * —— 他不會知道哪一組生效。
+     */
+    function syncRepeatFields() {
+        var mode = selectedRepeatMode();
+
+        document.getElementById('memo-weekly-wrap').classList.toggle('d-none', mode !== REPEAT_WEEKLY);
+        document.getElementById('memo-monthly-wrap').classList.toggle('d-none', mode !== REPEAT_MONTHLY);
+    }
+
+    /**
+     * @returns {number}
+     */
+    function selectedRepeatMode() {
+        var checked = document.querySelector('input[name="memo_repeat_mode"]:checked');
+
+        return checked ? parseInt(checked.value, 10) : REPEAT_DAILY;
     }
 
     function selectedRemindType() {
@@ -501,16 +561,25 @@
         }
 
         if (type === REMIND_REPEAT) {
+            var mode = selectedRepeatMode();
+
             form.append('remind_time', document.getElementById('memo-remind-time').value);
+            form.append('repeat_mode', mode);
 
             /*
-             * ⚠ 勾「每天」就**一個星期都不送** —— 後端把空的存成 null（＝每天）。
-             * 送 7 個也會動，但那樣資料上分不出「他選了每天」與
-             * 「他剛好七天都勾」。
+             * ⚠ **只送目前這個週期用得到的那一組。**
+             * 兩組都送的話，後端雖然只採用一組，資料上卻會同時留下星期與
+             * 幾號 —— 之後任何人看這一列都說不準它什麼時候發。
              */
-            if (!document.getElementById('memo-weekday-every').checked) {
+            if (mode === REPEAT_WEEKLY) {
                 document.querySelectorAll('.memo-weekday:checked').forEach(function (c) {
                     form.append('remind_weekdays[]', c.value);
+                });
+            }
+
+            if (mode === REPEAT_MONTHLY) {
+                document.querySelectorAll('.memo-monthday:checked').forEach(function (c) {
+                    form.append('remind_monthdays[]', c.value);
                 });
             }
         }
@@ -583,16 +652,8 @@
     });
 
     // 勾了「每天」就把個別星期清掉（兩者同時勾著會讓人搞不清楚哪個生效）
-    document.getElementById('memo-weekday-every').addEventListener('change', function () {
-        if (this.checked) {
-            document.querySelectorAll('.memo-weekday').forEach(function (c) { c.checked = false; });
-        }
-    });
-
-    document.querySelectorAll('.memo-weekday').forEach(function (c) {
-        c.addEventListener('change', function () {
-            if (this.checked) { document.getElementById('memo-weekday-every').checked = false; }
-        });
+    document.querySelectorAll('input[name="memo_repeat_mode"]').forEach(function (r) {
+        r.addEventListener('change', syncRepeatFields);
     });
 
     document.getElementById('memo-images').addEventListener('change', function () {

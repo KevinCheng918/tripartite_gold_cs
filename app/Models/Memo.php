@@ -23,6 +23,8 @@ use Illuminate\Support\Carbon;
  * @property int         $remind_type      見 constants.MEMO.REMIND_TYPE
  * @property Carbon|null $remind_at        單次用
  * @property string|null $remind_time      固定用，HH:mm
+ * @property int|null    $repeat_mode      固定的週期，見 constants.MEMO.REPEAT_MODE
+ * @property array|null  $remind_monthdays 每月的幾號（1-31）
  * @property array|null  $remind_weekdays  固定用，ISO 1-7；null ＝ 每天
  * @property Carbon|null $sent_at          單次：發過了沒
  * @property Carbon|null $last_reminded_at 固定：上次發的時間
@@ -38,6 +40,8 @@ class Memo extends Model
         'remind_type'      => 'integer',
         'remind_at'        => 'datetime',
         'remind_weekdays'  => 'array',
+        'repeat_mode'      => 'integer',
+        'remind_monthdays' => 'array',
         'sent_at'          => 'datetime',
         'last_reminded_at' => 'datetime',
     ];

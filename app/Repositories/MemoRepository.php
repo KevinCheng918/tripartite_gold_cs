@@ -24,7 +24,7 @@ class MemoRepository
      */
     private const COLUMNS = [
         'id', 'user_id', 'title', 'content', 'images',
-        'remind_type', 'remind_at', 'remind_time', 'remind_weekdays',
+        'remind_type', 'remind_at', 'remind_time', 'repeat_mode', 'remind_weekdays', 'remind_monthdays',
         'sent_at', 'last_reminded_at', 'created_at', 'updated_at',
     ];
 

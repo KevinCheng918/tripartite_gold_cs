@@ -41,6 +41,11 @@ return [
     'remind_time'     => '每次提醒的時刻',
     'remind_weekdays' => '星期',
     'weekday_every'   => '每天',
+    'repeat_mode'    => '週期',
+    'repeat_daily'   => '每天',
+    'repeat_weekly'  => '每週',
+    'repeat_monthly' => '每月',
+    'monthday_hint'  => '選了 29～31 號時，遇到沒有那一天的月份會改在當月最後一天提醒。',
     'weekday_1' => '一', 'weekday_2' => '二', 'weekday_3' => '三',
     'weekday_4' => '四', 'weekday_5' => '五', 'weekday_6' => '六', 'weekday_7' => '日',
 
@@ -82,5 +87,8 @@ return [
         'too_many_images'  => '圖片最多 :value 張',
         'image_invalid'    => '只能上傳圖片',
         'image_too_large'  => '圖片不可超過 :value MB',
+        'repeat_mode_required' => '請選擇提醒的週期',
+        'weekday_required'     => '請至少選一個星期',
+        'monthday_required'    => '請至少選一個日期',
     ],
 ];

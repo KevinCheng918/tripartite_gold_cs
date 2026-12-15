@@ -183,6 +183,31 @@ class MemoService
     }
 
     /**
+     * 整理「星期／幾號」的勾選
+     *
+     * ⚠ 空的要回 **null**，不是 `[]`。存 `[]` 的話比對永遠不成立 ——
+     * 那一則就再也不會發，而畫面上看起來設定得好好的。
+     *
+     * ⚠ 要去重並排序：使用者勾選的順序不固定，而 `scheduleChanged()`
+     * 會拿它來比「排程有沒有變」。
+     *
+     * @param mixed $values
+     * @param int   $max 7（星期）或 31（幾號）
+     * @return array|null
+     */
+    private function cleanDays($values, $max)
+    {
+        $days = array_map('intval', (array) $values);
+        $days = array_values(array_unique(array_filter($days, function ($day) use ($max) {
+            return $day >= 1 && $day <= $max;
+        })));
+
+        sort($days);
+
+        return filled($days) ? $days : null;
+    }
+
+    /**
      * 固定提醒的排程有沒有被改掉
      *
      * ⚠ 只看**時刻與星期**，不看標題、內容、圖片、被提醒人 ——
@@ -198,17 +223,37 @@ class MemoService
             return true;
         }
 
-        /*
-         * ⚠ 星期要**排序後再比**：使用者勾選的順序不固定，
-         * `[1,3]` 與 `[3,1]` 是同一個設定，照原順序比會誤判成「改過了」。
-         */
-        $before = array_map('intval', (array) $memo->remind_weekdays);
-        $after = array_map('intval', (array) Arr::get($attributes, 'remind_weekdays'));
+        // 週期換了（每天↔每週↔每月）當然算改過
+        if ((int) $memo->repeat_mode !== (int) Arr::get($attributes, 'repeat_mode')) {
+            return true;
+        }
 
-        sort($before);
-        sort($after);
+        if ($this->daysDiffer($memo->remind_monthdays, Arr::get($attributes, 'remind_monthdays'))) {
+            return true;
+        }
 
-        return $before !== $after;
+        return $this->daysDiffer($memo->remind_weekdays, Arr::get($attributes, 'remind_weekdays'));
+    }
+
+    /**
+     * 兩組「星期／幾號」是不是不一樣
+     *
+     * ⚠ **排序後再比**：使用者勾選的順序不固定，`[1,3]` 與 `[3,1]`
+     * 是同一個設定，照原順序比會誤判成「改過了」而把今天已經發過的重發。
+     *
+     * @param mixed $before
+     * @param mixed $after
+     * @return bool
+     */
+    private function daysDiffer($before, $after)
+    {
+        $a = array_map('intval', (array) $before);
+        $b = array_map('intval', (array) $after);
+
+        sort($a);
+        sort($b);
+
+        return $a !== $b;
     }
 
     /**
@@ -236,9 +281,11 @@ class MemoService
             'remind_type' => $type,
 
             // 先全部清掉，下面再依類型填回需要的那幾個
-            'remind_at'       => null,
-            'remind_time'     => null,
-            'remind_weekdays' => null,
+            'remind_at'        => null,
+            'remind_time'      => null,
+            'repeat_mode'      => null,
+            'remind_weekdays'  => null,
+            'remind_monthdays' => null,
         ];
 
         if ($type === (int) Arr::get($types, 'ONCE')) {
@@ -253,13 +300,22 @@ class MemoService
         if ($type === (int) Arr::get($types, 'REPEAT')) {
             $attributes['remind_time'] = Arr::get($params, 'remind_time');
 
+            $modes = (array) config('constants.MEMO.REPEAT_MODE');
+            $mode = (int) Arr::get($params, 'repeat_mode', Arr::get($modes, 'DAILY'));
+            $attributes['repeat_mode'] = $mode;
+
             /*
-             * ⚠ 空陣列要存成 **null（＝每天）**，不是 `[]`。
-             * 存 `[]` 的話比對「今天是不是指定的星期」永遠不成立 ——
-             * 那一則就再也不會發，而畫面上看起來設定得好好的。
+             * ⚠ **用不到的那一個一律清成 null。**（2026-12-15 加每月時定的）
+             * 從「每週」改成「每月」卻把星期留著的話，資料上會同時存在兩套
+             * 設定 —— 之後任何人看這一列都說不準它到底什麼時候發。
              */
-            $weekdays = array_values(array_filter(array_map('intval', (array) Arr::get($params, 'remind_weekdays', []))));
-            $attributes['remind_weekdays'] = filled($weekdays) ? $weekdays : null;
+            if ($mode === (int) Arr::get($modes, 'WEEKLY')) {
+                $attributes['remind_weekdays'] = $this->cleanDays(Arr::get($params, 'remind_weekdays'), 7);
+            }
+
+            if ($mode === (int) Arr::get($modes, 'MONTHLY')) {
+                $attributes['remind_monthdays'] = $this->cleanDays(Arr::get($params, 'remind_monthdays'), 31);
+            }
         }
 
         return $attributes;
@@ -356,14 +412,7 @@ class MemoService
      */
     private function repeatDueNow(Memo $memo, Carbon $now)
     {
-        /*
-         * ⚠⚠ **星期用 ISO-8601（1=一 … 7=日）。**
-         * `Carbon::dayOfWeek` 是 0=星期日 —— 兩套混用的結果是
-         * 「選星期一卻星期日發」，而且**只有週末才看得出來**。
-         */
-        $weekdays = (array) $memo->remind_weekdays;
-
-        if (filled($weekdays) && !in_array($now->dayOfWeekIso, array_map('intval', $weekdays), true)) {
+        if (!$this->matchesRepeatDay($memo, $now)) {
             return false;
         }
 
@@ -381,6 +430,80 @@ class MemoService
          * 不會在今天被補發（需求方 2026-12-15 的決定）。
          */
         return $now->greaterThanOrEqualTo($scheduled);
+    }
+
+    /**
+     * 今天符合這則的週期嗎
+     *
+     * @param Memo   $memo
+     * @param Carbon $now
+     * @return bool
+     */
+    private function matchesRepeatDay(Memo $memo, Carbon $now)
+    {
+        $modes = (array) config('constants.MEMO.REPEAT_MODE');
+        $mode = (int) $memo->repeat_mode;
+
+        if ($mode === (int) Arr::get($modes, 'WEEKLY')) {
+            /*
+             * ⚠⚠ **星期用 ISO-8601（1=一 … 7=日）。**
+             * `Carbon::dayOfWeek` 是 0=星期日 —— 兩套混用的結果是
+             * 「選星期一卻星期日發」，而且**只有週末才看得出來**。
+             */
+            $weekdays = array_map('intval', (array) $memo->remind_weekdays);
+
+            return filled($weekdays) && in_array($now->dayOfWeekIso, $weekdays, true);
+        }
+
+        if ($mode === (int) Arr::get($modes, 'MONTHLY')) {
+            return $this->matchesMonthday($memo, $now);
+        }
+
+        /*
+         * 每天（`DAILY`）——**也包含 `repeat_mode` 是 null 的舊資料**。
+         *
+         * ⚠ migration 已經回填過，但萬一有漏網的，寧可每天都發也不要
+         * 整則靜靜地停掉：使用者設了提醒卻再也收不到，沒有人會發現。
+         */
+        return true;
+    }
+
+    /**
+     * 今天是不是這則指定的「幾號」
+     *
+     * ⚠⚠ **選了 31 號遇到小月要改發當月最後一天**（需求方 2026-12-15）——
+     * 2 月發 28／29 號、4 月發 30 號。嚴格照日期的話，選 31 號的人
+     * **一年有四個月收不到，而且不會有人發現**。
+     *
+     * ⚠ 夾值在這裡做，**不是存進來時就改掉** —— 他選的是「月底」，
+     * 存成 28 的話三月也會變成 28 號發。
+     *
+     * ⚠ 複選時可能有兩個號碼夾到同一天（2 月的 30 與 31 都變成 28），
+     * 這裡只回答「今天算不算」，所以不會因此多發一次。
+     *
+     * @param Memo   $memo
+     * @param Carbon $now
+     * @return bool
+     */
+    private function matchesMonthday(Memo $memo, Carbon $now)
+    {
+        $monthdays = array_map('intval', (array) $memo->remind_monthdays);
+
+        if (blank($monthdays)) {
+            return false;
+        }
+
+        $lastDay = (int) $now->daysInMonth;
+        $today = (int) $now->day;
+
+        foreach ($monthdays as $day) {
+            // 夾到當月最後一天：31 在 2 月 → 28（閏年 29）
+            if (min($day, $lastDay) === $today) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

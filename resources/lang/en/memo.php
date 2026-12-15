@@ -38,6 +38,11 @@ return [
     'remind_time'     => 'Time of day',
     'remind_weekdays' => 'Days',
     'weekday_every'   => 'Every day',
+    'repeat_mode'    => 'Repeats',
+    'repeat_daily'   => 'Daily',
+    'repeat_weekly'  => 'Weekly',
+    'repeat_monthly' => 'Monthly',
+    'monthday_hint'  => 'If you pick 29–31, months without that day are reminded on their last day instead.',
     'weekday_1' => 'Mon', 'weekday_2' => 'Tue', 'weekday_3' => 'Wed',
     'weekday_4' => 'Thu', 'weekday_5' => 'Fri', 'weekday_6' => 'Sat', 'weekday_7' => 'Sun',
 
@@ -75,5 +80,8 @@ return [
         'too_many_images'  => 'At most :value images',
         'image_invalid'    => 'Images only',
         'image_too_large'  => 'Each image must be under :value MB',
+        'repeat_mode_required' => 'Please choose how often it repeats',
+        'weekday_required'     => 'Pick at least one weekday',
+        'monthday_required'    => 'Pick at least one day of the month',
     ],
 ];
