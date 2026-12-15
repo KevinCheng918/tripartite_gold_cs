@@ -8,6 +8,9 @@
  */
 
 return [
+    // 側邊欄項目名（需求方 2026-12-16 選單重整，原本寫死在 app.blade.php）
+    'nav_label' => '專案管理',
+
     /*
      * 以下幾句原本寫死在 Blade 的 `<script>` 裡。JS 依規範抽到
      * `public/js/project.js` 之後那邊查不到 `trans()`，所以收進語系檔，

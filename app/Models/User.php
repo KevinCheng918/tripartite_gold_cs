@@ -42,6 +42,17 @@ class User extends Authenticatable
     protected $guarded = ['id'];
     protected $hidden = ['password', 'remember_token'];
 
+    /**
+     * 這個請求內已經查過的權限 keyword
+     *
+     * ⚠ 宣告成實體屬性（不是 `$attributes` 裡的欄位）—— Eloquent 的 `__get`
+     * 只接管**沒宣告**的屬性，宣告過的就是一般 PHP 屬性，不會被當成欄位
+     * 去寫進 DB，也不會進 `toArray()`。
+     *
+     * @var array<string>|null
+     */
+    private $permissionKeywordCache = null;
+
     protected $casts = [
         'status'      => 'integer',
         'level'       => 'integer',
@@ -232,8 +243,50 @@ class User extends Authenticatable
             return true;
         }
 
-        return $this->permissions()
-            ->where('permission_keyword', $keyword)
-            ->exists();
+        return in_array((string) $keyword, $this->permissionKeywords(), true);
+    }
+
+    /**
+     * 這個人被勾了哪些 keyword（同一個請求內只查一次）
+     *
+     * ⚠⚠ **這個快取不是最佳化，是必需品。** 原本每問一次 `hasPermission()`
+     * 就是一趟 `exists()`，而**側邊欄每一頁要問 41 次**（5 個群組的顯示條件
+     * ＋ 20 個項目各自的條件）—— 等於非管理者的每一個請求都多 41 趟查詢，
+     * 而 `PROMPTS.md` 的前提是 100 req/s、1000 人同時在線。
+     *
+     * ⚠ 管理者走不到這裡（`hasPermission()` 第一行就回 true），
+     * 所以這一支**只有非管理者會打**。
+     *
+     * ⚠ **只活在一個請求內**，不要改成 `Cache::remember()` ——
+     * 權限是管理者改完就該立刻生效的東西，跨請求的快取會變成
+     * 「勾了要等快取過期」，而那種延遲沒有人會聯想到快取。
+     *
+     * @return array<string>
+     */
+    private function permissionKeywords()
+    {
+        if (is_array($this->permissionKeywordCache)) {
+            return $this->permissionKeywordCache;
+        }
+
+        $this->permissionKeywordCache = $this->permissions()
+            ->pluck('permission_keyword')
+            ->all();
+
+        return $this->permissionKeywordCache;
+    }
+
+    /**
+     * 丟掉權限快取
+     *
+     * ⚠ **改完權限一定要呼叫**（`UserRepository::syncPermissions()` 有做）——
+     * 不然同一個請求裡後面再問 `hasPermission()` 拿到的是改之前的答案，
+     * 而畫面會顯示成「存檔成功但沒有生效」。
+     *
+     * @return void
+     */
+    public function forgetPermissionCache()
+    {
+        $this->permissionKeywordCache = null;
     }
 }

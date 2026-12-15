@@ -1,7 +1,10 @@
 <?php
 
 return [
-    'nav_label'  => 'Login Log',
+    // ⚠ nav_label = the site-wide page (needs permission); my_nav_label = own records in the profile menu
+    'nav_label'    => 'Login Log',
+    'my_nav_label' => 'My Login Log',
+
     'page_title' => 'Login Log',
     'subtitle'   => 'View login and failed login records for all accounts',
 

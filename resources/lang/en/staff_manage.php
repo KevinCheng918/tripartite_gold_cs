@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // Sidebar item label (2026-12-16 navigation reorg)
+    'nav_label'  => 'Staff Management',
+
     'page_title' => 'Staff Management',
     'subtitle'   => 'Onboarding and equipment management',
 

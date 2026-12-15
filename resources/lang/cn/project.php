@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // 侧边栏项目名（需求方 2026-12-16 选单重整）
+    'nav_label'     => '专案管理',
+
     'project_add'   => '新增专案',
     'project_edit'  => '编辑专案',
     'saved'         => '已储存',

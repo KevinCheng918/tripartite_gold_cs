@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // Sidebar item label (⚠ not "Shared Files" — the personal tab is for everyone)
+    'nav_label'    => 'Files',
+
     'page_title'   => 'Shared Files',
     'subtitle'     => 'Shared and personal file management',
 

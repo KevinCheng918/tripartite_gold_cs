@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // Sidebar item label (2026-12-16 navigation reorg)
+    'nav_label'     => 'Projects',
+
     'project_add'   => 'Add project',
     'project_edit'  => 'Edit project',
     'saved'         => 'Saved',

@@ -186,72 +186,35 @@
 
                     {{-- 可滾動中間區域：功能選單 --}}
                     <div class="app-sidebar__inner sidebar-scrollable" style="flex:1;overflow-y:auto;overflow-x:hidden;padding-top:0">
+                        {{--
+                            側邊欄的功能選單（需求方 2026-12-16 重整）
+
+                            > 「sidebar 側邊欄的項目沒有被分門別類放好……在功能都不變動的
+                            > 情況下，要兼容客服使用、管理端使用」
+
+                            ⚠⚠ **群組是按「工作對象」分的**：對客人／對自己／對同仁／
+                            對站台金流／對系統。加新項目時先問「這個功能的對象是誰」，
+                            **不要再開一個「主要功能」那種按頻率分的雜物箱** ——
+                            重整前帳號管理、打卡出勤、AI 引擎、備忘錄就是因為那個分法
+                            擠在同一群，彼此沒有任何關係。
+
+                            ⚠ 這個分法的關鍵好處：**客服只看得到前兩群時，那兩群仍然是
+                            完整有意義的**。分組如果只有在「看得到全部」時才講得通，
+                            對客服就是失敗的分類。
+
+                            ⚠ **每一群的標題都要被自己的 @if 包住**（重整前只有兩群有做）
+                            —— 沒包的話，權限不足的人會看到一個底下什麼都沒有的空標題。
+
+                            ⚠ 這裡的 `hasPermission()` 呼叫很多（群組條件 ＋ 項目條件），
+                            但 `User::hasPermission()` 在同一個請求內只查一次 DB
+                            （見那一支的註解）—— 重整前是**每頁 41 趟查詢**。
+
+                            詳見 .claude/knowledge/features/navigation-reorg.md
+                        --}}
                         <ul class="vertical-nav-menu" style="padding-top:0">
-                            <li class="app-sidebar__heading">主要功能</li>
-                            @if(Auth::user()->hasPermission('account.view'))
-                            <li>
-                                <a href="{{ route('admin.accounts.index') }}" class="{{ request()->routeIs('admin.accounts.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-users"></i>
-                                    {{ trans('account.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
-                            @if(Auth::user()->hasPermission('shift.view') || Auth::user()->hasPermission('leave_request.apply') || Auth::user()->hasPermission('leave_request.review'))
-                            <li>
-                                <a href="{{ route('admin.shifts.index') }}" class="{{ request()->routeIs('admin.shifts.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-calendar-alt"></i>
-                                    {{ trans('shift.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
-                            {{-- attendance.report 不列在這裡：它現在只管「出勤明細」那一頁，
-                                 而明細只從報表頁的列點進去，打卡頁已經沒有對應的分頁 --}}
-                            @if(Auth::user()->hasPermission('attendance.view') || Auth::user()->hasPermission('attendance.clock') || Auth::user()->hasPermission('attendance.amend') || Auth::user()->hasPermission('attendance.amend_review'))
-                            <li>
-                                {{-- 出勤明細排除在外：它只從報表頁點進去、返回鍵也回報表，
-                                     亮在這裡的話使用者會以為自己還在打卡頁 --}}
-                                <a href="{{ route('admin.attendance.index') }}" class="{{ request()->routeIs('admin.attendance.*') && ! request()->routeIs('admin.attendance.detail') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-clock"></i>
-                                    {{ trans('attendance.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
-                            @if(Auth::user()->hasPermission('quick_reply.view'))
-                            <li>
-                                <a href="{{ route('admin.quick-reply.index') }}" class="{{ request()->routeIs('admin.quick-reply.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-bolt"></i>
-                                    {{ trans('quick_reply.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
-                            @if(Auth::user()->hasPermission('task_board.view'))
-                            <li>
-                                <a href="{{ route('admin.task-board.index') }}" class="{{ request()->routeIs('admin.task-board.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-columns"></i>
-                                    {{ trans('task_board.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
-                            @if(Auth::user()->hasPermission('setting.view'))
-                            <li>
-                                <a href="{{ route('admin.setting.index') }}" class="{{ request()->routeIs('admin.setting.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-brain"></i>
-                                    {{ trans('setting.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
-                            {{-- 備忘錄（需求方 2026-12-15：放在主要功能最下面）--}}
-                            @if(Auth::user()->hasPermission('memo.view'))
-                            <li>
-                                <a href="{{ route('admin.memo.index') }}" class="{{ request()->routeIs('admin.memo.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-sticky-note"></i>
-                                    {{ trans('memo.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
-                            {{-- 通訊管理：所有「系統主動對外發訊」的設定都收在這裡 --}}
-                            @if(Auth::user()->hasPermission('telegram_chat.reply') || Auth::user()->hasPermission('telegram_chat.assign') || Auth::user()->hasPermission('telegram_chat.broadcast') || Auth::user()->hasPermission('notification.view') || Auth::user()->hasPermission('followup.index'))
-                            <li class="app-sidebar__heading">{{ trans('notification.section_label') }}</li>
+                            {{-- ========== 客服作業（對客人）========== --}}
+                            @if(Auth::user()->hasPermission('telegram_chat.reply') || Auth::user()->hasPermission('telegram_chat.assign') || Auth::user()->hasPermission('telegram_chat.broadcast') || Auth::user()->hasPermission('followup.index') || Auth::user()->hasPermission('quick_reply.view'))
+                            <li class="app-sidebar__heading">{{ trans('sidebar.group_cs') }}</li>
                             @if(Auth::user()->hasPermission('telegram_chat.reply') || Auth::user()->hasPermission('telegram_chat.assign') || Auth::user()->hasPermission('telegram_chat.broadcast'))
                             <li>
                                 <a href="{{ route('admin.telegram-chat.index') }}" class="{{ request()->routeIs('admin.telegram-chat.*') ? 'mm-active' : '' }}">
@@ -273,23 +236,94 @@
                                 </a>
                             </li>
                             @endif
-                            @if(Auth::user()->hasPermission('notification.view'))
+                            @if(Auth::user()->hasPermission('quick_reply.view'))
                             <li>
-                                <a href="{{ route('admin.notification.index') }}" class="{{ request()->routeIs('admin.notification.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-bell"></i>
-                                    {{ trans('notification.nav_label') }}
+                                <a href="{{ route('admin.quick-reply.index') }}" class="{{ request()->routeIs('admin.quick-reply.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-bolt"></i>
+                                    {{ trans('quick_reply.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
+                            {{-- ⚠ 群發公告從「站台管理」搬到這裡：它的權限是
+                                 `telegram_chat.broadcast`，發的對象是客人，跟站台無關 --}}
+                            @if(Auth::user()->hasPermission('telegram_chat.broadcast'))
+                            <li>
+                                <a href="{{ route('admin.telegram-broadcast.index') }}" class="{{ request()->routeIs('admin.telegram-broadcast.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-bullhorn"></i>
+                                    {{ trans('broadcast.nav_label') }}
                                 </a>
                             </li>
                             @endif
                             @endif
-                            @if(Auth::check())
-                            <li class="app-sidebar__heading">內務管理</li>
+
+                            {{--
+                                ========== 我的工作（對自己）==========
+
+                                ⚠ 這一群**不包 @if**：文件區不綁權限（個人文件區所有人可用），
+                                所以只要登入了就一定至少有一項。包了反而要多維護一條
+                                永遠為真的條件。
+                            --}}
+                            <li class="app-sidebar__heading">{{ trans('sidebar.group_mine') }}</li>
+                            {{-- attendance.report 不列在這裡：它現在只管「出勤明細」那一頁，
+                                 而明細只從報表頁的列點進去，打卡頁已經沒有對應的分頁 --}}
+                            @if(Auth::user()->hasPermission('attendance.view') || Auth::user()->hasPermission('attendance.clock') || Auth::user()->hasPermission('attendance.amend') || Auth::user()->hasPermission('attendance.amend_review'))
+                            <li>
+                                {{-- 出勤明細排除在外：它只從報表頁點進去、返回鍵也回報表，
+                                     亮在這裡的話使用者會以為自己還在打卡頁 --}}
+                                <a href="{{ route('admin.attendance.index') }}" class="{{ request()->routeIs('admin.attendance.*') && ! request()->routeIs('admin.attendance.detail') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-clock"></i>
+                                    {{ trans('attendance.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
+                            @if(Auth::user()->hasPermission('shift.view') || Auth::user()->hasPermission('leave_request.apply') || Auth::user()->hasPermission('leave_request.review'))
+                            <li>
+                                <a href="{{ route('admin.shifts.index') }}" class="{{ request()->routeIs('admin.shifts.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-calendar-alt"></i>
+                                    {{ trans('shift.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
+                            @if(Auth::user()->hasPermission('task_board.view'))
+                            <li>
+                                <a href="{{ route('admin.task-board.index') }}" class="{{ request()->routeIs('admin.task-board.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-columns"></i>
+                                    {{ trans('task_board.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
+                            @if(Auth::user()->hasPermission('memo.view'))
+                            <li>
+                                <a href="{{ route('admin.memo.index') }}" class="{{ request()->routeIs('admin.memo.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-sticky-note"></i>
+                                    {{ trans('memo.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
+                            <li>
+                                <a href="{{ route('admin.shared-file.index') }}" class="{{ request()->routeIs('admin.shared-file.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-file-alt"></i>
+                                    {{ trans('shared_file.nav_label') }}
+                                </a>
+                            </li>
+
+                            {{-- ========== 團隊管理（對同仁）========== --}}
+                            @if(Auth::user()->hasPermission('account.view') || Auth::user()->hasPermission('staff_manage.view') || Auth::user()->hasPermission('staff_manage.consumable_log') || Auth::user()->hasPermission('project.view') || Auth::user()->hasPermission('report.attendance') || Auth::user()->hasPermission('report.remind'))
+                            <li class="app-sidebar__heading">{{ trans('sidebar.group_team') }}</li>
+                            @if(Auth::user()->hasPermission('account.view'))
+                            <li>
+                                <a href="{{ route('admin.accounts.index') }}" class="{{ request()->routeIs('admin.accounts.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-users"></i>
+                                    {{ trans('account.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
                             {{-- 只勾了「登記自己的消耗品」的內勤也要看得到入口 --}}
                             @if(Auth::user()->hasPermission('staff_manage.view') || Auth::user()->hasPermission('staff_manage.consumable_log'))
                             <li>
                                 <a href="{{ route('admin.staff-manage.index') }}" class="{{ request()->routeIs('admin.staff-manage.*') ? 'mm-active' : '' }}">
                                     <i class="metismenu-icon fas fa-id-card"></i>
-                                    內勤管理
+                                    {{ trans('staff_manage.nav_label') }}
                                 </a>
                             </li>
                             @endif
@@ -297,7 +331,7 @@
                             <li>
                                 <a href="{{ route('admin.project.index') }}" class="{{ request()->routeIs('admin.project.*') ? 'mm-active' : '' }}">
                                     <i class="metismenu-icon fas fa-folder-open"></i>
-                                    專案管理
+                                    {{ trans('project.nav_label') }}
                                 </a>
                             </li>
                             @endif
@@ -313,23 +347,11 @@
                                 </a>
                             </li>
                             @endif
-                            <li>
-                                <a href="{{ route('admin.shared-file.index') }}" class="{{ request()->routeIs('admin.shared-file.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-file-alt"></i>
-                                    文件區
-                                </a>
-                            </li>
-                            @if(Auth::user()->hasPermission('finance.view'))
-                            <li>
-                                <a href="{{ route('admin.finance.index') }}" class="{{ request()->routeIs('admin.finance.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-calculator"></i>
-                                    財務管理
-                                </a>
-                            </li>
                             @endif
-                            @endif
-                            @if(Auth::user()->hasPermission('station.view') || Auth::user()->hasPermission('station.topup_view') || Auth::user()->hasPermission('telegram_chat.broadcast') || Auth::user()->hasPermission('vm.view') || Auth::user()->hasPermission('vm.billing_view') || Auth::user()->hasPermission('payment_config.view'))
-                            <li class="app-sidebar__heading">{{ trans('station.section_label') }}</li>
+
+                            {{-- ========== 營運管理（對站台金流）========== --}}
+                            @if(Auth::user()->hasPermission('station.view') || Auth::user()->hasPermission('station.topup_view') || Auth::user()->hasPermission('vm.view') || Auth::user()->hasPermission('vm.billing_view') || Auth::user()->hasPermission('payment_config.view') || Auth::user()->hasPermission('daily_rate.view') || Auth::user()->hasPermission('finance.view'))
+                            <li class="app-sidebar__heading">{{ trans('sidebar.group_ops') }}</li>
                             @if(Auth::user()->hasPermission('station.view') || Auth::user()->hasPermission('station.topup_view'))
                             <li>
                                 <a href="{{ route('admin.stations.index') }}" class="{{ request()->routeIs('admin.stations.*') ? 'mm-active' : '' }}">
@@ -362,11 +384,49 @@
                                 </a>
                             </li>
                             @endif
-                            @if(Auth::user()->hasPermission('telegram_chat.broadcast'))
+                            {{-- ⚠ 財務管理從「內務管理」搬到這裡：它記的是站台營運的收支，
+                                 對象是公司金流不是同仁 --}}
+                            @if(Auth::user()->hasPermission('finance.view'))
                             <li>
-                                <a href="{{ route('admin.telegram-broadcast.index') }}" class="{{ request()->routeIs('admin.telegram-broadcast.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-bullhorn"></i>
-                                    {{ trans('broadcast.nav_label') }}
+                                <a href="{{ route('admin.finance.index') }}" class="{{ request()->routeIs('admin.finance.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-calculator"></i>
+                                    {{ trans('sidebar.item_finance') }}
+                                </a>
+                            </li>
+                            @endif
+                            @endif
+
+                            {{-- ========== 系統設定 ========== --}}
+                            @if(Auth::user()->hasPermission('setting.view') || Auth::user()->hasPermission('notification.view') || Auth::user()->hasPermission('login_log.view'))
+                            <li class="app-sidebar__heading">{{ trans('sidebar.group_system') }}</li>
+                            @if(Auth::user()->hasPermission('setting.view'))
+                            <li>
+                                <a href="{{ route('admin.setting.index') }}" class="{{ request()->routeIs('admin.setting.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-brain"></i>
+                                    {{ trans('setting.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
+                            @if(Auth::user()->hasPermission('notification.view'))
+                            <li>
+                                <a href="{{ route('admin.notification.index') }}" class="{{ request()->routeIs('admin.notification.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-bell"></i>
+                                    {{ trans('notification.nav_label') }}
+                                </a>
+                            </li>
+                            @endif
+                            {{--
+                                ⚠⚠ **全站登入紀錄在重整前整個 UI 沒有任何入口。**
+                                頁面存在（`admin.login-log.index`）、權限存在
+                                （`login_log.view`），但誰都走不到 —— 個人選單裡那一項
+                                是「我的登入紀錄」（modal、走 `ajax-my-log`、不需要權限），
+                                兩個是不同的東西，重整前卻共用同一個 `nav_label`。
+                            --}}
+                            @if(Auth::user()->hasPermission('login_log.view'))
+                            <li>
+                                <a href="{{ route('admin.login-log.index') }}" class="{{ request()->routeIs('admin.login-log.*') ? 'mm-active' : '' }}">
+                                    <i class="metismenu-icon fas fa-sign-in-alt"></i>
+                                    {{ trans('login_log.nav_label') }}
                                 </a>
                             </li>
                             @endif
@@ -430,9 +490,11 @@
                             <i class="fas fa-edit me-3 text-muted" style="width:20px;text-align:center"></i>
                             <span>{{ trans('profile.title') }}</span>
                         </a>
+                        {{-- ⚠ 這一項是**自己的**登入紀錄（modal、走 ajax-my-log、不需要權限）。
+                             全站那一份在側邊欄「系統設定」底下，兩個不要再共用同一個 nav_label --}}
                         <a href="javascript:void(0)" class="list-group-item list-group-item-action d-flex align-items-center py-3" id="menu-go-login-log">
                             <i class="fas fa-sign-in-alt me-3 text-muted" style="width:20px;text-align:center"></i>
-                            <span>{{ trans('login_log.nav_label') }}</span>
+                            <span>{{ trans('login_log.my_nav_label') }}</span>
                         </a>
                     </div>
                 </div>
@@ -532,7 +594,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title">
-                        <i class="fas fa-sign-in-alt me-1"></i>{{ trans('login_log.nav_label') }}
+                        <i class="fas fa-sign-in-alt me-1"></i>{{ trans('login_log.my_nav_label') }}
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>

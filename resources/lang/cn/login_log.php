@@ -1,7 +1,10 @@
 <?php
 
 return [
-    'nav_label'  => '登录记录',
+    // ⚠ nav_label = 全站那一页（需要权限）；my_nav_label = 个人选单里自己的纪录
+    'nav_label'    => '登录记录',
+    'my_nav_label' => '我的登录记录',
+
     'page_title' => '登录记录',
     'subtitle'   => '查看所有账号的登录与登录失败记录',
 

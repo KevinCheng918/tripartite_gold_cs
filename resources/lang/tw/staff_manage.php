@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // 側邊欄項目名（需求方 2026-12-16 選單重整，原本寫死在 app.blade.php）
+    'nav_label'  => '內勤管理',
+
     'page_title' => '內勤管理',
     'subtitle'   => '人員到職與設備管理',
 

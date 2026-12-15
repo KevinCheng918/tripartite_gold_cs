@@ -376,6 +376,15 @@ class UserRepository
 
             UserPermission::query()->insert($rows);
         });
+
+        /*
+         * ⚠ **一定要丟掉快取。** `User::hasPermission()` 在同一個請求內只查一次
+         * （側邊欄每頁要問 41 次，不快取就是 41 趟查詢）—— 剛改完權限卻還拿著
+         * 改之前的答案的話，畫面會是「存檔成功但沒有生效」。
+         *
+         * ⚠ 擺在 transaction **外面**：要等真的 commit 了才清。
+         */
+        $user->forgetPermissionCache();
     }
 
     /**
