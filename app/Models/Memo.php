@@ -64,11 +64,16 @@ class Memo extends Model
     /**
      * 被提醒人
      *
+     * ⚠ `select` **一定要含 `memo_id` 與 `user_id`**：前者是 eager loading
+     * 把子列配回母列的依據（少了它每一則的被提醒人都會是空的），
+     * 後者是巢狀的 `recipients.user` 要用的外鍵（少了它那一層撈不到人）。
+     *
      * @return HasMany
      */
     public function recipients(): HasMany
     {
-        return $this->hasMany(MemoRecipient::class, 'memo_id');
+        return $this->hasMany(MemoRecipient::class, 'memo_id')
+            ->select(['id', 'memo_id', 'user_id']);
     }
 
     /**

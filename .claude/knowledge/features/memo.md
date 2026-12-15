@@ -422,3 +422,56 @@ v4.35 還沒上線，而且需求方 2026-12-15 已經把
 「主管（有權限的人）看得到所有人的備忘錄」那一條**刪掉**了 ——
 現在再補一句「只有管理者看得到」等於把它加回去。
 ⚠ 客服看得到的版本紀錄裡**刻意不提**這件事。
+
+## PROMPTS 自我檢核抓到的兩件（2026-12-15）
+
+重讀 `PROMPTS.md` 逐項核對整包 memo 時抓到的，都是**既有程式碼**的違規，
+不是這次新寫的。
+
+### 1. `Memo::recipients()` 沒指定欄位（等於 `SELECT *`）
+
+`hasMany(MemoRecipient::class, 'memo_id')` 後面少了 `->select()`，
+而 `PROMPTS.md`「DB Select **必須**明確指定欄位，禁止 `*`」沒有分大表小表。
+`owner()` 與 `MemoRecipient::user()` 兩支本來就有，只有這一支漏掉。
+
+⚠⚠ **補 `select` 的時候一定要含 `memo_id`**：那是 eager loading
+把子列配回母列的依據，少了它**每一則的被提醒人都會是空的** ——
+而畫面不會報錯，只會顯示「沒有被提醒人」。巢狀的 `recipients.user`
+還要 `user_id`，少了那一層撈不到人。
+
+所以是 `->select(['id', 'memo_id', 'user_id'])`，三個都不能少。
+
+✅ 實跑 `DB::enableQueryLog()` 確認四趟查詢**全部指定欄位、沒有 `*`**，
+而且 `memo_id` 有在 `select` 裡（`where memo_recipient.memo_id in (1)` 配得回去）。
+
+### 2. `asset('storage/' . $path)` 沒用字串插值
+
+`PROMPTS.md`「字串插值含變數一律 `"{$var}"`」⇒ `asset("storage/{$path}")`。
+
+### 順帶驗的：亂資料餵 `matchesMonthday()`
+
+`remind_monthdays` 被手動改壞時不能丟例外（排程每分鐘跑，一丟就是整批停擺）：
+
+| 值 | 結果 |
+|---|---|
+| `null` / `[]` / `["abc"]` / `[0]` / `[-5]` | false，**不丟例外** |
+| `["28"]`（字串）| true —— ⚠ JSON cast 可能給字串，`array_map('intval')` 擋著 |
+| `[28]` / `[31]`（2/28 當天）| true |
+| `[27]` | false |
+
+⚠ 大於當月天數的值（例如手改成 99）會被夾成「當月最後一天」。
+驗證層 `max:31` 擋得住正常路徑，而夾值本來就是 29～31 要的語意，
+所以不另外防。
+
+## ⚠ 三張 migration 在 dev 都跑完了（2026-12-15 查證）
+
+`migrate:status` 顯示 `create_memo`、`create_memo_recipient`（batch 59）與
+`add_monthly_to_memo`（batch 60）**全部 Yes**，`memo` 表的欄位也有
+`repeat_mode` 與 `remind_monthdays`。dev 已有 1 筆資料。
+
+⚠ **這是 dev（本機 laradock）**，線上是另一回事 ——
+這個專案不在 team-mcp-king 範圍，prod 要請需求方自己查
+（見 [[project_not_in_mcp]]）。上線時三張都要跑。
+
+⚠ 需求方 2026-12-15 確認 **v4.35 整包還沒部署到線上**，
+所以「每月」併進 v4.35 的版本紀錄，不另開版號。

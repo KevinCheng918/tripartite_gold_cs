@@ -600,7 +600,7 @@ class MemoService
                 continue;
             }
 
-            $this->staffDmService->sendPhoto($user, asset('storage/' . $path));
+            $this->staffDmService->sendPhoto($user, asset("storage/{$path}"));
         }
     }
 
