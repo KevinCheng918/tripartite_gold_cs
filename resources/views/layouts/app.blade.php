@@ -397,7 +397,7 @@
                             @endif
 
                             {{-- ========== 系統設定 ========== --}}
-                            @if(Auth::user()->hasPermission('setting.view') || Auth::user()->hasPermission('notification.view') || Auth::user()->hasPermission('login_log.view'))
+                            @if(Auth::user()->hasPermission('setting.view') || Auth::user()->hasPermission('notification.view'))
                             <li class="app-sidebar__heading">{{ trans('sidebar.group_system') }}</li>
                             @if(Auth::user()->hasPermission('setting.view'))
                             <li>
@@ -416,20 +416,24 @@
                             </li>
                             @endif
                             {{--
-                                ⚠⚠ **全站登入紀錄在重整前整個 UI 沒有任何入口。**
-                                頁面存在（`admin.login-log.index`）、權限存在
-                                （`login_log.view`），但誰都走不到 —— 個人選單裡那一項
-                                是「我的登入紀錄」（modal、走 `ajax-my-log`、不需要權限），
-                                兩個是不同的東西，重整前卻共用同一個 `nav_label`。
+                                ⚠⚠ **全站登入紀錄那一頁刻意不放在選單裡**（需求方 2026-12-16）：
+
+                                > 「系統管理的登入紀錄可以拿掉，他用不到，自己要看自己的
+                                > 就到個人設定看，如果主管要看所有人的話，就看帳號管理就好」
+
+                                ⚠ 我 2026-12-16 稍早**曾經把它加進這一群**（因為查出來它在那之前
+                                整個 UI 沒有任何入口），當天就被需求方拿掉了 ——
+                                **不要再「修好」它一次。**
+
+                                ⚠ 要知道它的兩條路：個人選單的「我的登入紀錄」（modal、
+                                走 `ajax-my-log`、不需要權限）、帳號管理裡每個帳號的登入紀錄
+                                （`ajax-login-log/{user}`，`can:account.view`）。
+
+                                ⚠ **但那兩條都是「指定對象」的**，`admin.login-log.index` 是
+                                **跨帳號查詢**（帳號／IP／日期區間／成功失敗去篩，例如「今天有誰
+                                登入失敗」）—— 那種查法現在沒有入口。頁面、路由與
+                                `login_log.view` 都還在，需要時再決定要不要給入口或整個移除。
                             --}}
-                            @if(Auth::user()->hasPermission('login_log.view'))
-                            <li>
-                                <a href="{{ route('admin.login-log.index') }}" class="{{ request()->routeIs('admin.login-log.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-sign-in-alt"></i>
-                                    {{ trans('login_log.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
                             @endif
                         </ul>
                     </div>
