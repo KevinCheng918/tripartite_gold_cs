@@ -82,6 +82,13 @@ return [
     ],
 
     'tab_amend'          => '补打卡审核',
+
+    // 「汇总报表」分页（2026-12-16 从「报表」页搬过来；分页列是 attendance.js 画的）
+    'tab_report'         => '汇总报表',
+
+    // 打卡二次确认 Modal 的两颗按钮（2026-12-16 之前写死在 blade 里）
+    'action_cancel'      => '取消',
+    'action_confirm'     => '确认',
     'amend_title'        => '申请补打卡',
     'amend_type_in'      => '补上班卡',
     'amend_type_out'     => '补下班卡',

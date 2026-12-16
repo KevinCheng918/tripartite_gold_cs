@@ -6,10 +6,23 @@
 
 @section('content')
 
-    @php
-        $canAttendance = Auth::user()->hasPermission('report.attendance');
-        $canRemind = Auth::user()->hasPermission('report.remind');
+    {{--
+        報表（需求方 2026-12-16 把「打卡報表」那一個分頁搬到「出勤管理」）
 
+        ⚠⚠ **這一頁現在只剩「超時提醒統計」**，所以沒有分頁列了 ——
+        只有一個分頁的分頁列是雜訊。
+
+        ⚠ 打卡報表沒有不見，它在**出勤管理**底下（見下面那一行提示）。
+        需求方 2026-12-16 決定提醒統計留在這裡：它是客服提醒的統計，不是出勤。
+
+        ⚠ `#report-app` 的 `data-can-attendance` 固定是 `0` —— 那個旗標對
+        `report.js` 的意思是「**這一頁要不要啟動這一段**」，不是「這個人有沒有
+        權限」。設成 1 的話它會去找這一頁沒有的 `#att-date-from`。
+
+        詳見 .claude/knowledge/features/navigation-reorg.md
+    --}}
+
+    @php
         /*
          * 日期快捷鈕。key 是 window.DateRange 的方法名（common.js），
          * value 是 common.date_range 的語系 key —— 跟補點紀錄用同一組，
@@ -25,77 +38,28 @@
         ];
     @endphp
 
+    {{-- ⚠ 交叉連結：打卡報表搬走了，這一頁要指得出去，不然使用者會以為它不見了 --}}
+    @if(Auth::user()->hasPermission('report.attendance'))
+        <div class="alert alert-light border d-flex align-items-center gap-2 py-2">
+            <i class="fas fa-user-clock text-muted"></i>
+            <span>{{ trans('report.moved_attendance') }}</span>
+            <a href="{{ route('admin.attendance.index') }}" class="ms-auto btn btn-sm btn-outline-secondary">
+                {{ trans('attendance.page_title') }}
+            </a>
+        </div>
+    @endif
+
     {{-- 權限與語系由 data-* 帶給 public/js/report.js --}}
     <div id="report-app"
          {{-- JSON_HEX_APOS：屬性用單引號包，JSON 內的單引號（英文縮寫）會提早結束屬性 --}}
          data-i18n='@json(trans("report"), JSON_HEX_APOS | JSON_HEX_QUOT)'
-         data-can-attendance="{{ $canAttendance ? '1' : '0' }}"
-         data-can-remind="{{ $canRemind ? '1' : '0' }}"
-         {{-- 報表列要連到出勤明細，那一頁由 attendance.report 管；
-              只勾 report.attendance 的人看得到彙總但點不進去 --}}
-         data-can-detail="{{ Auth::user()->hasPermission('attendance.report') ? '1' : '0' }}"
+         data-can-attendance="0"
+         data-can-remind="1"
+         data-can-detail="0"
          {{-- 「標記為已處理」會把別人的單結案，所以是另一個 keyword；
               沒有的人連那一欄都不會出現 --}}
          data-can-handle="{{ Auth::user()->hasPermission('report.remind_handle') ? '1' : '0' }}">
 
-        <ul class="nav nav-tabs mb-3" role="tablist">
-            @if($canAttendance)
-            <li class="nav-item">
-                <a class="nav-link active" data-bs-toggle="tab" href="#tab-report-attendance" role="tab">
-                    <i class="fas fa-user-clock me-1"></i>{{ trans('report.tab_attendance') }}
-                </a>
-            </li>
-            @endif
-            @if($canRemind)
-            <li class="nav-item">
-                <a class="nav-link {{ $canAttendance ? '' : 'active' }}" data-bs-toggle="tab" href="#tab-report-remind" role="tab">
-                    <i class="fas fa-bell me-1"></i>{{ trans('report.tab_remind') }}
-                </a>
-            </li>
-            @endif
-        </ul>
-
-        <div class="tab-content">
-            @if($canAttendance)
-            <div class="tab-pane fade show active" id="tab-report-attendance" role="tabpanel">
-                <div class="main-card mb-3 card">
-                    <div class="card-body">
-                        {{-- 期間：起訖日期 + 快捷鈕，版面比照補點紀錄 --}}
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-3 col-6">
-                                <label class="form-label fw-bold" for="att-date-from">{{ trans('report.date_from') }}：</label>
-                                <input type="date" class="form-control" id="att-date-from">
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <label class="form-label fw-bold" for="att-date-to">{{ trans('report.date_to') }}：</label>
-                                <input type="date" class="form-control" id="att-date-to">
-                            </div>
-                            <div class="col-md-3 col-6 d-flex align-items-end">
-                                <button type="button" class="btn btn-primary w-100 js-att-search">
-                                    <i class="fas fa-search me-1"></i>{{ trans('report.search') }}
-                                </button>
-                            </div>
-                            {{-- gap-2 而不是 gap-1：六顆小按鈕排在一起，0.25rem 會黏成一條 --}}
-                            <div class="col-12 mt-2">
-                                <div class="d-flex flex-wrap gap-2">
-                                    @foreach($dateRanges as $range => $langKey)
-                                        <button type="button" class="btn btn-sm btn-outline-secondary js-att-range"
-                                                data-range="{{ $range }}">{{ trans("common.date_range.{$langKey}") }}</button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        </div>
-
-                        <h5 class="card-title" id="att-range"></h5>
-                        <div class="table-responsive" id="att-table"></div>
-                        <p class="text-muted mb-0 mt-2" style="font-size:0.875rem" id="att-hint"></p>
-                    </div>
-                </div>
-            </div>
-            @endif
-
-            @if($canRemind)
-            <div class="tab-pane fade {{ $canAttendance ? '' : 'show active' }}" id="tab-report-remind" role="tabpanel">
                 <div class="main-card mb-3 card">
                     <div class="card-body">
                         <div class="row g-3 mb-3">
@@ -127,9 +91,6 @@
                         <div id="rmd-body"></div>
                     </div>
                 </div>
-            </div>
-            @endif
-        </div>
     </div>
 
     {{-- 先問再做：這顆會把別人的單結案，而且會在支援群組發一則通知 --}}

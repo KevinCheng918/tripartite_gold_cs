@@ -2,7 +2,14 @@
 
 > **狀態：階段 1、2 已完成（2026-12-16，v4.36）。階段 3 抽了 4／5 頁
 > （daily-rate、payment-config、accounts、staff-manage）—— **只剩 station**。
-> 階段 4 做了**人員管理合併**（需求方當天改成先做這個）；出勤與站台金流未動。**
+> 階段 4 做了**人員管理合併**與**出勤管理合併**；⚠ **站台金流合併需求方取消**
+> （「現在的分類挺好的，也不要改到既有功能」）⇒ 階段 4 已結束。**
+
+## 權限設定頁排版（2026-12-16）
+
+- `resources/views/admin/accounts/permissions.blade.php`、`public/css/account-permissions.css` 沿用首頁與五個分區。每個群組自成一列，依實際權限數量決定高度，不使用等高卡片。桌機左側放群組名稱，窄螢幕移到選項上方。
+- `public/js/account-permissions.js` 依畫面可見的勾選框更新總數和各組計數。全選依 `.permission-group` 限定範圍，手動勾選也同步更新按鈕。單一項目直接勾選，表單首尾共用同一個儲存事件。
+- 以模擬帳號和實際權限設定測試三種語系、深淺色與受限指派範圍，攔截送出資料核對勾選項。
 
 ## 需求（2026-12-16）
 
@@ -680,3 +687,90 @@ Controller 一直傳 `true`，但**那個 blade 從來沒有用過它**（查過
 「1 / 1」沒有資訊量。所以 21 張卡只有 18 個計數元素，不是漏掉。
 
 ✅ 實測：5 個分區標題、21 張群組、86 個勾選框、已勾 27 個與 DB 完全一致。
+
+## 階段 4 第 1 步：出勤管理合併（2026-12-16 完成）
+
+打卡報表從「報表」頁搬進「打卡出勤」，跟打卡／我的出勤／補打卡審核
+排在**同一排分頁**。
+
+### ⚠⚠ 不要在外面再包一層 `nav-tabs`
+
+`public/js/attendance.js` **自己就會畫一條分頁列**（`renderPage()`，照權限
+產生打卡／我的出勤／補打卡審核）。外面再包一層會變成巢狀分頁 ——
+使用者要點兩層才找得到東西。
+
+⇒ 正解是**在那條列上加第四顆按鈕**。
+
+### ⚠⚠ 報表那一段的 HTML 要渲染在 `#attendance-app` 外面，再「搬」進去
+
+`renderPage()` 的 `root.innerHTML = html` 會**清空整個容器** ——
+放在裡面的 Blade 內容會被清掉。
+
+所以：blade 把那一段渲染成 `#att-report-block`（預設 `d-none`），
+attendance.js 在 `innerHTML` 之後 `appendChild` 進 `#att-tab-report` 並拿掉
+`d-none`。
+
+⚠⚠ **一定要真的搬進 pane 裡面**，不能留在外面靠 `data-bs-target` 指過去 ——
+Bootstrap 切換分頁時只會把**同一個 `.tab-content` 底下的兄弟 pane** 收起來，
+留在外面的話切到別的分頁時報表不會消失，兩個分頁的內容會疊在一起。
+
+⚠ 搬一次就夠：`renderPage()` 全程只呼叫一次（檔尾），分頁切換走
+`loadTabContent()`，不會重畫。
+
+⚠ 載入順序是穩的：`attendance.js` 是 **IIFE**（當場執行），
+`report.js` 是 `$(function)`（DOM ready 才跑）—— 搬運一定在綁定之前。
+
+### ⚠⚠ `report.js` 有一行沒守衛，會讓整支停掉
+
+```js
+document.getElementById('report-confirm-ok').addEventListener('click', runHandle);
+```
+
+那顆按鈕只在**超時提醒統計**那一段。出勤管理那一頁有 `#report-app` 卻沒有
+這顆 —— 不檢查的話丟 `Cannot read properties of null`，**整支 report.js
+當場停掉，連出勤報表也不會載入**。已加 `if (confirmOk)`。
+
+### ⚠⚠ `activeTab` 要夾到「真的存在的分頁」—— 否則畫面整片空白
+
+`defaultTab` 寫死 `'clock'`。合併之後側邊欄的條件多了 `report.attendance`，
+於是**只有報表權限的主管（他不打卡）點得進這一頁，卻沒有 clock 分頁** ——
+`activeTab` 對不到任何 pane，**分頁列畫得出來、底下什麼都沒有，而且不報錯**。
+
+`localStorage` 記著上次分頁、而權限後來被改掉，也是同一個症狀。
+
+⇒ `clampActiveTab()`：`activeTab` 不在清單裡就退到第一個。
+⚠ 要在組 HTML **之前**夾，夾完才知道哪一個 pane 掛 `show active`。
+
+✅ 七個案例實跑：只有報表權限 → `clock` 夾成 `report`；只有「我的出勤」→
+夾成 `my_records`；localStorage 記著已失去權限的分頁 → 夾回 `clock`；
+管理者／客服正常；沒有任何分頁時不會炸。
+
+### 旗標的語意改了：是「這一頁要不要啟動這一段」
+
+`#report-app` 的 `data-can-attendance` / `data-can-remind` 原本是**權限**，
+現在兩頁各自固定：出勤管理 `attendance=1 remind=0`、報表頁
+`attendance=0 remind=1`。
+
+⚠ 設錯的話 report.js 會去找那一頁根本沒有的 `#att-date-from` / `#rmd-body`。
+
+### 連帶收掉的錯位
+
+- 側邊欄「報表」原本要寫 `request()->routeIs('admin.report.*', 'admin.attendance.detail')`
+  才能讓出勤明細亮在「報表」而不是「打卡出勤」—— **那個 hack 拿掉了**，
+  出勤明細現在本來就歸出勤管理（它是彙總報表列點下去的下一層）
+- 側邊欄「報表」的條件從「兩個權限任一個」收成只看 `report.remind`；
+  `ReportController::index()` 的守衛同步收（只勾 `report.attendance` 的人
+  進來只會看到空殼）
+- ⚠ `ajax-attendance` 那一支**沒有跟著收**，仍掛 `can:report.attendance` ——
+  出勤管理那一頁要打它
+- 交叉連結：報表頁上方一行提示指回出勤管理（需求方 2026-12-16 的決定是
+  「提醒報表先留在團隊管理」，那一頁只剩一種報表，不講的話會以為打卡報表被砍了）
+- 打卡確認 Modal 的「取消／確認」兩處寫死中文改走語系
+
+## ⚠ 站台金流合併取消（需求方 2026-12-16）
+
+> 「我覺得站台金流應該不用做了，我覺得現在的分類挺好的，也不要改到既有功能」
+
+⇒ **階段 4 第 3 步不做**。連帶：station 那 1117 行內嵌 JS 的抽檔
+**不再是必要前置**（它仍然違反 PROMPTS 的「JS 分 `public/js`」，
+但那是獨立的技術債，不要為了它去動補點審核那一頁）。

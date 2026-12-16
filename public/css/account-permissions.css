@@ -43,18 +43,18 @@
 .permission-tools { flex-wrap: wrap; padding-block: .3rem; }
 .permission-back { margin-right: auto; font-size: .875rem; color: var(--perm-muted); text-decoration: none; }
 .permission-back:hover { color: var(--perm-gold); }
-.permission-tools .btn { border-radius: 8px; min-height: 34px; }
+.permission-tools .btn, .permission-footer .btn { border-radius: 8px; min-height: 34px; }
 .permission-total, .permission-count {
     font-size: .78rem;
     font-variant-numeric: tabular-nums;
     color: var(--perm-muted);
     white-space: nowrap;
 }
-.permission-total::before {
-    content: "\\f14a";
-    font-family: "Font Awesome 5 Free";
-    color: var(--perm-gold);
-    margin-right: .35rem;
+.permission-total i { color: var(--perm-gold); margin-right: .25rem; }
+.permission-footer { margin-top: .85rem; text-align: right; }
+[data-theme="dark"] .app-main__inner:has(> #form-permissions) .page-title-subheading {
+    color: #c2c0ba !important;
+    opacity: 1;
 }
 .permission-section { margin-top: .55rem; }
 .permission-section-title {
@@ -153,6 +153,13 @@
     .permission-heading { padding: .4rem .75rem; border-right: 0; }
     .permission-heading h3 { width: auto; flex: 1 1 8rem; }
     .permission-toggle { min-height: 32px; }
-    .permission-options { padding: .35rem; gap: .15rem; }
+    .permission-tools .btn, .permission-footer .btn { min-height: 38px; }
+    .permission-option:only-child { justify-self: stretch; }
+    .permission-options {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+        padding: .35rem;
+        gap: .15rem;
+    }
+    .permission-section-title { margin-top: .8rem; }
     #form-permissions .permission-option { padding: .55rem .45rem; }
 }

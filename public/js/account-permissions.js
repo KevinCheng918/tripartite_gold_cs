@@ -49,6 +49,7 @@ $(function () {
         var $button = $group.find('.js-toggle-all');
 
         $group.find('.permission-count').text(selected + ' / ' + $items.length);
+        if (!$button.length) { return; }
         $button.text($button.data(selected === $items.length ? 'label-none' : 'label-all'));
     }
 
@@ -58,7 +59,7 @@ $(function () {
      * @return {void}
      */
     function updateTotal() {
-        $form.find('.permission-total').text($permissions.filter(':checked').length + ' / ' + $permissions.length);
+        $form.find('.permission-total span').text($permissions.filter(':checked').length + ' / ' + $permissions.length);
     }
 
     $form.find('.permission-group').each(function () { updateGroup($(this)); });

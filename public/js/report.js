@@ -468,7 +468,20 @@ $(function () {
         });
     }
 
-    document.getElementById('report-confirm-ok').addEventListener('click', runHandle);
+    /*
+     * ⚠⚠ **一定要先確認元素存在。**
+     *
+     * 這顆是「標記為已處理」的確認鈕，只出現在**超時提醒統計**那一段。
+     * 2026-12-16 把出勤報表搬到「出勤管理」之後，那一頁有 `#report-app`
+     * 卻沒有這顆按鈕 —— 不檢查的話這一行會丟
+     * `Cannot read properties of null`，**整支 report.js 當場停掉**，
+     * 連出勤報表也一起不會載入。
+     */
+    var confirmOk = document.getElementById('report-confirm-ok');
+
+    if (confirmOk) {
+        confirmOk.addEventListener('click', runHandle);
+    }
 
     // ===== 啟動 =====
 

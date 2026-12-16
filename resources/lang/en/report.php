@@ -14,6 +14,9 @@ return [
     'tab_attendance' => 'Attendance',
     'tab_remind'     => 'Overdue reminders',
 
+    // The attendance report moved away on 2026-12-16 — point people to it
+    'moved_attendance' => 'The attendance report has moved to the Attendance page.',
+
     // Period: pick your own range, with shortcut buttons underneath
     'date_from' => 'From',
     'date_to'   => 'To',

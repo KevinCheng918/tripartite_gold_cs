@@ -82,6 +82,13 @@ return [
     ],
 
     'tab_amend'          => 'Clock Amendment',
+
+    // "Summary report" tab (moved here from the Reports page on 2026-12-16)
+    'tab_report'         => 'Summary Report',
+
+    // Buttons in the clock-in confirmation modal (hardcoded in the blade before 2026-12-16)
+    'action_cancel'      => 'Cancel',
+    'action_confirm'     => 'Confirm',
     'amend_title'        => 'Request Amendment',
     'amend_type_in'      => 'Clock In',
     'amend_type_out'     => 'Clock Out',

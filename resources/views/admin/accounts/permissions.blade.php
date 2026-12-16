@@ -30,7 +30,7 @@
             <a href="{{ route('admin.accounts.index') }}" class="permission-back">
                 <i class="fas fa-arrow-left me-1"></i>{{ trans('account.action_back_to_list') }}
             </a>
-            <span class="permission-total" aria-live="polite"></span>
+            <span class="permission-total" aria-live="polite"><i class="fas fa-check-square"></i> <span></span></span>
             <button type="submit" class="btn btn-primary btn-sm">
                 <i class="fas fa-save me-1"></i>{{ trans('account.perm_save') }}
             </button>
@@ -93,6 +93,12 @@
                 </section>
             @endif
         @endforeach
+
+        <div class="permission-footer">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fas fa-save me-1"></i>{{ trans('account.perm_save') }}
+            </button>
+        </div>
     </form>
 
     {{-- 訊息 Modal --}}

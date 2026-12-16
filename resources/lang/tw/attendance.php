@@ -107,6 +107,23 @@ return [
 
     // 補打卡
     'tab_amend'          => '補打卡審核',
+
+    /*
+     * 「彙總報表」分頁（需求方 2026-12-16 從「報表」頁搬過來）。
+     *
+     * ⚠ 這個分頁的內容是 Blade 渲染、由 `public/js/report.js` 填資料的，
+     * 但**分頁列是 `attendance.js` 畫的**，所以標籤放在這個語系檔
+     * （跟它隔壁那幾個分頁一起），不是放在 `report.php`。
+     */
+    'tab_report'         => '彙總報表',
+
+    /*
+     * 打卡二次確認 Modal 的兩顆按鈕。
+     *
+     * ⚠ 2026-12-16 之前是**寫死在 blade 裡的繁體中文**，切 cn/en 會露餡。
+     */
+    'action_cancel'      => '取消',
+    'action_confirm'     => '確認',
     'amend_title'        => '申請補打卡',
     'amend_type_in'      => '補上班卡',
     'amend_type_out'     => '補下班卡',

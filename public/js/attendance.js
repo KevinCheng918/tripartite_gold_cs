@@ -8,6 +8,19 @@
     var userPermissions = JSON.parse(root.dataset.permissions || '[]');
     var csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
+    /*
+     * 「彙總報表」分頁（需求方 2026-12-16 把報表的出勤那一頁併進來）。
+     *
+     * ⚠⚠ **它的內容不是這一支畫的** —— 那一段是 Blade 渲染好的
+     * （`#att-report-block`，裡面含 `#report-app`），由 `public/js/report.js`
+     * 負責填資料。這裡只負責「在分頁列上多一顆按鈕，並把那個區塊搬進
+     * 對應的 pane」。
+     *
+     * ⚠ 走 `report.attendance` 這個 keyword，不是 `attendance.*` ——
+     * 報表權限本來就獨立（主管看得到彙總、客服只看自己的）。
+     */
+    var canReport = root.dataset.canReport === '1';
+
     function hasPerm(keyword) {
         if (userPermissions.indexOf('all') !== -1) { return true; }
         return userPermissions.indexOf(keyword) !== -1;
@@ -114,15 +127,53 @@
     // ---------------------------------------------------------------
 
     /*
-     * ⚠ 彙總報表那個分頁已經搬到「內務管理 → 報表」（2026-10-11），
-     * 所以管理者的預設分頁也從 'report' 改成 'clock' —— 留著會讓他們
-     * 一進來就看到一個不存在的分頁，然後畫面是空的。
+     * 預設分頁。
+     *
+     * ⚠ 2026-10-11 彙總報表搬去「報表」頁時，這裡從 `'report'` 改成 `'clock'`
+     * —— 2026-12-16 又搬回來了（需求方把報表的出勤那一段併進出勤管理），
+     * 但預設仍然是**打卡**：那是每天要按的，報表是偶爾才看的。
      */
     var defaultTab = 'clock';
     var savedTarget = localStorage.getItem('activeTab:' + location.pathname);
     var activeTab = (savedTarget && savedTarget.indexOf('#att-tab-') === 0)
         ? savedTarget.replace('#att-tab-', '')
         : defaultTab;
+
+    /**
+     * 把 activeTab 夾到「真的存在的分頁」裡
+     *
+     * ⚠⚠ **沒有這一道的話畫面會整片空白。** `activeTab` 可能指向一個
+     * 這個人看不到的分頁：
+     *
+     *   - 預設值寫死 `'clock'`，但**只有報表權限的主管沒有打卡分頁**
+     *     （他不打卡，側邊欄卻看得到這一頁，因為彙總報表在這裡）
+     *   - `localStorage` 記著上次的分頁，而他的權限後來被改掉了
+     *
+     * 兩種情況都是「沒有任何 pane 拿到 `show active`」—— 分頁列畫得出來，
+     * 底下卻什麼都沒有，而且不會報錯。
+     *
+     * @param {Array} tabs
+     * @return {void}
+     */
+    function clampActiveTab(tabs) {
+        if (blankTabs(tabs)) {
+            return;
+        }
+
+        var exists = tabs.some(function (tab) { return tab.key === activeTab; });
+
+        if (!exists) {
+            activeTab = tabs[0].key;
+        }
+    }
+
+    /**
+     * @param {Array} tabs
+     * @return {boolean}
+     */
+    function blankTabs(tabs) {
+        return !tabs || tabs.length === 0;
+    }
 
     function renderPage() {
         var allTabs = [];
@@ -136,8 +187,15 @@
         if (hasPerm('attendance.amend_review')) {
             allTabs.push({ key: 'amend_review', label: '<i class="fas fa-edit me-1"></i>' + (i18n.tab_amend || '補打卡審核') });
         }
+        // ⚠ 排最後：打卡是每天要按的，報表是偶爾才看的
+        if (canReport) {
+            allTabs.push({ key: 'report', label: '<i class="fas fa-chart-bar me-1"></i>' + i18n.tab_report });
+        }
 
         var tabs = allTabs.filter(function (t) { return t; });
+
+        // ⚠ 一定要在組 HTML 之前夾 —— 夾完才知道哪一個 pane 要掛 show active
+        clampActiveTab(tabs);
 
         var html = '<ul class="nav nav-tabs mb-3" role="tablist">';
         tabs.forEach(function (tab, idx) {
@@ -154,6 +212,28 @@
         html += '</div>';
 
         root.innerHTML = html;
+
+        /*
+         * 把 Blade 渲染好的報表區塊搬進「彙總報表」那個 pane。
+         *
+         * ⚠⚠ **一定要在 `root.innerHTML = html` 之後搬。** 那一行會清空整個
+         * `#attendance-app`，先搬進去的話會連同被清掉。
+         *
+         * ⚠⚠ **一定要真的搬進 pane 裡面（而不是留在外面靠 `data-bs-target`
+         * 指過去）。** Bootstrap 切換分頁時，只會把**同一個 `.tab-content`
+         * 底下的兄弟 pane** 收起來 —— 留在外面的話，切到別的分頁時報表不會消失，
+         * 兩個分頁的內容會疊在一起。
+         *
+         * ⚠ `renderPage()` 全程只呼叫一次（檔尾），分頁切換走的是
+         * `loadTabContent()`，不會重畫 —— 所以搬一次就夠。
+         */
+        var reportBlock = document.getElementById('att-report-block');
+        var reportPane = document.getElementById('att-tab-report');
+
+        if (reportBlock && reportPane) {
+            reportPane.appendChild(reportBlock);
+            reportBlock.classList.remove('d-none');
+        }
 
         root.querySelectorAll('[data-bs-toggle="tab"]').forEach(function (btn) {
             btn.addEventListener('shown.bs.tab', function () {

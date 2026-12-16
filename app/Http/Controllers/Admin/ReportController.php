@@ -67,7 +67,18 @@ class ReportController extends Controller
     {
         $user = Auth::user();
 
-        if (blank($user) || (! $user->hasPermission('report.attendance') && ! $user->hasPermission('report.remind'))) {
+        /*
+         * ⚠ 2026-12-16 之後這一頁**只剩「超時提醒統計」** —— 打卡報表搬到
+         * 「出勤管理」了，所以守衛從「兩個權限任一個」收成只看 `report.remind`。
+         *
+         * ⚠ 只勾 `report.attendance` 的人進來只會看到一個空殼（那一段的 DOM
+         * 根本不在這一頁），擋下來比讓他看到空白好 —— 而且頁面上那條提示
+         * 會把他指到出勤管理。
+         *
+         * ⚠ `ajax-attendance` 那一支**沒有跟著收**：它仍然掛
+         * `can:report.attendance`，出勤管理那一頁要打它。
+         */
+        if (blank($user) || ! $user->hasPermission('report.remind')) {
             abort(403);
         }
 
