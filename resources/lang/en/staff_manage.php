@@ -42,6 +42,10 @@ return [
     'field_resigned_at' => 'Resigned on',
     'field_tenure'    => 'Tenure',
     'field_annual_leave' => 'Annual leave',
+
+    // Units for the annual-leave column (added 2026-12-16 when the inline JS was extracted)
+    'unit_hours' => 'hours',
+    'unit_days'  => 'days',
     'field_action'    => 'Actions',
     'field_status'    => 'Status',
     'filter_tenure'   => 'Tenure filter',

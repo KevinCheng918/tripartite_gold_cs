@@ -42,6 +42,10 @@ return [
     'field_resigned_at' => '离职日',
     'field_tenure'    => '年资',
     'field_annual_leave' => '本年度特休',
+
+    // 特休栏位的单位（2026-12-16 抽 JS 时补；原本写死在 blade 里）
+    'unit_hours' => '小时',
+    'unit_days'  => '日',
     'field_action'    => '操作',
     'field_status'    => '状态',
     'filter_tenure'   => '年资筛选',

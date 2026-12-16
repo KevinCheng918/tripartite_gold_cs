@@ -42,6 +42,16 @@ return [
     'field_resigned_at' => '離職日',
     'field_tenure'    => '年資',
     'field_annual_leave' => '本年度特休',
+
+    /*
+     * 特休欄位的單位（2026-12-16 把內嵌 JS 抽到 `public/js/staff-manage.js`
+     * 時補的）—— 原本是寫死在 blade 的 `<script>` 裡的繁體中文。
+     *
+     * ⚠ 前後要留空格由 JS 那邊自己加，這裡只放單位本身 ——
+     * en 的 `hours` 前面要空格、中文不一定要，混在字串裡就改不動。
+     */
+    'unit_hours' => '小時',
+    'unit_days'  => '日',
     'field_action'    => '操作',
     'field_status'    => '狀態',
     'filter_tenure'   => '年資篩選',
