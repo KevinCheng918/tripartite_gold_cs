@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Repositories\LoginLogRepository;
+use Illuminate\Support\Arr;
 
 /**
  * 登入紀錄 Service
@@ -24,28 +25,36 @@ class LoginLogService
      */
     public function record(array $params)
     {
+        /*
+         * ⚠ 三個可能沒有的欄位用 `Arr::get`（預設就是 null）：
+         *   - `user_id`：登入失敗時查無此帳號，根本沒有 id
+         *   - `device`：User-Agent 解析不出來時
+         *   - `fail_reason`：成功登入沒有失敗原因
+         *
+         * ⚠ 另外三個**刻意直接取值**：`account`／`ip`／`is_success` 是
+         * 每一筆都必須有的 —— 漏傳就該在這裡 undefined index 當場炸掉，
+         * 而不是安靜寫進一筆查不出所以然的 null 紀錄。
+         */
         return $this->loginLogRepository->create([
-            'user_id'     => $params['user_id'] ?? null,
+            'user_id'     => Arr::get($params, 'user_id'),
             'account'     => $params['account'],
             'ip'          => $params['ip'],
             'is_success'  => $params['is_success'],
-            'device'      => $params['device'] ?? null,
-            'fail_reason' => $params['fail_reason'] ?? null,
+            'device'      => Arr::get($params, 'device'),
+            'fail_reason' => Arr::get($params, 'fail_reason'),
         ]);
     }
 
-    /**
-     * 分頁查詢登入紀錄
+    /*
+     * ⚠⚠ `list()` 2026-12-16 跟著「全站登入紀錄」那一頁一起移除了。
      *
-     * @param array $params [account, is_success, ip, start_date, end_date, per_page]
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * 它只有 `LoginLogController::ajaxList()` 在呼叫，而那一支（連同那一頁）
+     * 已經拿掉 —— 那一頁的 view 從來就不存在。
+     * 連帶 `LoginLogRepository::paginate()` 也一起移除。
+     *
+     * ⚠ 日後要做「跨帳號查詢」（帳號／IP／日期區間／成功失敗一起篩）
+     * 是**新功能**，到時候重寫一支即可 —— 不要以為把這兩支接回來就有頁面。
      */
-    public function list(array $params)
-    {
-        $perPage = $params['per_page'] ?? config('constants.PAGINATION.DEFAULT');
-
-        return $this->loginLogRepository->paginate($params, $perPage);
-    }
 
     /**
      * 依帳號 ID 分頁查詢登入紀錄

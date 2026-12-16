@@ -1,21 +1,24 @@
 <?php
 
 return [
-    // ⚠ nav_label = the site-wide page (needs permission); my_nav_label = own records in the profile menu
+    /*
+     * ⚠ nav_label = one account's log (the Modal on each row in Personnel);
+     *   my_nav_label = your own records in the profile menu.
+     * ⚠⚠ The site-wide login-log page was removed on 2026-12-16 (its view never
+     *   existed), so there is no "all accounts" view — every label in this file
+     *   belongs to one of those two Modals.
+     * ⚠ Six keys only that page used were dropped (page_title, field_account,
+     *   field_start_date, field_end_date, filter_*).
+     */
     'nav_label'    => 'Login Log',
     'my_nav_label' => 'My Login Log',
 
-    'page_title' => 'Login Log',
-    'subtitle'   => 'View login and failed login records for all accounts',
-
-    'field_account'     => 'Account',
+    'subtitle'          => 'View login and failed login records for all accounts',
     'field_ip'          => 'IP Address',
     'field_is_success'  => 'Result',
     'field_device'      => 'Device',
     'field_fail_reason' => 'Fail Reason',
     'field_created_at'  => 'Login Time',
-    'field_start_date'  => 'Start Date',
-    'field_end_date'    => 'End Date',
 
     'status_success' => 'Success',
     'status_failed'  => 'Failed',
@@ -27,8 +30,4 @@ return [
     'device_desktop' => 'Desktop',
     'device_mobile'  => 'Mobile',
     'device_tablet'  => 'Tablet',
-
-    'filter_all'     => 'All',
-    'filter_success' => 'Success',
-    'filter_failed'  => 'Failed',
 ];

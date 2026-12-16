@@ -819,8 +819,39 @@ Controller 的兩支方法、三語系的權限標籤與群組標籤。
 失敗」）現在沒有入口 —— 那是**新功能**，不是把 keyword 加回來。
 
 ✅ 驗過：`/admin/login-log` 回 **404**（乾淨移除，不是 500）、
-`ajax-my-log` 回 200 且有資料、權限頁從 21 張卡 86+1 個勾選框變成
+`ajax-my-log` 回 200 且有資料、權限頁從 21 張卡 87 個勾選框變成
 **20 張卡 86 個**、DB 已勾的 keyword **零失效**、三語系鍵名一致。
+
+### ⚠ 移除之後往下追出來的死碼鏈（第三步）
+
+移完頁面與權限才發現**整條鏈都只有那一頁在用**：
+
+```
+LoginLogController::ajaxList()  →  LoginLogService::list()  →  LoginLogRepository::paginate()
+        （已移除）                      （2026-12-16 移除）          （2026-12-16 移除）
+```
+
+⚠ 那條鏈**從來沒有真的被執行過**（頁面的 view 不存在）。
+`paginate()` 裡的篩選條件（帳號 like／IP like／成功失敗／日期區間）是寫好的，
+日後做「跨帳號查詢」可以到 git 歷史撈
+（`git show 71bd052^ -- app/Repositories/LoginLogRepository.php`），
+但**不要以為接回來就有頁面可以看**。
+
+### ⚠⚠ 語系檔只能刪「真的沒人用」的那幾個 —— 逐鍵查過
+
+`login_log.php` 原本 22 個鍵。**大多數其實是人員管理那個 Modal 在用**
+（某個帳號的登入紀錄），不是全站頁面專屬的。逐鍵 grep 之後只刪了 **6 個**：
+
+| 刪掉 | 原本用在 |
+|---|---|
+| `page_title`、`field_account`、`field_start_date`、`field_end_date`、`filter_all`、`filter_success`、`filter_failed` | 被移除那一頁的頁首與篩選列 |
+
+⚠ **保留的 15 個都還在用**，其中三個特別容易誤刪：
+`device_desktop`／`device_mobile`／`device_tablet` —— 它們**同時被 Telegram
+登入通知用**（`UserAgentPresenter::parse()` 是唯一產出處，所以兩邊永遠一致）。
+
+✅ 實跑驗過：人員管理頁的 Modal 六個欄名都在、`ajax-my-log` 回 6 筆、
+`UserAgentPresenter::parse()` 三種裝置分別吐「桌機／手機／平板」。
 
 ### ⚠⚠ 「虛擬機」不要改成「虛擬主機」
 

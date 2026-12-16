@@ -21,45 +21,19 @@ class LoginLogRepository
         return LoginLog::create($attributes);
     }
 
-    /**
-     * 分頁查詢登入紀錄
+    /*
+     * ⚠⚠ `paginate()`（跨帳號的多條件篩選）2026-12-16 移除了。
      *
-     * @param array $filters [account, is_success, start_date, end_date]
-     * @param int   $perPage
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * 整條鏈只有「全站登入紀錄」那一頁在用：
+     * `LoginLogController::ajaxList()` → `LoginLogService::list()` → 這一支。
+     * 那一頁的 view `admin.login-log.index` **從來就不存在**，所以整條鏈
+     * 從來沒有真的被執行過。
+     *
+     * ⚠ 日後要做「跨帳號查詢」是**新功能**：篩選條件（帳號 like／IP like／
+     * 成功失敗／日期區間）當時是寫好的，要的話到 git 歷史裡撈
+     * （`git show 71bd052^ -- app/Repositories/LoginLogRepository.php`），
+     * 但**不要以為接回來就有頁面可以看**。
      */
-    public function paginate(array $filters, $perPage = 20)
-    {
-        $query = LoginLog::query()
-            ->select('id', 'user_id', 'account', 'ip', 'is_success', 'device', 'fail_reason', 'created_at');
-
-        $account = Arr::get($filters, 'account');
-        if (filled($account)) {
-            $query->where('account', 'like', "%{$account}%");
-        }
-
-        $isSuccess = Arr::get($filters, 'is_success');
-        if (filled($isSuccess)) {
-            $query->where('is_success', (int) $isSuccess);
-        }
-
-        $ip = Arr::get($filters, 'ip');
-        if (filled($ip)) {
-            $query->where('ip', 'like', "%{$ip}%");
-        }
-
-        $startDate = Arr::get($filters, 'start_date');
-        if (filled($startDate)) {
-            $query->where('created_at', '>=', "{$startDate} 00:00:00");
-        }
-
-        $endDate = Arr::get($filters, 'end_date');
-        if (filled($endDate)) {
-            $query->where('created_at', '<=', "{$endDate} 23:59:59");
-        }
-
-        return $query->orderByDesc('created_at')->paginate($perPage);
-    }
 
     /**
      * 依 user_id 分頁查詢登入紀錄
