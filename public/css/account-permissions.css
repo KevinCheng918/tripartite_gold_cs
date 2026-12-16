@@ -1,0 +1,158 @@
+/* 僅調整權限頁的標題區，保留帳號與暱稱。 */
+.app-main__inner:has(> #form-permissions) > .app-page-title {
+    padding-block: .85rem;
+    margin-bottom: .65rem;
+}
+.app-main__inner:has(> #form-permissions) .page-title-icon {
+    width: 42px;
+    height: 42px;
+    margin-right: .9rem;
+    font-size: 1.2rem;
+    border-radius: 12px;
+}
+
+#form-permissions {
+    --perm-paper: #fff;
+    --perm-rail: #faf9f6;
+    --perm-edge: #e5e3dd;
+    --perm-text: #292923;
+    --perm-muted: #68665e;
+    --perm-gold: #865d08;
+    --perm-on: #fff5d9;
+    --perm-hover: #f2f1ed;
+    container-type: inline-size;
+    padding-bottom: 1.25rem;
+    color: var(--perm-text);
+}
+[data-theme="dark"] #form-permissions {
+    --perm-paper: #1b1b1b;
+    --perm-rail: #212120;
+    --perm-edge: #393833;
+    --perm-text: #f2f0ea;
+    --perm-muted: #bcb9ae;
+    --perm-gold: #f5d073;
+    --perm-on: #3c321d;
+    --perm-hover: #302f2b;
+}
+
+.permission-tools, .permission-heading, .permission-section-title {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+}
+.permission-tools { flex-wrap: wrap; padding-block: .3rem; }
+.permission-back { margin-right: auto; font-size: .875rem; color: var(--perm-muted); text-decoration: none; }
+.permission-back:hover { color: var(--perm-gold); }
+.permission-tools .btn { border-radius: 8px; min-height: 34px; }
+.permission-total, .permission-count {
+    font-size: .78rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--perm-muted);
+    white-space: nowrap;
+}
+.permission-total::before {
+    content: "\\f14a";
+    font-family: "Font Awesome 5 Free";
+    color: var(--perm-gold);
+    margin-right: .35rem;
+}
+.permission-section { margin-top: .55rem; }
+.permission-section-title {
+    margin: 1.1rem 0 .5rem;
+    font-size: .98rem;
+    line-height: 1.4;
+    color: var(--perm-text);
+    font-weight: 700;
+}
+.permission-section-title::before {
+    content: "";
+    background: #d5a431;
+    width: 4px;
+    height: 1em;
+    border-radius: 3px;
+}
+.permission-list {
+    border-radius: 12px;
+    border: 1px solid var(--perm-edge);
+    background: var(--perm-paper);
+    overflow: hidden;
+}
+.permission-group {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+}
+.permission-group + .permission-group { border-top: 1px solid var(--perm-edge); }
+.permission-heading {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: .1rem .6rem;
+    padding: .65rem .85rem;
+    background: var(--perm-rail);
+    border-right: 1px solid var(--perm-edge);
+}
+.permission-heading h3 {
+    width: 100%;
+    margin: 0;
+    font-weight: 650;
+    font-size: .92rem;
+    line-height: 1.5;
+    color: var(--perm-text);
+}
+.permission-heading h3:only-child { align-self: center; margin-block: auto; }
+.permission-toggle {
+    color: var(--perm-gold);
+    font-weight: 600;
+    font-size: .8125rem;
+    padding: .12rem 0;
+    border: 0;
+    background: transparent;
+}
+.permission-toggle:hover { text-decoration: underline; }
+.permission-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    align-content: center;
+    gap: .2rem .5rem;
+    padding: .45rem .65rem;
+}
+#form-permissions .permission-option {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    margin: 0;
+    padding: .4rem .5rem;
+    border-radius: 7px;
+    cursor: pointer;
+    color: var(--perm-text) !important;
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.permission-option:only-child { grid-column: 1 / -1; justify-self: start; }
+.permission-option .form-check-input {
+    flex: none;
+    margin: .18rem 0 0;
+    width: 1rem;
+    height: 1rem;
+    cursor: pointer;
+}
+.permission-option:hover { background: var(--perm-hover); }
+#form-permissions .permission-option:has(:checked) {
+    color: var(--perm-gold) !important;
+    background: var(--perm-on);
+    font-weight: 500;
+}
+.permission-option:has(:focus-visible), .permission-toggle:focus-visible {
+    outline: 2px solid var(--perm-gold);
+    outline-offset: 1px;
+}
+
+@container (max-width: 720px) {
+    .permission-group { grid-template-columns: minmax(0, 1fr); }
+    .permission-heading { padding: .4rem .75rem; border-right: 0; }
+    .permission-heading h3 { width: auto; flex: 1 1 8rem; }
+    .permission-toggle { min-height: 32px; }
+    .permission-options { padding: .35rem; gap: .15rem; }
+    #form-permissions .permission-option { padding: .55rem .45rem; }
+}

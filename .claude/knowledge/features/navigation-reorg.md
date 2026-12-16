@@ -647,3 +647,36 @@ JS 只 `replace` 不拼路徑。
   要加 `(array)`（送 null 時 `Arr::get` 回 null，`array_map` 會丟 TypeError ——
   `??` 的舊寫法剛好繞過了）
   ✅ 七種 per_page 與三種 project_ids 輸入實跑比對過新舊行為
+
+## 稽核補修（2026-12-16，PROMPTS 自我檢核抓到的）
+
+### `$accounts` 的預設值給空的分頁物件
+
+合併後帳號那一側沒權限就不查，原本預設給 `collect()`。改成
+`new LengthAwarePaginator([], 0, ...)` —— 有權限時它是 `LengthAwarePaginator`，
+給 `Collection` 等於同一個變數有兩種型別。
+
+⚠ **這不是在修 bug。** 我一度在註解裡寫「`collect()` 會炸在 `->links()`」，
+**那是錯的** —— partial 裡本來就有
+`@if($accounts instanceof LengthAwarePaginator && $accounts->hasPages())`
+擋著（實測 `collect()` 確實不會炸）。改的是型別一致，
+讓讀的人不必回頭確認「這裡到底會是哪一種」。
+
+### 拿掉白傳的 `canViewConsumable`
+
+Controller 一直傳 `true`，但**那個 blade 從來沒有用過它**（查過 git 歷史，
+合併前的 `staff-manage/index.blade.php` 也沒有）。消耗品分頁對「進得來的人」
+一律顯示，條件就是 `index()` 開頭那一道三選一。
+
+### 需求方手改的權限頁版面（2026-12-16）
+
+需求方把那一頁改成分區式版面：新增 `public/css/account-permissions.css`、
+工具列（返回／總計／儲存）、每一張卡的「已勾 / 總數」與全頁總計。
+
+⚠ **blade 用 `filemtime(public_path(...))` 讀那支 CSS** —— 檔案不在會直接 fatal，
+不是靜靜地沒有樣式。搬檔或改名時要一起改。
+
+⚠ 只有一個 keyword 的群組**不顯示計數**（`@if(count(...) > 1)`）——
+「1 / 1」沒有資訊量。所以 21 張卡只有 18 個計數元素，不是漏掉。
+
+✅ 實測：5 個分區標題、21 張群組、86 個勾選框、已勾 27 個與 DB 完全一致。

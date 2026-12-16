@@ -14,6 +14,7 @@ use App\Http\Resources\LoginLogResource;
 use App\Models\User;
 use App\Repositories\ProjectRepository;
 use App\Services\AccountService;
+use Illuminate\Pagination\LengthAwarePaginator;
 use App\Services\LoginLogService;
 use App\Services\PermissionMapService;
 use App\Services\TelegramBindService;
@@ -84,10 +85,16 @@ class AccountController extends Controller
         /*
          * 帳號那一側沒權限就整個不查 —— 短路在查詢之前（`PROMPTS.md` 第 2 節）。
          *
-         * ⚠ 三個值都要給預設，blade 一律拿得到：`$accounts` 是分頁物件，
-         * 少給的話 `@forelse` 會炸在「不是可迭代的東西」而不是印空清單。
+         * ⚠ `$accounts` 的預設值給**空的分頁物件**而不是 `collect()`：
+         * 有權限時它是 `LengthAwarePaginator`，沒權限時給個 `Collection`
+         * 等於同一個變數有兩種型別，而那正是 partial 裡那一行
+         * `@if($accounts instanceof LengthAwarePaginator && ...)` 存在的原因。
+         *
+         * ⚠ **這不是在修 bug** —— 那個 `instanceof` 本來就擋住了，
+         * `collect()` 不會炸（實測過）。只是型別一致之後，
+         * 讀的人不必回頭確認「這裡到底會是哪一種」。
          */
-        $accounts = collect();
+        $accounts = new LengthAwarePaginator([], 0, (int) config('constants.PAGINATION.DEFAULT', 10));
         $accountStats = [];
         $projects = collect();
 
@@ -109,11 +116,15 @@ class AccountController extends Controller
             'accountStats'      => $accountStats,
             'projects'          => $projects,
             // 員工資料／設備分頁要的人員清單（沒權限就不查）
-            'staffList'         => $canViewStaff ? $this->accountService->staffListWithDetail() : collect(),
-            'canViewAccount'    => $canViewAccount,
-            'canViewStaff'      => $canViewStaff,
-            'canViewConsumable' => true,
-            'activeTab'         => $this->resolveTab(Arr::get($params, 'tab'), $canViewAccount, $canViewStaff),
+            'staffList'      => $canViewStaff ? $this->accountService->staffListWithDetail() : collect(),
+            'canViewAccount' => $canViewAccount,
+            'canViewStaff'   => $canViewStaff,
+            /*
+             * ⚠ 刻意**沒有** `canViewConsumable` —— 合併前 `StaffManageController`
+             * 一直在傳 `true`，但**那個 blade 從來沒有用過它**（查過 git 歷史）。
+             * 消耗品分頁對「進得來的人」一律顯示，條件就是 `index()` 開頭那一道。
+             */
+            'activeTab'      => $this->resolveTab(Arr::get($params, 'tab'), $canViewAccount, $canViewStaff),
         ]);
     }
 

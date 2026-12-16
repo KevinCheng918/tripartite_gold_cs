@@ -9,7 +9,7 @@
     {{--
         權限設定頁（需求方 2026-12-16 重整）
 
-        ⚠⚠ **卡片照「分區」分組，分區就是側邊欄的那 5 群。**
+        ⚠⚠ **權限列照「分區」分組，分區就是側邊欄的那 5 群。**
         重整前是 21 張卡平鋪在一個 row 裡 —— 管理者在「勾權限」與「用功能」
         兩個地方看到完全不同的組織方式，而那兩套分類沒有任何對應關係。
 
@@ -23,13 +23,19 @@
         詳見 .claude/knowledge/features/navigation-reorg.md
     --}}
 
-    <div class="mb-3">
-        <a href="{{ route('admin.accounts.index') }}" class="btn btn-outline-secondary btn-sm">
-            <i class="fas fa-arrow-left me-1"></i>{{ trans('account.action_back_to_list') }}
-        </a>
-    </div>
+    <link rel="stylesheet" href="{{ asset('css/account-permissions.css') }}?v={{ filemtime(public_path('css/account-permissions.css')) }}">
 
     <form id="form-permissions" data-save-url="{{ route('admin.accounts.ajax-assign-permissions', $targetUser->id) }}">
+        <div class="permission-tools">
+            <a href="{{ route('admin.accounts.index') }}" class="permission-back">
+                <i class="fas fa-arrow-left me-1"></i>{{ trans('account.action_back_to_list') }}
+            </a>
+            <span class="permission-total" aria-live="polite"></span>
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fas fa-save me-1"></i>{{ trans('account.perm_save') }}
+            </button>
+        </div>
+
         @foreach($permissionMap as $section)
             @php
                 /*
@@ -51,49 +57,42 @@
             @endphp
 
             @if(filled($visibleGroups))
-                @if(filled($section['label']))
-                <h6 class="text-muted text-uppercase mt-4 mb-2" style="font-size:0.75rem;letter-spacing:0.05em">
-                    {{ $section['label'] }}
-                </h6>
-                @endif
+                <section class="permission-section">
+                    @if(filled($section['label']))
+                        <h2 class="permission-section-title">{{ $section['label'] }}</h2>
+                    @endif
 
-                <div class="row">
-                @foreach($visibleGroups as $group)
-                    <div class="col-md-4 mb-3">
-                        <div class="main-card card h-100">
-                            <div class="card-header py-2 d-flex justify-content-between align-items-center">
-                                <strong style="font-size:0.875rem">{{ $group['label'] }}</strong>
-                                <button type="button" class="btn btn-sm btn-outline-secondary js-toggle-all"
-                                        data-label-all="{{ trans('account.perm_select_all') }}"
-                                        data-label-none="{{ trans('account.perm_select_none') }}"
-                                        style="font-size:0.75rem;padding:0.15rem 0.5rem">{{ trans('account.perm_select_all') }}</button>
-                            </div>
-                            <div class="card-body py-1">
-                                @foreach($group['keywords'] as $item)
-                                    <div class="form-check" style="margin-bottom:0.15rem">
-                                        <input class="form-check-input" type="checkbox"
-                                               name="permissions[]"
-                                               value="{{ $item['keyword'] }}"
-                                               id="perm-{{ $item['keyword'] }}"
-                                               {{ in_array($item['keyword'], $currentKeywords, true) ? 'checked' : '' }}>
-                                        <label class="form-check-label" for="perm-{{ $item['keyword'] }}" style="font-size:0.8125rem">
-                                            {{ $item['label'] }}
+                    <div class="permission-list">
+                        @foreach($visibleGroups as $group)
+                            <div class="permission-group" role="group"
+                                 aria-labelledby="permission-name-{{ $loop->parent->index }}-{{ $loop->index }}">
+                                <div class="permission-heading">
+                                    <h3 id="permission-name-{{ $loop->parent->index }}-{{ $loop->index }}">{{ $group['label'] }}</h3>
+                                    @if(count($group['keywords']) > 1)
+                                        <span class="permission-count"></span>
+                                        <button type="button" class="permission-toggle js-toggle-all"
+                                                data-label-all="{{ trans('account.perm_select_all') }}"
+                                                data-label-none="{{ trans('account.perm_select_none') }}">
+                                            {{ trans('account.perm_select_all') }}
+                                        </button>
+                                    @endif
+                                </div>
+                                <div class="permission-options">
+                                    @foreach($group['keywords'] as $item)
+                                        <label class="permission-option" for="perm-{{ $item['keyword'] }}">
+                                            <input class="form-check-input" type="checkbox" name="permissions[]"
+                                                   value="{{ $item['keyword'] }}" id="perm-{{ $item['keyword'] }}"
+                                                   {{ in_array($item['keyword'], $currentKeywords, true) ? 'checked' : '' }}>
+                                            <span>{{ $item['label'] }}</span>
                                         </label>
-                                    </div>
-                                @endforeach
+                                    @endforeach
+                                </div>
                             </div>
-                        </div>
+                        @endforeach
                     </div>
-                @endforeach
-                </div>
+                </section>
             @endif
         @endforeach
-
-        <div class="text-end mb-4">
-            <button type="submit" class="btn btn-primary">
-                <i class="fas fa-save me-1"></i>{{ trans('account.perm_save') }}
-            </button>
-        </div>
     </form>
 
     {{-- 訊息 Modal --}}

@@ -29,18 +29,52 @@ $(function () {
     }
 
     /*
-     * 卡片的全選／取消全選。
-     *
-     * ⚠ 判準是「這張卡是不是已經全勾了」而不是記一個開關狀態 ——
-     * 使用者手動取消其中一個之後，按鈕該變回「全選」。
+     * ⚠ 整份表單的勾選框只抓一次 —— 這一頁有 86 個，
+     * 每次改動都重查一次 DOM 會讓「全選」那一下明顯頓一拍。
      */
-    $('.js-toggle-all').on('click', function () {
-        var $button = $(this);
-        var $checkboxes = $button.closest('.card').find('input[type="checkbox"]');
-        var allChecked = $checkboxes.length === $checkboxes.filter(':checked').length;
+    var $permissions = $form.find('input[name="permissions[]"]');
 
-        $checkboxes.prop('checked', !allChecked);
-        $button.text(allChecked ? $button.data('label-all') : $button.data('label-none'));
+    /**
+     * 更新一張卡片的「已勾 / 總數」與全選按鈕的文字
+     *
+     * ⚠ 按鈕文字看的是「這張卡是不是已經全勾了」而不是記一個開關狀態 ——
+     * 使用者手動取消其中一個之後，按鈕該變回「全選」。
+     *
+     * @param {jQuery} $group 一張 `.permission-group`
+     * @return {void}
+     */
+    function updateGroup($group) {
+        var $items = $group.find('input[type="checkbox"]');
+        var selected = $items.filter(':checked').length;
+        var $button = $group.find('.js-toggle-all');
+
+        $group.find('.permission-count').text(selected + ' / ' + $items.length);
+        $button.text($button.data(selected === $items.length ? 'label-none' : 'label-all'));
+    }
+
+    /**
+     * 更新工具列上的全頁總計
+     *
+     * @return {void}
+     */
+    function updateTotal() {
+        $form.find('.permission-total').text($permissions.filter(':checked').length + ' / ' + $permissions.length);
+    }
+
+    $form.find('.permission-group').each(function () { updateGroup($(this)); });
+    updateTotal();
+
+    $form.on('change', 'input[type="checkbox"]', function () {
+        updateGroup($(this).closest('.permission-group'));
+        updateTotal();
+    });
+
+    $form.on('click', '.js-toggle-all', function () {
+        var $group = $(this).closest('.permission-group');
+        var $items = $group.find('input[type="checkbox"]');
+        $items.prop('checked', $items.is(':not(:checked)'));
+        updateGroup($group);
+        updateTotal();
     });
 
     $form.on('submit', function (e) {
@@ -48,7 +82,7 @@ $(function () {
 
         var keywords = [];
 
-        $('input[name="permissions[]"]:checked').each(function () {
+        $permissions.filter(':checked').each(function () {
             keywords.push($(this).val());
         });
 
