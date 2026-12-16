@@ -474,3 +474,60 @@ var otherLabel = (isAdd ? '加點' : '扣點') + '（...）';
   （`JSON.parse(root.dataset.i18n)`）—— 44 個字串不要變成 44 個 data 屬性
 - 先補 44×3 ＝ **132 筆語系**，再動 JS
 - 補點那幾條流程要逐條實跑（申請／通過／拒絕／同步／偵測群組）
+
+## 四題裁示的執行結果（2026-12-16）
+
+| 題目 | 決定 | 狀態 |
+|---|---|---|
+| 階段 3 剩下三頁 | **先抽 accounts ＋ staff-manage**，station 單獨做 | ✅ 做完 |
+| `public/js/station.js` | **刪掉** | ✅ 刪了 |
+| `ajax-permission-map` | **拿掉** | ✅ 拿掉了 |
+| 階段 4 合併順序 | **出勤 → 人員 → 站台金流** | ⬜ 未動工 |
+
+### 抽檔的兩個做法要點
+
+**逐行原樣搬，再只改 Blade 那幾行。** 706 行手抄一定會抄錯，所以先把
+`<script>` 區塊**原封不動**複製成新檔，再用 Edit 改掉 `@json`／`{{ }}`／`@if`
+那幾處 —— 然後 `diff` 原檔與新檔，**確認差異只落在預期的那幾類**。
+staff-manage 的 diff 只有 4 處、accounts 24 移除／32 新增，都對得上。
+
+**i18n 怎麼帶：看文案來自幾個語系檔。**
+
+| | 做法 |
+|---|---|
+| staff-manage | `data-i18n` ＝ **整包 `trans('staff_manage')`**（用到數十個鍵，而且全在同一個檔）|
+| accounts | `data-i18n` ＝ **在 blade 明列的 18 鍵物件**（文案橫跨 `account`／`login_log`／`common` 三個檔）|
+| daily-rate / payment-config | 每一句一個 `data-msg-*`（只有 3～5 句）|
+
+⚠⚠ **布林值一律用 `1`／`0`，不要用 `true`／`false` 字串**：jQuery 的
+`.data()` 會把 `"false"` 讀成**字串**，而那是 truthy —— 少一個比較
+就等於全部放行。staff-manage 的 `can-edit`／`can-view-staff` 都踩在這條上。
+
+⚠ 帶 id 的網址用 **`__ID__` 佔位字串**（`route(..., ['x' => '__ID__'])`），
+JS 只 `replace` 不拼路徑。
+
+⚠ 每一支開頭都要有「設定元素不存在就 `return`」的守衛 ——
+這些 JS 會被其他頁面誤載（`@section('scripts')` 寫錯就會）。
+
+### ⚠ 拿掉 `ajax-permission-map` 連帶的事
+
+`PermissionMapService::getGroupedKeywordsWithLabels()` **只有那支 API 在用**
+⇒ 收成 private 的 `groupWithLabels()`，而 `getSectionedKeywordsWithLabels()`
+原本「先組一份扁平清單、再回頭用 `group` 鍵去 config 查 `section`」的繞路
+也一併改成直接跑 config（那個繞路本來就只是為了共用那支公開方法）。
+
+✅ 驗過：keyword 86 → 86、21 個群組、6 個分區、勾選框 86 個、
+路由已移除、零殘留引用。
+
+### 全站內嵌 JS 的現況（抽完 4 頁之後）
+
+| 頁面 | 內嵌 JS | 備註 |
+|---|---|---|
+| task-board | 2816 行 | 最大的一塊，不在這次範圍 |
+| vm | 1258 行 | |
+| telegram-broadcast | 1242 行 | |
+| **station** | **1118 行** | ⬜ 階段 4 第 3 步要用，44 個字串嵌在 HTML 裡 |
+| finance | 370 行 | |
+| dashboard | 147 行 | |
+
+已抽完：daily-rate、payment-config、accounts、staff-manage。
