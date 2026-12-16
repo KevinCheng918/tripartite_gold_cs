@@ -69,32 +69,35 @@ class PermissionMapService
     }
 
     /**
-     * 取得分組的權限關鍵字（含翻譯後的 label），供前端權限設定 UI 使用
+     * 一個群組的 keyword 加上翻譯後的 label
      *
-     * @return array<array{group: string, label: string, keywords: array<array{keyword: string, label: string}>}>
+     * ⚠ 2026-12-16 之前這是一支公開的 `getGroupedKeywordsWithLabels()`，
+     * 回傳**扁平的群組清單**給 `ajax-permission-map` 那支 API 用 ——
+     * 而那支 API **前端從來沒有任何地方在打**，已經一併拿掉
+     * （同 commit `b21aa8a` 的前例）。
+     *
+     * 現在只剩分區版本在用，所以收成 private。
+     *
+     * @param string $groupKey
+     * @param array  $group
+     * @return array{group: string, label: string, keywords: array<array{keyword: string, label: string}>}
      */
-    public function getGroupedKeywordsWithLabels()
+    private function groupWithLabels($groupKey, array $group)
     {
-        $result = [];
+        $keywords = [];
 
-        foreach ($this->getGroupedKeywords() as $groupKey => $group) {
-            $keywords = [];
-
-            foreach ($group['keywords'] as $keyword => $langKey) {
-                $keywords[] = [
-                    'keyword' => $keyword,
-                    'label' => trans($langKey),
-                ];
-            }
-
-            $result[] = [
-                'group' => $groupKey,
-                'label' => trans($group['label']),
-                'keywords' => $keywords,
+        foreach ($group['keywords'] as $keyword => $langKey) {
+            $keywords[] = [
+                'keyword' => $keyword,
+                'label' => trans($langKey),
             ];
         }
 
-        return $result;
+        return [
+            'group' => $groupKey,
+            'label' => trans($group['label']),
+            'keywords' => $keywords,
+        ];
     }
 
     /**
@@ -117,14 +120,15 @@ class PermissionMapService
     {
         $bySection = [];
 
-        foreach ($this->getGroupedKeywordsWithLabels() as $group) {
-            $section = (string) Arr::get(
-                $this->getGroupedKeywords(),
-                "{$group['group']}.section",
-                ''
-            );
+        /*
+         * ⚠ 直接跑 config 而不是先組一份扁平清單再回頭查 section ——
+         * 原本那樣寫是因為有一支公開的扁平方法要共用，而那支（連同只有它在用的
+         * `ajax-permission-map` API）已經在 2026-12-16 拿掉了。
+         */
+        foreach ($this->getGroupedKeywords() as $groupKey => $group) {
+            $section = (string) Arr::get($group, 'section', '');
 
-            $bySection[$section][] = $group;
+            $bySection[$section][] = $this->groupWithLabels($groupKey, $group);
         }
 
         $result = [];

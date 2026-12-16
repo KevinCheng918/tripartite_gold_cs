@@ -243,16 +243,6 @@ class AccountController extends Controller
     }
 
     /**
-     * Ajax 取得權限地圖（分組 + 翻譯後的 label）
-     *
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function ajaxPermissionMap()
-    {
-        return response()->json($this->permissionMapService->getGroupedKeywordsWithLabels());
-    }
-
-    /**
      * Ajax 新增帳號
      *
      * @param StoreAccountRequest $request
