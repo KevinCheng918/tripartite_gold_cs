@@ -71,8 +71,17 @@ class ShiftChangeReportService
     /**
      * 報表頁要的整包資料
      *
+     * ⚠ `summary` 與那三份明細的**口徑刻意不同**（需求方 2026-12-16 裁示）：
+     * 彙總只算已核准，明細連待審核與已拒絕都列。兩邊的數字對不起來是正常的。
+     *
      * @param array $range start / end（都是 Y-m-d）
-     * @return array range / summary / leaves / covers / swaps
+     * @return array{
+     *     range: array{start: string, end: string},
+     *     summary: array<array{user_id: int, name: string, leave_days: float, leave_hours: float, cover_requested: int, cover_served: int, swap_started: int, swap_received: int}>,
+     *     leaves: array<array{id: int, start_date: string, end_date: string, user: string, type: string, is_full_day: bool, minutes: int, status: int, reviewer: string|null}>,
+     *     covers: array<array{id: int, date: string|null, requester: string, cover_user: string, status: int}>,
+     *     swaps: array<array{id: int, requester: string, target: string, from_date: string|null, to_date: string|null, status: int}>
+     * }
      */
     public function forPage(array $range)
     {

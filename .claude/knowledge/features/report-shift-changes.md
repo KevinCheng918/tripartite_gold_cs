@@ -215,6 +215,37 @@ dev 庫三張表都是空的，所以照 [[leave-cancel]] 當初的做法在
 口徑一致性那一條**空跑過**（dev 沒有真實資料可比），所以
 **上線後要拿同一個區間比對兩個分頁的請假天數**。
 
+## PROMPTS 稽核補修（2026-12-16）
+
+### ⚠⚠ 明細的日期欄只印了起始日
+
+`renderShiftChange()` 的請假列原本只印 `r.start_date` —— 旁邊寫著「4 天」
+卻**看不出來請到哪一天**，而跨月的假（12/30～1/2）正是最需要看清楚的那種。
+⇒ 訖日不同時印成 `起 ～ 訖`。
+
+✅ 四種情況實跑：單日（不會印成「X ～ X」）、跨日、跨月、`end_date` 是 null。
+
+### `forPage()` 的巢狀陣列補上 `array{}` 形狀
+
+`PROMPTS.md`「複雜陣列或不明確型別**必須**補齊」。原本只寫
+`@return array range / summary / leaves / covers / swaps`，讀的人得翻四個
+private 方法才知道每一筆長什麼樣。
+
+### 兩條已核對、確認不必補的
+
+| 規則 | 結論 |
+|---|---|
+| 有 Request → 補 `config/rules.php` | ✓ 沿用的 `ShowReportRequest` 本來就讀 `rules.REPORT_RANGE_MAX_DAYS`（期間天數上限），不必新增 |
+| 有 Response → 補 `app/Http/Resources/*` | ✓ **不補**。Resource 是包 Eloquent 模型用的，報表回的是**計算出來的彙總陣列**；同一個 Controller 既有的 `ajaxAttendance`／`ajaxRemind` 也都是 `response()->json($array)`，這支跟它們一致 |
+
+### ⚠ 既有待辦（不在本次範圍）
+
+`ShiftSwap` 的 `requesterAssignment`／`targetAssignment` 關聯**本身沒有
+`select()`**，所以 eager load 時那兩趟是 `select * from shift_assignments`。
+
+改它要逐欄比對 `ShiftAssignmentResource`（換班頁靠它輸出），**猜錯會讓某個
+欄位安靜變 null** —— 需要單獨一次、把所有消費端都看過的改動。
+
 ## 待辦
 
 - [ ] `php artisan optimize`（改了 `routes/` 與 `config/permissionMap.php`）

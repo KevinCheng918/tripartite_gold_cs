@@ -283,7 +283,14 @@ $(function () {
 
         (body.leaves || []).forEach(function (r) {
             detail.push({
-                date: r.start_date,
+                /*
+                 * ⚠ 跨日的假要把**訖日一起印**：只印 `start_date` 的話，
+                 * 旁邊寫著「4 天」卻看不出來是請到哪一天 ——
+                 * 而跨月的假（12/30～1/2）正是最需要看清楚的那種。
+                 */
+                date: r.end_date && r.end_date !== r.start_date
+                    ? (r.start_date + ' ～ ' + r.end_date)
+                    : r.start_date,
                 sort: r.start_date + '-1-' + r.id,
                 kind: i18n.sc_kind_leave,
                 who: r.user,
