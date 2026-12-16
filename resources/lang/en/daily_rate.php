@@ -1,8 +1,10 @@
 <?php
 
 return [
-    'nav_label'  => 'Daily Rate',
-    'page_title' => 'Daily Rate',
+    // ⚠ Sidebar reads "Quoted Rate" (renamed 2026-12-16): the point is deciding today's customer-facing quote
+    'nav_label'  => 'Quoted Rate',
+    // ⚠ Changed together with nav_label, otherwise the page header contradicts the menu
+    'page_title' => 'Quoted Rate',
     'subtitle'   => 'Posted to the internal support group at 09:00 daily; a teammate replies to set the customer-facing rate',
 
     'today_title'    => "Today's Rate",

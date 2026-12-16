@@ -1,6 +1,7 @@
 <?php
 
 return [
+    // ⚠⚠ Do not rename to "Virtual Hosts": the AWS machines are ours and stations rent them from us (reverted 2026-12-16)
     'nav_label'     => 'VM Management',
     'page_title'    => 'VM Management',
     'subtitle'      => 'Virtual Machines & Billing',

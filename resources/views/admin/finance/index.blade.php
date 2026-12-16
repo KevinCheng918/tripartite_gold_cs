@@ -1,8 +1,12 @@
 @extends('layouts.app')
 
-@section('title', '財務管理')
+{{-- ⚠ 跟側邊欄的 `sidebar.item_finance` 一起改（需求方 2026-12-16）——
+     只改選單的話，點進去的標題會對不上。
+     ⚠ 這一頁**整頁文字都還寫死在 blade 裡**（沒有自己的語系檔），
+     所以標題也寫在這裡；那是獨立的技術債，不在這次範圍。 --}}
+@section('title', '財務收支')
 @section('icon', 'calculator')
-@section('subtitle', '每月財務記錄總覽')
+@section('subtitle', '每月收支明細與請款狀態')
 
 @section('content')
 

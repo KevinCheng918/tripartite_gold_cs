@@ -7,9 +7,10 @@
  */
 
 return [
-    'nav_label'  => 'Reports',
-    'page_title' => 'Reports',
-    'subtitle'   => 'Attendance report, overdue reminder summary',
+    // ⚠⚠ nav_label and page_title must change together, or the page header contradicts the menu (2026-12-16)
+    'nav_label'  => 'Team Stats',
+    'page_title' => 'Team Stats',
+    'subtitle'   => 'Attendance, leave & shift changes, overdue reminders',
 
     'tab_attendance' => 'Attendance',
     'tab_remind'     => 'Overdue reminders',

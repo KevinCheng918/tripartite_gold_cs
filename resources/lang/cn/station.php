@@ -1,9 +1,11 @@
 <?php
 
 return [
-    'nav_label'        => '站台列表',
-    'page_title'       => '站台管理',
-    'subtitle'         => '客人站台清单',
+    // ⚠ 侧边栏叫「站台与点数」（2026-12-16 改名）：那一页含站台清单与补点纪录
+    'nav_label'        => '站台与点数',
+    // ⚠ 跟 nav_label 一起改，否则点进去的标题会对不上
+    'page_title'       => '站台与点数',
+    'subtitle'         => '客人站台清单与补点纪录',
     'section_label'    => '站台管理',
     'field_name'       => '站台名称',
     'field_domain'     => '域名',

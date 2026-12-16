@@ -16,6 +16,6 @@ return [
     'group_ops'    => 'Operations',
     'group_system' => 'System Settings',
 
-    // ⚠ Finance has no language file of its own yet
-    'item_finance' => 'Finance',
+    // ⚠ Finance has no language file of its own yet. Renamed 2026-12-16 to say what the page holds
+    'item_finance' => 'Income & Expenses',
 ];

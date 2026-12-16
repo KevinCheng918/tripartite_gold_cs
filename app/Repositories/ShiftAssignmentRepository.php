@@ -382,8 +382,22 @@ class ShiftAssignmentRepository
             $query->whereBetween('date', [$dateFrom, $dateTo]);
         };
 
+        /*
+         * ⚠ 欄位要明寫（`PROMPTS.md` 第 2 節禁止 `SELECT *`）。
+         *   兩個 `*_assignment_id` 是 eager loading 把關聯配回來的依據，
+         *   少了它們那兩個關聯會全部是 null，而且不報錯。
+         *
+         * ⚠ 關聯**不要帶 `.shift`**：報表只用到 assignment 的 `date`，
+         *   班別名稱一個字都沒用到 —— 多撈一層是白跑一趟查詢。
+         *   （`findSwap()` 需要 `.shift` 是因為那邊要顯示班別，不要照抄。）
+         */
         return ShiftSwap::query()
-            ->with(['requester', 'target', 'requesterAssignment.shift', 'targetAssignment.shift'])
+            ->select([
+                'id', 'requester_id', 'target_id',
+                'requester_assignment_id', 'target_assignment_id',
+                'status',
+            ])
+            ->with(['requester', 'target', 'requesterAssignment', 'targetAssignment'])
             ->where(function ($query) use ($inRange) {
                 $query->whereHas('requesterAssignment', $inRange)
                     ->orWhereHas('targetAssignment', $inRange);

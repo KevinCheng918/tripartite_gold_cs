@@ -1,9 +1,11 @@
 <?php
 
 return [
-    'nav_label'        => 'Stations',
-    'page_title'       => 'Station Management',
-    'subtitle'         => 'Client station list',
+    // ⚠ Sidebar reads "Stations & Credits" (renamed 2026-12-16): the page holds both the station list and topup records
+    'nav_label'        => 'Stations & Credits',
+    // ⚠ Changed together with nav_label, otherwise the page header contradicts the menu
+    'page_title'       => 'Stations & Credits',
+    'subtitle'         => 'Client station list and credit topup records',
     'section_label'    => 'Station Management',
     'field_name'       => 'Station Name',
     'field_domain'     => 'Domain',

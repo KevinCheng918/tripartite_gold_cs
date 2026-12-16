@@ -7,9 +7,10 @@
  */
 
 return [
-    'nav_label'  => '报表',
-    'page_title' => '报表',
-    'subtitle'   => '打卡报表、超时提醒统计',
+    // ⚠⚠ nav_label 与 page_title 要一起改，否则点进去会看到另一个名字（2026-12-16）
+    'nav_label'  => '团队统计',
+    'page_title' => '团队统计',
+    'subtitle'   => '打卡报表、请假与异动、超时提醒统计',
 
     'tab_attendance' => '打卡报表',
     'tab_remind'     => '超时提醒统计',

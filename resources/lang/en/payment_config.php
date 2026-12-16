@@ -1,8 +1,10 @@
 <?php
 
 return [
-    'nav_label'   => 'Payment Config',
-    'page_title'  => 'Payment Config',
+    // ⚠ Sidebar reads "Payment Info" (renamed 2026-12-16): it holds the info and message templates sent to customers
+    'nav_label'   => 'Payment Info',
+    // ⚠ Changed together with nav_label, otherwise the page header contradicts the menu
+    'page_title'  => 'Payment Info',
     'subtitle'    => 'Configure payment info & templates per system',
 
     'field_system'     => 'System',
