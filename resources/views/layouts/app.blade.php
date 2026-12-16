@@ -264,19 +264,13 @@
                                 永遠為真的條件。
                             --}}
                             <li class="app-sidebar__heading">{{ trans('sidebar.group_mine') }}</li>
-                            {{--
-                                ⚠ 2026-12-16 把「報表」的出勤那一個分頁併進這一頁之後，
-                                `attendance.report`（出勤明細）也要列進條件 —— 只勾了
-                                報表相關權限的人（主管）本來進不了打卡頁，現在那裡有
-                                他要看的彙總報表。
-
-                                ⚠ 出勤明細（`admin.attendance.detail`）現在**歸這一項**：
-                                它是彙總報表列點下去的下一層，而彙總報表已經在這一頁。
-                                合併前它刻意被排除（因為報表在別頁），那個理由沒了。
-                            --}}
-                            @if(Auth::user()->hasPermission('attendance.view') || Auth::user()->hasPermission('attendance.clock') || Auth::user()->hasPermission('attendance.amend') || Auth::user()->hasPermission('attendance.amend_review') || Auth::user()->hasPermission('report.attendance') || Auth::user()->hasPermission('attendance.report'))
+                            {{-- attendance.report 不列在這裡：它現在只管「出勤明細」那一頁，
+                                 而明細只從報表頁的列點進去，打卡頁已經沒有對應的分頁 --}}
+                            @if(Auth::user()->hasPermission('attendance.view') || Auth::user()->hasPermission('attendance.clock') || Auth::user()->hasPermission('attendance.amend') || Auth::user()->hasPermission('attendance.amend_review'))
                             <li>
-                                <a href="{{ route('admin.attendance.index') }}" class="{{ request()->routeIs('admin.attendance.*') ? 'mm-active' : '' }}">
+                                {{-- 出勤明細排除在外：它只從報表頁點進去、返回鍵也回報表，
+                                     亮在這裡的話使用者會以為自己還在打卡頁 --}}
+                                <a href="{{ route('admin.attendance.index') }}" class="{{ request()->routeIs('admin.attendance.*') && ! request()->routeIs('admin.attendance.detail') ? 'mm-active' : '' }}">
                                     <i class="metismenu-icon fas fa-clock"></i>
                                     {{ trans('attendance.nav_label') }}
                                 </a>
@@ -346,19 +340,13 @@
                                 </a>
                             </li>
                             @endif
-                            {{--
-                                ⚠ 2026-12-16 之後這一頁**只剩「超時提醒統計」** ——
-                                打卡報表搬到「出勤管理」了，所以條件從
-                                「兩個權限任一個」收成只看 `report.remind`。
-                                只勾 `report.attendance` 的人不該為了一個看不到的分頁
-                                多出一個選單項目。
-
-                                ⚠ `admin.attendance.detail` 也從這裡拿掉了：出勤明細
-                                是彙總報表列點下去的下一層，而彙總報表已經在出勤管理。
-                            --}}
-                            @if(Auth::user()->hasPermission('report.remind'))
+                            {{-- 兩個分頁各自一個權限，有其中一個就看得到入口 --}}
+                            @if(Auth::user()->hasPermission('report.attendance') || Auth::user()->hasPermission('report.remind'))
                             <li>
-                                <a href="{{ route('admin.report.index') }}" class="{{ request()->routeIs('admin.report.*') ? 'mm-active' : '' }}">
+                                {{-- 出勤明細（admin.attendance.detail）是報表列點下去的下一層，
+                                     路由名還掛在 attendance 底下（權限仍歸 attendance.report），
+                                     所以這裡要明寫進來，它才會亮在「報表」而不是「打卡出勤」 --}}
+                                <a href="{{ route('admin.report.index') }}" class="{{ request()->routeIs('admin.report.*', 'admin.attendance.detail') ? 'mm-active' : '' }}">
                                     <i class="metismenu-icon fas fa-chart-bar"></i>
                                     {{ trans('report.nav_label') }}
                                 </a>

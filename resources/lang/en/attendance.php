@@ -83,9 +83,6 @@ return [
 
     'tab_amend'          => 'Clock Amendment',
 
-    // "Summary report" tab (moved here from the Reports page on 2026-12-16)
-    'tab_report'         => 'Summary Report',
-
     // Buttons in the clock-in confirmation modal (hardcoded in the blade before 2026-12-16)
     'action_cancel'      => 'Cancel',
     'action_confirm'     => 'Confirm',
@@ -113,4 +110,16 @@ return [
     'amend_duplicate'       => 'A pending amendment already exists',
     'amend_already_reviewed' => 'Already reviewed',
     'amend_my_records'      => 'My Amendments',
+
+    // Column labels and buttons in the amendment review tab (moved out of attendance.js on 2026-12-16)
+    'amend_field_user'      => 'Staff',
+    'amend_field_original'  => 'Original time',
+    'amend_field_action'    => 'Actions',
+    'amend_empty'           => 'No requests',
+    'amend_approve'         => 'Approve',
+    'amend_reject'          => 'Reject',
+    'amend_not_clocked'     => 'Not clocked',
+    'amend_badge'           => 'Amd',
+    // ⚠ :action is the verb — English word order differs, so it has to be a parameter
+    'amend_confirm'         => ':action this clock amendment request?',
 ];

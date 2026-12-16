@@ -41,23 +41,13 @@ class AttendanceController extends Controller
     }
 
     /**
-     * 出勤管理頁面
-     *
-     * ⚠ 需求方 2026-12-16 把「報表」的出勤那一個分頁併進這一頁，
-     * 所以多一個 `$canReport`。分頁列本身是 `public/js/attendance.js` 畫的
-     * （照權限產生打卡／我的出勤／補打卡審核／彙總報表）。
-     *
-     * ⚠ **這一頁沒有掛 `can:`**（既有行為）—— 每個人都要進得來打卡，
-     * 看得到哪些分頁由權限決定。
+     * 打卡頁面
      *
      * @return \Illuminate\View\View
      */
     public function index()
     {
-        return view('admin.attendance.index', [
-            // 彙總報表走 report.attendance，跟打卡那幾個權限是分開的
-            'canReport' => Auth::user()->hasPermission('report.attendance'),
-        ]);
+        return view('admin.attendance.index');
     }
 
     /**

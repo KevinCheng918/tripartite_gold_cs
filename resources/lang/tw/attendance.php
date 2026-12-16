@@ -109,15 +109,6 @@ return [
     'tab_amend'          => '補打卡審核',
 
     /*
-     * 「彙總報表」分頁（需求方 2026-12-16 從「報表」頁搬過來）。
-     *
-     * ⚠ 這個分頁的內容是 Blade 渲染、由 `public/js/report.js` 填資料的，
-     * 但**分頁列是 `attendance.js` 畫的**，所以標籤放在這個語系檔
-     * （跟它隔壁那幾個分頁一起），不是放在 `report.php`。
-     */
-    'tab_report'         => '彙總報表',
-
-    /*
      * 打卡二次確認 Modal 的兩顆按鈕。
      *
      * ⚠ 2026-12-16 之前是**寫死在 blade 裡的繁體中文**，切 cn/en 會露餡。
@@ -157,4 +148,25 @@ return [
     'amend_duplicate'       => '已有相同的補打卡申請待審核',
     'amend_already_reviewed' => '此申請已審核過',
     'amend_my_records'      => '我的補打卡申請',
+
+    /*
+     * 補打卡審核那一段的欄名與按鈕（2026-12-16 從 `attendance.js` 搬出來）。
+     *
+     * ⚠ 原本是**寫死在 JS 字串串接裡的繁體中文**，切 cn/en 會露餡。
+     * 那一段的其他欄位（日期／類型／時間／原因／狀態）早就走
+     * `amend_field_*` 了，只有這幾個漏掉。
+     *
+     * ⚠ `amend_confirm` 用 `:action` 參數 —— 原本是
+     * `'確定要' + actionWord + '此補打卡申請？'` 這種字串相加，
+     * 而英文的語序不是「確定要 X 此申請」，拼接法翻不出通順的句子。
+     */
+    'amend_field_user'      => '員工',
+    'amend_field_original'  => '原始時間',
+    'amend_field_action'    => '操作',
+    'amend_empty'           => '暫無申請',
+    'amend_approve'         => '通過',
+    'amend_reject'          => '拒絕',
+    'amend_not_clocked'     => '未打卡',
+    'amend_badge'           => '補',
+    'amend_confirm'         => '確定要:action此補打卡申請？',
 ];

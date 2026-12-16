@@ -8,19 +8,6 @@
     var userPermissions = JSON.parse(root.dataset.permissions || '[]');
     var csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
-    /*
-     * 「彙總報表」分頁（需求方 2026-12-16 把報表的出勤那一頁併進來）。
-     *
-     * ⚠⚠ **它的內容不是這一支畫的** —— 那一段是 Blade 渲染好的
-     * （`#att-report-block`，裡面含 `#report-app`），由 `public/js/report.js`
-     * 負責填資料。這裡只負責「在分頁列上多一顆按鈕，並把那個區塊搬進
-     * 對應的 pane」。
-     *
-     * ⚠ 走 `report.attendance` 這個 keyword，不是 `attendance.*` ——
-     * 報表權限本來就獨立（主管看得到彙總、客服只看自己的）。
-     */
-    var canReport = root.dataset.canReport === '1';
-
     function hasPerm(keyword) {
         if (userPermissions.indexOf('all') !== -1) { return true; }
         return userPermissions.indexOf(keyword) !== -1;
@@ -130,8 +117,12 @@
      * 預設分頁。
      *
      * ⚠ 2026-10-11 彙總報表搬去「報表」頁時，這裡從 `'report'` 改成 `'clock'`
-     * —— 2026-12-16 又搬回來了（需求方把報表的出勤那一段併進出勤管理），
-     * 但預設仍然是**打卡**：那是每天要按的，報表是偶爾才看的。
+     * —— 留著會讓人一進來就停在一個不存在的分頁，然後畫面是空的。
+     *
+     * ⚠ 2026-12-16 一度把彙總報表併回這一頁，當天就退掉了：**這一頁是給客服
+     * 自己用的，報表是給主管看團隊的**，併在一起那兩頁的分界就沒了
+     * （需求方：「報表的用意是要讓主管以上看出勤狀況、請假、代班換班，
+     * 打卡出勤的原意是要讓客服使用而已」）。不要再合併一次。
      */
     var defaultTab = 'clock';
     var savedTarget = localStorage.getItem('activeTab:' + location.pathname);
@@ -145,8 +136,8 @@
      * ⚠⚠ **沒有這一道的話畫面會整片空白。** `activeTab` 可能指向一個
      * 這個人看不到的分頁：
      *
-     *   - 預設值寫死 `'clock'`，但**只有報表權限的主管沒有打卡分頁**
-     *     （他不打卡，側邊欄卻看得到這一頁，因為彙總報表在這裡）
+     *   - 預設值寫死 `'clock'`，但**沒有 `attendance.clock` 的人沒有打卡分頁**
+     *     （例如只勾了「我的出勤」或只勾了補打卡審核）
      *   - `localStorage` 記著上次的分頁，而他的權限後來被改掉了
      *
      * 兩種情況都是「沒有任何 pane 拿到 `show active`」—— 分頁列畫得出來，
@@ -187,11 +178,6 @@
         if (hasPerm('attendance.amend_review')) {
             allTabs.push({ key: 'amend_review', label: '<i class="fas fa-edit me-1"></i>' + (i18n.tab_amend || '補打卡審核') });
         }
-        // ⚠ 排最後：打卡是每天要按的，報表是偶爾才看的
-        if (canReport) {
-            allTabs.push({ key: 'report', label: '<i class="fas fa-chart-bar me-1"></i>' + i18n.tab_report });
-        }
-
         var tabs = allTabs.filter(function (t) { return t; });
 
         // ⚠ 一定要在組 HTML 之前夾 —— 夾完才知道哪一個 pane 要掛 show active
@@ -212,28 +198,6 @@
         html += '</div>';
 
         root.innerHTML = html;
-
-        /*
-         * 把 Blade 渲染好的報表區塊搬進「彙總報表」那個 pane。
-         *
-         * ⚠⚠ **一定要在 `root.innerHTML = html` 之後搬。** 那一行會清空整個
-         * `#attendance-app`，先搬進去的話會連同被清掉。
-         *
-         * ⚠⚠ **一定要真的搬進 pane 裡面（而不是留在外面靠 `data-bs-target`
-         * 指過去）。** Bootstrap 切換分頁時，只會把**同一個 `.tab-content`
-         * 底下的兄弟 pane** 收起來 —— 留在外面的話，切到別的分頁時報表不會消失，
-         * 兩個分頁的內容會疊在一起。
-         *
-         * ⚠ `renderPage()` 全程只呼叫一次（檔尾），分頁切換走的是
-         * `loadTabContent()`，不會重畫 —— 所以搬一次就夠。
-         */
-        var reportBlock = document.getElementById('att-report-block');
-        var reportPane = document.getElementById('att-tab-report');
-
-        if (reportBlock && reportPane) {
-            reportPane.appendChild(reportBlock);
-            reportBlock.classList.remove('d-none');
-        }
 
         root.querySelectorAll('[data-bs-toggle="tab"]').forEach(function (btn) {
             btn.addEventListener('shown.bs.tab', function () {
@@ -603,7 +567,7 @@
             '</div>';
 
         // 每日明細（表格）
-        var amendBadge = '<span class="badge bg-primary ms-1" style="font-size:0.625rem">補</span>';
+        var amendBadge = '<span class="badge bg-primary ms-1" style="font-size:0.625rem">' + i18n.amend_badge + '</span>';
 
         var rows = records.map(function (r) {
             var st = statusMap[r.status] || { text: '-', css: '' };
@@ -765,11 +729,55 @@
     }
 
     // 管理者：補打卡審核列表
+    /**
+     * 「未打卡」的紅字標記
+     *
+     * ⚠ 抽出來是因為原本這一段紅字在三個地方各寫一次（桌面表格、手機卡片、
+     * 審核確認視窗）—— 2026-12-16 把寫死的中文換成語系時，三份只要漏一份
+     * 就會在切語言時露出一個繁體中文。
+     *
+     * @return {string}
+     */
+    function notClockedMark() {
+        return '<span class="text-danger">' + i18n.amend_not_clocked + '</span>';
+    }
+
+    /**
+     * 補打卡申請對應的「原始時間」
+     *
+     * 補上班卡看 `original_clock_in`、補下班卡看 `original_clock_out`；
+     * 兩邊都可能是空的（那正是他要補的原因）。
+     *
+     * @param {Object} amendment
+     * @return {string}
+     */
+    function originalTimeCell(amendment) {
+        var original = amendment.type === 1 ? amendment.original_clock_in : amendment.original_clock_out;
+
+        return original || notClockedMark();
+    }
+
+    /**
+     * 手機卡片的一列「標籤 ─ 值」
+     *
+     * ⚠ 抽出來是因為那串 `d-flex justify-content-between…` 原本在四個地方
+     * 各抄一次 —— 要調版面就得四處都改，漏一處就會有一列長得不一樣。
+     *
+     * @param {string} label
+     * @param {string} value 已經是 HTML（可能帶紅字標記），所以不轉義
+     * @param {string} [spacing] 預設 mb-1，最後一列用 mb-2
+     * @return {string}
+     */
+    function cardRow(label, value, spacing) {
+        return '<div class="d-flex justify-content-between ' + (spacing || 'mb-1') + '" style="font-size:0.875rem">' +
+            '<span class="text-muted">' + label + '</span><span>' + value + '</span></div>';
+    }
+
     function loadAmendments() {
         apiFetch('/admin/attendance/ajax-amendments')
             .then(function (data) {
                 if (!data || data.length === 0) {
-                    getTabPane().innerHTML = '<p class="text-muted text-center py-4">暫無申請</p>';
+                    getTabPane().innerHTML = '<p class="text-muted text-center py-4">' + i18n.amend_empty + '</p>';
                     return;
                 }
 
@@ -780,14 +788,14 @@
 
                 // 桌面版表格
                 var tableHtml = '<div class="d-none d-md-block"><table class="table table-hover"><thead><tr>' +
-                    '<th>員工</th>' +
+                    '<th>' + i18n.amend_field_user + '</th>' +
                     '<th>' + i18n.amend_field_date + '</th>' +
                     '<th>' + i18n.amend_field_type + '</th>' +
-                    '<th>原始時間</th>' +
+                    '<th>' + i18n.amend_field_original + '</th>' +
                     '<th>' + i18n.amend_field_time + '</th>' +
                     '<th>' + i18n.amend_field_reason + '</th>' +
                     '<th>' + i18n.amend_field_status + '</th>' +
-                    '<th>操作</th>' +
+                    '<th>' + i18n.amend_field_action + '</th>' +
                     '</tr></thead><tbody>';
 
                 // 手機版卡片
@@ -799,16 +807,16 @@
                     var actions = '';
                     if (a.status === 0) {
                         actions = '<button class="btn btn-sm btn-primary js-amend-respond"' + dataAttrs(a) + ' data-status="1">' +
-                            '<i class="fas fa-check me-1"></i>通過</button> ' +
+                            '<i class="fas fa-check me-1"></i>' + i18n.amend_approve + '</button> ' +
                             '<button class="btn btn-sm btn-secondary js-amend-respond"' + dataAttrs(a) + ' data-status="2">' +
-                            '<i class="fas fa-times me-1"></i>拒絕</button>';
+                            '<i class="fas fa-times me-1"></i>' + i18n.amend_reject + '</button>';
                     }
 
                     tableHtml += '<tr>' +
                         '<td><strong>' + a.user + '</strong></td>' +
                         '<td>' + withWeekday(a.date) + '</td>' +
                         '<td>' + typeName + '</td>' +
-                        '<td>' + (a.type === 1 ? (a.original_clock_in || '<span class="text-danger">未打卡</span>') : (a.original_clock_out || '<span class="text-danger">未打卡</span>')) + '</td>' +
+                        '<td>' + originalTimeCell(a) + '</td>' +
                         '<td>' + a.clock_time + '</td>' +
                         '<td>' + (a.reason || '-') + '</td>' +
                         '<td><span class="badge ' + st.css + '">' + st.text + '</span></td>' +
@@ -820,10 +828,10 @@
                         '<div><strong style="font-size:1.0625rem">' + a.user + '</strong>' +
                         '<div class="text-muted" style="font-size:0.8125rem">' + withWeekday(a.date) + '</div></div>' +
                         '<span class="badge ' + st.css + '">' + st.text + '</span></div>' +
-                        '<div class="d-flex justify-content-between mb-1" style="font-size:0.875rem"><span class="text-muted">類型</span><span>' + typeName + '</span></div>' +
-                        '<div class="d-flex justify-content-between mb-1" style="font-size:0.875rem"><span class="text-muted">原始時間</span><span>' + (a.type === 1 ? (a.original_clock_in || '<span class="text-danger">未打卡</span>') : (a.original_clock_out || '<span class="text-danger">未打卡</span>')) + '</span></div>' +
-                        '<div class="d-flex justify-content-between mb-1" style="font-size:0.875rem"><span class="text-muted">申請時間</span><span>' + a.clock_time + '</span></div>' +
-                        (a.reason ? '<div class="d-flex justify-content-between mb-2" style="font-size:0.875rem"><span class="text-muted">原因</span><span>' + a.reason + '</span></div>' : '') +
+                        cardRow(i18n.amend_field_type, typeName) +
+                        cardRow(i18n.amend_field_original, originalTimeCell(a)) +
+                        cardRow(i18n.amend_field_time, a.clock_time) +
+                        (a.reason ? cardRow(i18n.amend_field_reason, a.reason, 'mb-2') : '') +
                         '<div class="d-flex gap-1">' + actions + '</div>' +
                         '</div></div>';
                 });
@@ -838,7 +846,7 @@
                     btn.addEventListener('click', function () {
                         var id = btn.dataset.id;
                         var status = parseInt(btn.dataset.status, 10);
-                        var actionWord = status === 1 ? '通過' : '拒絕';
+                        var actionWord = status === 1 ? i18n.amend_approve : i18n.amend_reject;
                         var user = btn.dataset.user;
                         var date = btn.dataset.date;
                         var type = amendTypeMap[parseInt(btn.dataset.type, 10)] || '-';
@@ -848,13 +856,18 @@
                         var origTime = amendType === 1 ? (btn.dataset.origIn || null) : (btn.dataset.origOut || null);
 
                         var confirmHtml = '<div class="text-center">' +
-                            '<p><strong>確定要' + actionWord + '此補打卡申請？</strong></p>' +
+                            /*
+                             * ⚠ 用 `:action` 參數而不是 `'確定要' + actionWord + '…'`
+                             * 這種字串相加 —— 英文的語序不是「確定要 X 此申請」，
+                             * 拼接法翻不出通順的句子。
+                             */
+                            '<p><strong>' + i18n.amend_confirm.replace(':action', actionWord) + '</strong></p>' +
                             '<table class="table table-sm mt-2 text-center"><tbody>' +
-                            '<tr><th style="width:100px">員工</th><td>' + user + '</td></tr>' +
-                            '<tr><th>日期</th><td>' + withWeekday(date) + '</td></tr>' +
-                            '<tr><th>類型</th><td>' + type + '</td></tr>' +
-                            '<tr><th>原始時間</th><td>' + (origTime || '<span class="text-danger">未打卡</span>') + '</td></tr>' +
-                            '<tr><th>申請時間</th><td>' + time + '</td></tr>' +
+                            '<tr><th style="width:100px">' + i18n.amend_field_user + '</th><td>' + user + '</td></tr>' +
+                            '<tr><th>' + i18n.amend_field_date + '</th><td>' + withWeekday(date) + '</td></tr>' +
+                            '<tr><th>' + i18n.amend_field_type + '</th><td>' + type + '</td></tr>' +
+                            '<tr><th>' + i18n.amend_field_original + '</th><td>' + (origTime || notClockedMark()) + '</td></tr>' +
+                            '<tr><th>' + i18n.amend_field_time + '</th><td>' + time + '</td></tr>' +
                             '</tbody></table></div>';
 
                         var confirmBody = document.getElementById('modal-attendance-confirm-body');
