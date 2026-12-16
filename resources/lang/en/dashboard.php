@@ -1,6 +1,16 @@
 <?php
 
 return [
+    'all_hidden'         => 'All lines hidden. Select a rate above to show it.',
+    'hidden'             => 'Hidden',
+    'refresh'            => 'Refresh',
+    'rate_error'         => 'Rate unavailable',
+    'live'               => 'Live rate',
+    'high4'              => '4H high',
+    'low4'               => '4H low',
+    'avg4'               => '4H average',
+    'high24'             => '24H high',
+    'low24'              => '24H low',
     'nav_label'          => 'Home',
     'page_title'         => 'Dashboard',
     'subtitle'           => 'Overview',

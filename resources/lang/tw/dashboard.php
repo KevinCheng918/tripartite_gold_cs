@@ -1,6 +1,16 @@
 <?php
 
 return [
+    'all_hidden'         => '所有線條已隱藏，點選上方數值即可顯示。',
+    'hidden'             => '已隱藏',
+    'refresh'            => '重新整理',
+    'rate_error'         => '匯率暫時無法取得',
+    'live'               => '即時匯率',
+    'high4'              => '4H 最高',
+    'low4'               => '4H 最低',
+    'avg4'               => '4H 均價',
+    'high24'             => '24H 最高',
+    'low24'              => '24H 最低',
     'nav_label'          => '首頁',
     'page_title'         => 'Dashboard',
     'subtitle'           => '數據總覽',

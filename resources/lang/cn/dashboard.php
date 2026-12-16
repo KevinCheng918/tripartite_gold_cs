@@ -1,6 +1,16 @@
 <?php
 
 return [
+    'all_hidden'         => '所有线条已隐藏，点击上方数值即可显示。',
+    'hidden'             => '已隐藏',
+    'refresh'            => '重新加载',
+    'rate_error'         => '汇率暂时无法获取',
+    'live'               => '实时汇率',
+    'high4'              => '4H 最高',
+    'low4'               => '4H 最低',
+    'avg4'               => '4H 均价',
+    'high24'             => '24H 最高',
+    'low24'              => '24H 最低',
     'nav_label'          => '首页',
     'page_title'         => 'Dashboard',
     'subtitle'           => '数据总览',
