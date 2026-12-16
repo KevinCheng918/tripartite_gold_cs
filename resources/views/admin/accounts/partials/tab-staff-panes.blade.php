@@ -1,43 +1,9 @@
-@extends('layouts.app')
-
-@section('title', trans('staff_manage.page_title'))
-@section('icon', 'id-card')
-@section('subtitle', trans('staff_manage.subtitle'))
-
-@section('content')
-
-    <style>
-        [data-theme="dark"] .modal-content .form-control { background: #2d2d2d; color: #e0e0e0; border-color: #444; }
-        [data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); }
-    </style>
-
-    {{-- Tab 切換 --}}
-    <ul class="nav nav-tabs mb-3">
-        {{-- 沒有 staff_manage.view 的人只看得到消耗品，那時它就是預設分頁 --}}
-        @if($canViewStaff)
-        <li class="nav-item">
-            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-staff">
-                <i class="fas fa-users me-1"></i>{{ trans('staff_manage.tab_staff') }}
-            </button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-equipment">
-                <i class="fas fa-laptop me-1"></i>{{ trans('staff_manage.tab_equipment') }}
-            </button>
-        </li>
-        @endif
-        <li class="nav-item">
-            <button class="nav-link {{ $canViewStaff ? '' : 'active' }}" data-bs-toggle="tab" data-bs-target="#tab-consumable" id="tab-btn-consumable">
-                {{-- fa-boxes 而不是 fa-boxes-stacked：專案是 Font Awesome 5.15，後者是 FA6 才有的 --}}
-                <i class="fas fa-boxes me-1"></i>{{ trans('staff_manage.tab_consumable') }}
-            </button>
-        </li>
-    </ul>
-
-    <div class="tab-content">
+{{-- 員工資料／設備／消耗品三個分頁（2026-12-16 從 staff-manage/index 切出來）--}}
         {{-- 人員管理 Tab --}}
         @if($canViewStaff)
-        <div class="tab-pane fade show active" id="tab-staff">
+        {{-- ⚠ active 由 `$activeTab` 決定（原本這一個寫死 `show active`）——
+             合併之後第一個分頁是「帳號」，而且網址可以用 `?tab=` 指定 --}}
+        <div class="tab-pane fade {{ $activeTab === 'staff' ? 'show active' : '' }}" id="tab-staff">
             <div class="main-card mb-3 card">
                 <div class="card-header d-flex align-items-center justify-content-between">
                     <div></div>
@@ -134,7 +100,7 @@
         </div>
 
         {{-- 設備管理 Tab --}}
-        <div class="tab-pane fade" id="tab-equipment">
+        <div class="tab-pane fade {{ $activeTab === 'equipment' ? 'show active' : '' }}" id="tab-equipment">
             <div class="main-card mb-3 card">
                 <div class="card-header d-flex align-items-center justify-content-between">
                     <div class="d-flex gap-2">
@@ -254,7 +220,7 @@
         --}}
         @endif{{-- end canViewStaff --}}
 
-        <div class="tab-pane fade {{ $canViewStaff ? '' : 'show active' }}" id="tab-consumable"
+        <div class="tab-pane fade {{ $activeTab === 'consumable' ? 'show active' : '' }}" id="tab-consumable"
              data-i18n='@json(trans("staff_manage"), JSON_HEX_APOS | JSON_HEX_QUOT)'
              data-me="{{ Auth::id() }}"
              data-can-edit="{{ Auth::user()->hasPermission('staff_manage.edit') ? 1 : 0 }}"
@@ -272,156 +238,3 @@
             </div>
         </div>
 
-    </div>{{-- end tab-content --}}
-
-    {{-- 編輯人員 Modal --}}
-    <div class="modal fade" id="modal-staff-edit" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="staff-edit-title">{{ trans('staff_manage.edit_staff') }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <form id="form-staff-edit">
-                        <input type="hidden" id="staff-edit-id">
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('staff_manage.field_hired_at') }}</label>
-                            <input id="staff-hired-at" type="date" class="form-control">
-                            <div id="staff-tenure-hint" class="mt-1 fw-bold" style="font-size:0.9375rem;color:#a67c00"></div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('staff_manage.field_resigned_at') }}</label>
-                            <input id="staff-resigned-at" type="date" class="form-control">
-                        </div>
-                        <div class="d-flex justify-content-between">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ trans('staff_manage.action_cancel') }}</button>
-                            <button type="submit" class="btn btn-primary">{{ trans('staff_manage.action_save') }}</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- 編輯設備 Modal --}}
-    <div class="modal fade" id="modal-eq-edit" tabindex="-1">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="eq-edit-title">{{ trans('staff_manage.equipment_manage') }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <form id="form-eq-edit">
-                        <input type="hidden" id="eq-edit-id">
-                        <div id="staff-equipments-list"></div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary mt-1 mb-3" id="btn-staff-add-eq">
-                            <i class="fas fa-plus me-1"></i>{{ trans('staff_manage.add_equipment') }}
-                        </button>
-                        <div class="d-flex justify-content-between">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ trans('staff_manage.action_cancel') }}</button>
-                            <button type="submit" class="btn btn-primary">{{ trans('staff_manage.action_save') }}</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- 新增設備 Modal --}}
-    <div class="modal fade" id="modal-add-eq" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">{{ trans('staff_manage.add_equipment') }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <form id="form-add-eq">
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('staff_manage.field_holder') }} <span class="text-danger">*</span></label>
-                            <select id="add-eq-user" class="form-select" required>
-                                <option value="">{{ trans('staff_manage.please_select') }}</option>
-                                @foreach($staffList as $u)
-                                    <option value="{{ $u->id }}">{{ $u->nickname }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('staff_manage.field_eq_name') }} <span class="text-danger">*</span></label>
-                            <input id="add-eq-name" type="text" class="form-control" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('staff_manage.field_model') }}</label>
-                            <input id="add-eq-model" type="text" class="form-control">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('staff_manage.field_serial') }}</label>
-                            <input id="add-eq-serial" type="text" class="form-control">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('staff_manage.field_received_at') }}</label>
-                            <input id="add-eq-received-at" type="date" class="form-control">
-                        </div>
-                        <div class="d-flex justify-content-between">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ trans('staff_manage.action_cancel') }}</button>
-                            <button type="submit" class="btn btn-primary">{{ trans('staff_manage.action_add') }}</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- 歸還確認 Modal --}}
-    <div class="modal fade" id="modal-eq-return-confirm" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-body text-center py-4">
-                    <p id="eq-return-confirm-text" class="mb-3"></p>
-                    <input type="hidden" id="eq-return-user-id">
-                    <input type="hidden" id="eq-return-eq-idx">
-                    <div class="d-flex justify-content-between">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ trans('staff_manage.action_cancel') }}</button>
-                        <button type="button" class="btn btn-primary" id="btn-eq-return-ok">{{ trans('staff_manage.action_confirm_return') }}</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- 訊息 Modal --}}
-    <div class="modal fade" id="modal-staff-msg" tabindex="-1">
-        <div class="modal-dialog modal-sm">
-            <div class="modal-content">
-                <div class="modal-body text-center py-4">
-                    <p id="modal-staff-msg-text" class="mb-3"></p>
-                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{--
-        JS 的設定值（2026-12-16 把內嵌 `<script>` 抽到 `public/js/staff-manage.js`）
-
-        ⚠ `data-i18n` 刻意**整包語系**丟進去：那一支用到的 `I18N.*` 有數十個鍵，
-        一個一個列成 data 屬性只會變成另一種散落（原本內嵌版本就是用
-        `@json(trans('staff_manage'))` 一次帶進去的，這裡照舊）。
-
-        ⚠ 布林值用 `1`／`0` 不要用 `true`／`false` 字串 —— jQuery 的 `.data()`
-        會把 `"false"` 讀成**字串**而那是 truthy，少一個比較就全部放行。
-    --}}
-    <div id="sm-config" class="d-none"
-         data-can-edit="{{ Auth::user()->hasPermission('staff_manage.edit') ? 1 : 0 }}"
-         data-can-view-staff="{{ $canViewStaff ? 1 : 0 }}"
-         data-i18n="{{ json_encode(trans('staff_manage'), JSON_UNESCAPED_UNICODE) }}"
-         data-level-map="{{ json_encode(collect(config('constants.USER.LEVEL'))->mapWithKeys(function ($v, $k) { return [$v => trans('account.level_' . strtolower($k))]; })->except([config('constants.USER.LEVEL.ADMIN')]), JSON_UNESCAPED_UNICODE) }}"></div>
-
-@endsection
-
-@section('scripts')
-    <script src="{{ asset('js/staff-manage.js') }}?v={{ filemtime(public_path('js/staff-manage.js')) }}"></script>
-    <script src="{{ asset('js/staff-manage-consumable.js') }}?v={{ filemtime(public_path('js/staff-manage-consumable.js')) }}"></script>
-@endsection

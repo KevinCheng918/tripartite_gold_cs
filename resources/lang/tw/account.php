@@ -102,7 +102,7 @@ return [
      *
      * ⚠ 原本是寫死的繁體中文 ＋ 內嵌 `<script>`，切 cn/en 會露餡。
      */
-    'action_back_to_list' => '返回帳號管理',
+    'action_back_to_list' => '返回人員管理',
     'perm_select_all'     => '全選',
     'perm_select_none'    => '取消全選',
     'perm_save'           => '儲存權限',

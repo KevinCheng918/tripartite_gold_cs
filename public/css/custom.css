@@ -1911,3 +1911,23 @@ a:hover { color: #85640a; }
     border-color: #d4af37 !important;
     background-color: rgba(212, 175, 55, 0.12) !important;
 }
+
+/*
+ * Modal 裡的輸入框與日期選擇器的深色模式（2026-12-16）
+ *
+ * ⚠ 原本寫在 `admin/staff-manage/index.blade.php` 的行內 `<style>` 裡，
+ * 合併成人員管理那一頁時照 PROMPTS.md 搬出來。
+ *
+ * ⚠ 放全站共用的 custom.css 而不是另開一支：這兩條**跟內勤管理沒有關係**，
+ * 是「modal 裡的 form-control」與「date input 的小圖示」這種全站都有的東西
+ * —— 綁在單一頁面的 CSS 檔裡，別的頁面就得再抄一次。
+ */
+[data-theme="dark"] .modal-content .form-control {
+    background: #2d2d2d;
+    color: #e0e0e0;
+    border-color: #444;
+}
+
+[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+}

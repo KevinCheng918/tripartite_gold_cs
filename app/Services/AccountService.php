@@ -43,18 +43,31 @@ class AccountService
     public function list($params)
     {
         $filters = [
-            'account'    => $params['account'] ?? null,
-            'nickname'   => $params['nickname'] ?? null,
-            'status'     => $params['status'] ?? null,
-            'level'      => $params['level'] ?? null,
-            'exclude_id' => $params['exclude_id'] ?? null,
-            'min_level'  => $params['min_level'] ?? null,
+            'account'    => Arr::get($params, 'account'),
+            'nickname'   => Arr::get($params, 'nickname'),
+            'status'     => Arr::get($params, 'status'),
+            'level'      => Arr::get($params, 'level'),
+            'exclude_id' => Arr::get($params, 'exclude_id'),
+            'min_level'  => Arr::get($params, 'min_level'),
         ];
 
-        return $this->userRepository->paginate(
-            $filters,
-            (int) ($params['per_page'] ?? config('constants.PAGINATION.DEFAULT', 10))
-        );
+        /*
+         * ⚠⚠ **要擋 `< 1`，不是只給預設值。**
+         *
+         * 網址帶 `?per_page=`（空字串）或 `?per_page=0` 的話，取出來轉成 int
+         * 是 **0** —— `paginate(0)` 不是「不分頁」而是壞掉。
+         *
+         * ⚠ 這也是 `??` 與 `Arr::get()` 行為不同的地方：`??` 只在
+         * 「鍵不存在或值是 null」時給預設值，**空字串會原樣穿過去**，
+         * 所以舊版的 `?? config(...)` 其實也擋不住 `?per_page=`。
+         */
+        $perPage = (int) Arr::get($params, 'per_page', config('constants.PAGINATION.DEFAULT', 10));
+
+        if ($perPage < 1) {
+            $perPage = (int) config('constants.PAGINATION.DEFAULT', 10);
+        }
+
+        return $this->userRepository->paginate($filters, $perPage);
     }
 
     /**
@@ -62,6 +75,27 @@ class AccountService
      *
      * @return array ['normal' => N, 'lock' => N, 'deactivate' => N, 'total' => N]
      */
+    /**
+     * 員工資料／設備分頁的人員清單（含到職日與設備）
+     *
+     * 需求方 2026-12-16 把「帳號管理」與「內勤管理」合併成一頁之後，
+     * 同一支 Controller 要同時餵帳號那一側與員工資料那一側的資料。
+     *
+     * ⚠ 走 Service 而不是讓 Controller 直接碰 Repository（`PROMPTS.md`
+     * 的分層）—— 合併前 `StaffManageController` 是直接呼叫 Repository 的，
+     * 不要把那個寫法一起搬過來。
+     *
+     * ⚠ 這一支**刻意是薄的**：條件（`level != ADMIN`）的唯一定義仍然在
+     * `UserRepository::getAllCsUsersWithDetail()` —— 「列表看得到誰」就該是
+     * 「登記得了誰」，條件只有一份。
+     *
+     * @return \Illuminate\Support\Collection
+     */
+    public function staffListWithDetail()
+    {
+        return $this->userRepository->getAllCsUsersWithDetail();
+    }
+
     public function getStatusStats()
     {
         return $this->userRepository->countByStatus();
@@ -96,20 +130,22 @@ class AccountService
     public function update(User $user, $params)
     {
         $attributes = array_filter([
-            'nickname' => $params['nickname'] ?? null,
-            'account'  => $params['account'] ?? null,
+            'nickname' => Arr::get($params, 'nickname'),
+            'account'  => Arr::get($params, 'account'),
             'level'    => array_key_exists('level', $params) ? $params['level'] : null,
             'status'   => array_key_exists('status', $params) ? $params['status'] : null,
         ], function ($value) {
             return filled($value);
         });
 
-        if (filled($params['password'] ?? null)) {
+        if (filled(Arr::get($params, 'password'))) {
             $attributes['password'] = $params['password'];
         }
 
         if (array_key_exists('project_ids', $params)) {
-            $attributes['project_ids'] = array_map('intval', $params['project_ids'] ?? []);
+            // ⚠ 要 `(array)`：送 `project_ids=null` 時 `Arr::get` 回的是 null，
+            //   `array_map` 吃到 null 會丟 TypeError（`??` 的舊寫法剛好繞過了）
+            $attributes['project_ids'] = array_map('intval', (array) Arr::get($params, 'project_ids', []));
         }
 
         if (array_key_exists('hired_at', $params)) {
@@ -121,7 +157,8 @@ class AccountService
         }
 
         if (array_key_exists('equipments', $params)) {
-            $attributes['equipments'] = $params['equipments'] ?? [];
+            // ⚠ 同上，要 `(array)`：清空設備時送的可能是 null
+            $attributes['equipments'] = (array) Arr::get($params, 'equipments', []);
         }
 
         // 用 array_key_exists 而非 filled：要能把暱稱清空（送 null 代表取消署名）

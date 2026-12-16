@@ -58,23 +58,103 @@ class AccountController extends Controller
      */
     public function index(Request $request)
     {
-        $params = $request->only(['account', 'nickname', 'status', 'level', 'per_page']);
+        $params = $request->only(['account', 'nickname', 'status', 'level', 'per_page', 'tab']);
         $operator = Auth::user();
-        $params['exclude_id'] = $operator->id;
-        if (!$operator->isAdmin()) {
-            $params['min_level'] = $operator->level + 1;
-        }
-        $accounts = $this->accountService->list($params);
-        $accountStats = $this->accountService->getStatusStats();
 
-        $projects = $this->projectRepository->getActive();
+        /*
+         * 三種人進得來，看到的分頁不一樣（需求方 2026-12-16 把帳號管理與
+         * 內勤管理合併成一頁）：
+         *
+         *   account.view                 帳號
+         *   staff_manage.view            員工資料、設備
+         *   staff_manage.consumable_log  只有消耗品
+         *
+         * ⚠ **route 上不能掛 `can:account.view`** —— 只勾了 `consumable_log`
+         * 的內勤也要進得來登記自己的消耗品，不該為此給他「看全公司帳號」
+         * 的權限。合併前 `staff-manage` 那一條路由就是這樣處理的。
+         */
+        $canViewAccount = $operator->hasPermission('account.view');
+        $canViewStaff = $operator->hasPermission('staff_manage.view');
+        $canLogConsumable = $operator->hasPermission('staff_manage.consumable_log');
+
+        if (!$canViewAccount && !$canViewStaff && !$canLogConsumable) {
+            abort(403);
+        }
+
+        /*
+         * 帳號那一側沒權限就整個不查 —— 短路在查詢之前（`PROMPTS.md` 第 2 節）。
+         *
+         * ⚠ 三個值都要給預設，blade 一律拿得到：`$accounts` 是分頁物件，
+         * 少給的話 `@forelse` 會炸在「不是可迭代的東西」而不是印空清單。
+         */
+        $accounts = collect();
+        $accountStats = [];
+        $projects = collect();
+
+        if ($canViewAccount) {
+            $params['exclude_id'] = $operator->id;
+
+            if (!$operator->isAdmin()) {
+                $params['min_level'] = $operator->level + 1;
+            }
+
+            $accounts = $this->accountService->list($params);
+            $accountStats = $this->accountService->getStatusStats();
+            $projects = $this->projectRepository->getActive();
+        }
 
         return view('admin.accounts.index', [
-            'accounts'     => $accounts,
-            'filters'      => $params,
-            'accountStats' => $accountStats,
-            'projects'     => $projects,
+            'accounts'          => $accounts,
+            'filters'           => $params,
+            'accountStats'      => $accountStats,
+            'projects'          => $projects,
+            // 員工資料／設備分頁要的人員清單（沒權限就不查）
+            'staffList'         => $canViewStaff ? $this->accountService->staffListWithDetail() : collect(),
+            'canViewAccount'    => $canViewAccount,
+            'canViewStaff'      => $canViewStaff,
+            'canViewConsumable' => true,
+            'activeTab'         => $this->resolveTab(Arr::get($params, 'tab'), $canViewAccount, $canViewStaff),
         ]);
+    }
+
+    /**
+     * 決定要開在哪一個分頁
+     *
+     * ⚠⚠ **網址指定的分頁一定要過權限檢查。** 不驗的話
+     * `?tab=account` 就等於讓沒有 `account.view` 的人把帳號那一頁
+     * 打開來 —— 內容雖然是空的（上面沒權限就沒查），但分頁本身
+     * 不該出現，而「看起來有這個分頁只是沒資料」會讓人以為是壞掉。
+     *
+     * ⚠ 認不得的值（或沒帶）退到**他第一個看得到的分頁**，
+     * 不要硬退 `account` —— 只勾了 `consumable_log` 的內勤會開在
+     * 一個他看不到的分頁上，畫面會整片空白。
+     *
+     * @param string|null $tab
+     * @param bool        $canViewAccount
+     * @param bool        $canViewStaff
+     * @return string
+     */
+    private function resolveTab($tab, $canViewAccount, $canViewStaff)
+    {
+        $allowed = [];
+
+        if ($canViewAccount) {
+            $allowed[] = 'account';
+        }
+
+        if ($canViewStaff) {
+            $allowed[] = 'staff';
+            $allowed[] = 'equipment';
+        }
+
+        // 消耗品所有進得來的人都看得到（見 index 的註解）
+        $allowed[] = 'consumable';
+
+        if (filled($tab) && in_array($tab, $allowed, true)) {
+            return (string) $tab;
+        }
+
+        return (string) Arr::first($allowed);
     }
 
     /**

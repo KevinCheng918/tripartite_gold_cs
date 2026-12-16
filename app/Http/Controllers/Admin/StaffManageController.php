@@ -36,53 +36,19 @@ class StaffManageController extends Controller
         $this->consumableService = $consumableService;
     }
 
-    /**
-     * 內部管理頁面
+    /*
+     * ⚠⚠ **`index()` 2026-12-16 移除了** —— 這一頁併進「人員管理」
+     * （需求方：「帳號管理跟內勤管理……都是管人員……這兩者可以合併」），
+     * 頁面改由 `AccountController::index()` 渲染，`/admin/staff-manage`
+     * 只剩一個 redirect（見 `routes/web.php`）。
      *
-     * @return \Illuminate\View\View
+     * ⚠ **這支 Controller 其餘的 ajax 端點都還在用**（員工列表、設備、
+     * 消耗品），不要連同整個檔一起刪。
+     *
+     * ⚠ 那一段「新增設備的人員清單要跟設備列表走同一支查詢」的理由
+     * 搬到了 `AccountService::staffListWithDetail()` 與
+     * `UserRepository::getAllCsUsersWithDetail()`。
      */
-    public function index()
-    {
-        /*
-         * 兩種人進得來，看到的分頁不一樣：
-         *
-         *   staff_manage.view            人員管理、設備管理、消耗品
-         *   staff_manage.consumable_log  只有消耗品
-         *
-         * 路由上沒有掛 can: —— 只勾了 consumable_log 的內勤也要進得來登記
-         * 自己的消耗品，不該為此給他「看全公司到職日與設備」的權限。
-         */
-        $canViewStaff = Auth::user()->hasPermission('staff_manage.view');
-
-        if (!$canViewStaff && !$this->canLogConsumable()) {
-            abort(403);
-        }
-
-        return view('admin.staff-manage.index', [
-            /*
-             * 「新增設備」那個下拉選單的人員清單。
-             *
-             * ⚠ **跟設備列表走同一支查詢**（`level != ADMIN`）。原本用的是
-             * `getAllCsUsers()`（`level = CS`，只有客服）—— 於是列表看得到
-             * 老闆、主管、工程的設備，新增時卻選不到那些人
-             * （需求方 2026-10-19：「老闆、主管也可能會領用設備」）。
-             *
-             * 這跟 `consumableUsers()` 是同一條原則：**「列表看得到誰」就該是
-             * 「登記得了誰」**，條件只有一份。
-             *
-             * ⚠ 不改 `getAllCsUsers()` 本身 —— Dashboard 也在用它，那裡要的
-             * 真的是「客服」。
-             *
-             * 多撈了幾個用不到的欄位（到職日、設備），但內勤就幾十個人，
-             * 比起讓同一個條件散落兩處划算得多（理由同 `consumableUsers()`）。
-             *
-             * 沒有 view 的人進來只有消耗品分頁，人員清單也不必查。
-             */
-            'staffList'      => $canViewStaff ? $this->userRepository->getAllCsUsersWithDetail() : collect(),
-            'canViewStaff'   => $canViewStaff,
-            'canViewConsumable' => true,
-        ]);
-    }
 
     /**
      * Ajax 取得員工列表（含到職日與設備）

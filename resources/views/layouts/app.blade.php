@@ -310,20 +310,25 @@
                             {{-- ========== 團隊管理（對同仁）========== --}}
                             @if(Auth::user()->hasPermission('account.view') || Auth::user()->hasPermission('staff_manage.view') || Auth::user()->hasPermission('staff_manage.consumable_log') || Auth::user()->hasPermission('project.view') || Auth::user()->hasPermission('report.attendance') || Auth::user()->hasPermission('report.remind'))
                             <li class="app-sidebar__heading">{{ trans('sidebar.group_team') }}</li>
-                            @if(Auth::user()->hasPermission('account.view'))
+                            {{--
+                                人員管理（需求方 2026-12-16 把「帳號管理」與「內勤管理」
+                                合併成一頁）：
+
+                                > 「帳號管理跟內勤管理我覺得太相似了，都是管人員，一般來說
+                                > 只要有內勤就會有帳號，我覺得這兩者可以合併」
+
+                                ⚠ 三個權限任一個就看得到入口 —— 只勾了「登記自己的消耗品」
+                                的內勤也要進得去（他只會看到消耗品那一個分頁）。
+
+                                ⚠ `routeIs` 要同時認 `accounts.*` 與 `staff-manage.*`：
+                                舊網址 `/admin/staff-manage` 仍然存在（redirect 用），
+                                而消耗品那幾支 ajax 端點也還掛在 `staff-manage.` 底下。
+                            --}}
+                            @if(Auth::user()->hasPermission('account.view') || Auth::user()->hasPermission('staff_manage.view') || Auth::user()->hasPermission('staff_manage.consumable_log'))
                             <li>
-                                <a href="{{ route('admin.accounts.index') }}" class="{{ request()->routeIs('admin.accounts.*') ? 'mm-active' : '' }}">
+                                <a href="{{ route('admin.accounts.index') }}" class="{{ request()->routeIs('admin.accounts.*', 'admin.staff-manage.*') ? 'mm-active' : '' }}">
                                     <i class="metismenu-icon fas fa-users"></i>
-                                    {{ trans('account.nav_label') }}
-                                </a>
-                            </li>
-                            @endif
-                            {{-- 只勾了「登記自己的消耗品」的內勤也要看得到入口 --}}
-                            @if(Auth::user()->hasPermission('staff_manage.view') || Auth::user()->hasPermission('staff_manage.consumable_log'))
-                            <li>
-                                <a href="{{ route('admin.staff-manage.index') }}" class="{{ request()->routeIs('admin.staff-manage.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-id-card"></i>
-                                    {{ trans('staff_manage.nav_label') }}
+                                    {{ trans('staff.page_title') }}
                                 </a>
                             </li>
                             @endif

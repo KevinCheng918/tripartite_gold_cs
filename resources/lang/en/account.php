@@ -100,7 +100,7 @@ return [
     'action_assign_permissions' => 'Permissions',
 
     // Permission page copy (moved out of the blade on 2026-12-16)
-    'action_back_to_list' => 'Back to accounts',
+    'action_back_to_list' => 'Back to personnel',
     'perm_select_all'     => 'Select all',
     'perm_select_none'    => 'Deselect all',
     'perm_save'           => 'Save permissions',

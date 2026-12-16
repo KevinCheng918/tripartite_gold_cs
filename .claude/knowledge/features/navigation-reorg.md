@@ -2,7 +2,7 @@
 
 > **狀態：階段 1、2 已完成（2026-12-16，v4.36）。階段 3 抽了 4／5 頁
 > （daily-rate、payment-config、accounts、staff-manage）—— **只剩 station**。
-> 階段 4（頁面合併）尚未動工，順序是出勤 → 人員 → 站台金流。**
+> 階段 4 做了**人員管理合併**（需求方當天改成先做這個）；出勤與站台金流未動。**
 
 ## 需求（2026-12-16）
 
@@ -554,3 +554,96 @@ JS 只 `replace` 不拼路徑。
 **一般化：版本紀錄寫「他會看到什麼不一樣」，不是「我們改了什麼」。**
 這跟 [[project_customer_tone]] 是同一件事的兩面 —— 對客戶要尊榮，
 對客服要**講他用得到的**。
+
+## 階段 4 第 2 步：人員管理合併（2026-12-16 完成）
+
+> 需求方：「帳號管理跟內勤管理不是說要合併嗎？怎麼還沒做」
+>
+> （權限頁那張卡的合併在階段 2 就做了；頁面合併是這一步。順序原本排在
+> 出勤之後，需求方當天改成先做這個。）
+
+### 頁面掛在 `admin.accounts.index`，不另開路由
+
+引用很少（權限頁的返回鈕、帳號頁的重置鈕、側邊欄），所以**合併後的頁面
+直接佔用 `admin.accounts.index`** —— 既有連結一條都不用改。
+`admin.staff-manage.index` 只剩一個 redirect。
+
+⚠ **舊路由不要刪**：`/admin/staff-manage` 的書籤會 404，
+而「功能不變動」也包含「原本會到的地方還是到得了」。
+
+### ⚠⚠ 四個分頁，不是三個 ——「設備」併不進「員工資料」
+
+我規劃時的方案預覽寫「員工資料（到職／離職、年資、特休、**設備**）」，
+**那是錯的**：設備那一張表的每一列是**一件設備**（品名／型號／序號／持有人／
+領用日／歸還日），員工資料的每一列是**一個人** —— 不是同一張表，
+硬併會丟掉其中一邊。
+
+### ⚠⚠ Modal 一定要搬出 `.tab-content`
+
+非 active 的 `.tab-pane` 是 `display: none`，**裡面的 modal 按了不會跳出來，
+而且不會報錯**。合併前 staff-manage 的 modal 本來就在 tab-content 外面，
+但 accounts 的 9 個 modal 原本混在內容裡（第 268–608 行）。
+
+⇒ 切成四個 partial 時刻意把 modal 獨立出來：
+
+| partial | 內容 |
+|---|---|
+| `tab-account.blade.php` | 帳號分頁的內容（accounts 第 8–266 行）|
+| `modals-account.blade.php` | 帳號的 9 個 modal（第 268–608 行）|
+| `tab-staff-panes.blade.php` | 員工資料／設備／消耗品三個 pane |
+| `modals-staff.blade.php` | 內勤的 5 個 modal |
+
+✅ 實測：20 個 modal **全部渲染在 tab-content 之後**。
+
+### ⚠ 合併前先確認兩頁的 DOM id 與 js- class 不撞名
+
+51 ＋ 65 個 id **完全不重疊**，`js-*` class 也沒有 —— 撞名的話是
+後綁的蓋掉先綁的，**安靜壞掉**。兩支 JS 也各自包在自己的
+`$(function () { ... })` 裡，變數不會互相蓋掉（這正是**先抽 JS** 的價值：
+如果還內嵌在 blade 裡，合併後就是一個 scope）。
+
+⚠ 日後往這一頁加東西要維持這一點。
+
+### ⚠⚠ route 上不能掛 `can:account.view`
+
+只勾了 `staff_manage.consumable_log` 的內勤也要進得來登記自己的消耗品，
+不該為此給他「看全公司帳號」的權限 ⇒ 守衛改在 Controller
+（三個權限任一個），**其餘每一支 ajax 端點的 `can:` 一條都沒動**。
+
+### ⚠⚠ `?tab=` 指定的分頁一定要過權限
+
+`resolveTab()`：不驗的話 `?tab=account` 等於讓沒有 `account.view` 的人
+把帳號分頁打開 —— 內容雖然是空的（沒權限就沒查），但「看起來有這個分頁
+只是沒資料」會讓人以為壞掉。
+
+⚠ **認不得的值退到「他第一個看得到的分頁」，不要硬退 `account`** ——
+只勾了 `consumable_log` 的內勤會開在一個他看不到的分頁上，整片空白。
+
+✅ 實跑 10 個案例全對（含 `?tab=account` 但沒有 `account.view` → 退到
+`staff`、亂打的值 → 退到第一個、三種權限組合的預設分頁）。
+
+### ✅ 端到端驗證
+
+| 項目 | 結果 |
+|---|---|
+| 管理者 `/admin/accounts` | HTTP 200，四個分頁，帳號預設開啟 |
+| 客服（level 4） | HTTP 200，**只看到消耗品** |
+| `/admin/staff-manage` | **302 → `/admin/accounts?tab=staff`** |
+| `?tab=staff` | 開在 `tab-staff` |
+| 三支 JS | 各載一次 |
+| 20 個 modal | 全在 tab-content 之後 |
+
+### 順手修的
+
+- staff-manage 的行內 `<style>`（深色模式的 modal 輸入框與日期選擇器）
+  搬到 **`public/css/custom.css`** —— ⚠ 放全站共用而不是另開一支：
+  那兩條跟內勤管理沒有關係，是「modal 裡的 form-control」這種全站都有的東西
+- `StaffManageController::index()` 移除（其餘 ajax 端點都還在用，不要整支刪）
+- `AccountService::staffListWithDetail()` ⇒ Controller 不直接碰 Repository
+  （合併前 `StaffManageController` 是直接呼叫的，**沒有把那個寫法搬過來**）
+- ⚠ `AccountService` 的 12 處 `??` 改 `Arr::get`，其中三處要小心：
+  `per_page` 要擋 `< 1`（`?per_page=` 空字串原本會讓 `paginate(0)` 壞掉，
+  而 `??` **擋不住空字串**，只擋 null）、`project_ids` 與 `equipments`
+  要加 `(array)`（送 null 時 `Arr::get` 回 null，`array_map` 會丟 TypeError ——
+  `??` 的舊寫法剛好繞過了）
+  ✅ 七種 per_page 與三種 project_ids 輸入實跑比對過新舊行為

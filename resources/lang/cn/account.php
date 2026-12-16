@@ -99,7 +99,7 @@ return [
     'action_assign_permissions' => '设定权限',
 
     // 权限设定页的文案（2026-12-16 从 blade 搬出来）
-    'action_back_to_list' => '返回帐号管理',
+    'action_back_to_list' => '返回人员管理',
     'perm_select_all'     => '全选',
     'perm_select_none'    => '取消全选',
     'perm_save'           => '储存权限',

@@ -68,8 +68,19 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::put('/profile/ajax-update', [AccountController::class, 'ajaxUpdateProfile'])->name('profile.ajax-update');
 
     // 帳號管理（含權限設定）
+    /*
+     * 人員管理（需求方 2026-12-16 把「帳號管理」與「內勤管理」合併成一頁）。
+     *
+     * ⚠⚠ **`index` 刻意不掛 `can:account.view`** —— 只勾了
+     * `staff_manage.consumable_log`（登記自己的消耗品）的內勤也要進得來，
+     * 不該為此給他「看全公司帳號」的權限。「進得來之後看得到哪些分頁」
+     * 由 Controller 判斷（三個權限任一個，見 `AccountController::index()`）。
+     *
+     * ⚠ 其餘每一支 ajax 端點的 `can:` **一條都沒動** —— 合併的是頁面，
+     * 不是權限。
+     */
     Route::prefix('accounts')->name('accounts.')->group(function () {
-        Route::get('/', [AccountController::class, 'index'])->middleware('can:account.view')->name('index');
+        Route::get('/', [AccountController::class, 'index'])->name('index');
         Route::get('/ajax-list', [AccountController::class, 'ajaxList'])->middleware('can:account.view')->name('ajax-list');
         Route::post('/ajax-store', [AccountController::class, 'ajaxStore'])->middleware('can:account.create')->name('ajax-store');
         Route::put('/ajax-update/{user}', [AccountController::class, 'ajaxUpdate'])->middleware('can:account.update')->name('ajax-update');
@@ -400,11 +411,20 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     // 內部管理
     Route::prefix('staff-manage')->name('staff-manage.')->group(function () {
         /*
-         * index 與消耗品的兩個唯讀端點**不掛 can:** —— 只有
-         * `consumable_log`（登記自己的消耗品）的內勤也要進得來。
-         * 「進得來之後看得到哪些分頁」由 Controller 判斷。
+         * ⚠⚠ **這一頁 2026-12-16 併進「人員管理」了**（需求方：「帳號管理跟
+         * 內勤管理……都是管人員……這兩者可以合併」），所以這裡只剩一個
+         * **redirect 到合併後那一頁的「員工資料」分頁**。
+         *
+         * ⚠ **不要直接刪掉這條路由** —— 使用者存的
+         * `/admin/staff-manage` 書籤會變成 404，而「功能不變動」也包含
+         * 「原本會到的地方還是到得了」。
+         *
+         * ⚠ 消耗品的兩個唯讀端點仍然不掛 `can:`（只有 `consumable_log`
+         * 的內勤也要用得到），其餘 `can:` 一條都沒動。
          */
-        Route::get('/', [StaffManageController::class, 'index'])->name('index');
+        Route::get('/', function () {
+            return redirect()->route('admin.accounts.index', ['tab' => 'staff']);
+        })->name('index');
         Route::get('/ajax-list', [StaffManageController::class, 'ajaxList'])->middleware('can:staff_manage.view')->name('ajax-list');
         Route::put('/ajax-update/{user}', [StaffManageController::class, 'ajaxUpdate'])->middleware('can:staff_manage.edit')->name('ajax-update');
 
