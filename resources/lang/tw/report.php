@@ -14,6 +14,45 @@ return [
     'tab_attendance' => '打卡報表',
     'tab_remind'     => '超時提醒統計',
 
+    /*
+     * 請假與異動分頁（需求方 2026-12-16）。
+     *
+     * ⚠⚠ 彙總**只算已核准**、明細**全部列出**（需求方裁示）——
+     * 兩個區塊的數字刻意不一樣，所以各自的標題要講清楚是哪一種，
+     * 不然主管會以為其中一個算錯了。
+     *
+     * ⚠ 代班與換班都分「兩邊」：只算一邊的話，幫最多人代班的那個人
+     * 整列都是 0，在報表上看起來最閒。
+     */
+    'tab_shift_change'   => '請假與異動',
+    'sc_summary_title'   => '彙總（只計已核准）',
+    'sc_detail_title'    => '明細（含待審核與已拒絕）',
+    'sc_user'            => '同仁',
+    'sc_leave_days'      => '請假天數',
+    'sc_leave_hours'     => '請假時數',
+    'sc_cover_requested' => '請人代班',
+    'sc_cover_served'    => '幫人代班',
+    'sc_swap_started'    => '發起換班',
+    'sc_swap_received'   => '被換班',
+    'sc_kind'            => '類型',
+    'sc_kind_leave'      => '請假',
+    'sc_kind_cover'      => '代班',
+    'sc_kind_swap'       => '換班',
+    'sc_date'            => '日期',
+    'sc_who'             => '當事人',
+    'sc_counterpart'     => '對象',
+    'sc_amount'          => '時數／天數',
+    'sc_status'          => '狀態',
+    'sc_reviewer'        => '審核者',
+    'sc_status_pending'  => '待審核',
+    'sc_status_approved' => '已核准',
+    'sc_status_rejected' => '已拒絕',
+    'sc_status_cancelled' => '已撤銷',
+    // ⚠ 整天假講「天」、時段假講「小時」，兩者不互換（一天幾小時取決於班別）
+    'sc_unit_day'        => ':value 天',
+    'sc_unit_hour'       => ':value 小時',
+    'sc_empty'           => '這段期間沒有請假或班別異動',
+
     // 期間：自己選起訖，底下一排快捷鈕（今日／昨日／本週／上週／本月／上月）
     'date_from' => '開始日期',
     'date_to'   => '結束日期',

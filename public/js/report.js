@@ -18,6 +18,7 @@ $(function () {
     var i18n = JSON.parse(root.dataset.i18n);
     var canAttendance = root.dataset.canAttendance === '1';
     var canRemind = root.dataset.canRemind === '1';
+    var canShiftChange = root.dataset.canShiftChange === '1';
     var canDetail = root.dataset.canDetail === '1';
     var canHandle = root.dataset.canHandle === '1';
     var csrfToken = $('meta[name="csrf-token"]').attr('content');
@@ -179,6 +180,171 @@ $(function () {
         from.value = preset.from;
         to.value = preset.to;
         search();
+    }
+
+    // ===== 請假與異動（需求方 2026-12-16）=====
+
+    /**
+     * @param {string} from Y-m-d
+     * @param {string} to Y-m-d
+     * @returns {void}
+     */
+    function loadShiftChange(from, to) {
+        apiFetch('/admin/report/ajax-shift-change?start=' + from + '&end=' + to)
+            .then(renderShiftChange)
+            .catch(function (body) {
+                document.getElementById('sc-range').textContent = '';
+                document.getElementById('sc-summary').innerHTML = '';
+                document.getElementById('sc-detail').innerHTML =
+                    '<p class="text-danger mb-0">' + escapeHtml(errorText(body)) + '</p>';
+            });
+    }
+
+    /**
+     * 狀態徽章
+     *
+     * ⚠ 請假、代班、換班**共用同一組狀態碼**（0 待審／1 核准／2 拒絕／
+     * 3 撤銷）—— 代班那邊的兩道狀態已經由後端合成一個，前端不該再
+     * 複製「兩道都過才算成立」那條規則。
+     *
+     * @param {number} status
+     * @returns {string}
+     */
+    function shiftChangeStatus(status) {
+        var map = {
+            0: { text: i18n.sc_status_pending, css: 'bg-warning text-dark' },
+            1: { text: i18n.sc_status_approved, css: 'bg-success' },
+            2: { text: i18n.sc_status_rejected, css: 'bg-danger' },
+            3: { text: i18n.sc_status_cancelled, css: 'bg-secondary' }
+        };
+        var hit = map[status] || { text: '-', css: 'bg-secondary' };
+
+        return '<span class="badge ' + hit.css + '">' + escapeHtml(hit.text) + '</span>';
+    }
+
+    /**
+     * 請假的「幾天／幾小時」
+     *
+     * ⚠ 整天假講「天」、時段假講「小時」，**兩者不互換** ——
+     * 一天幾小時取決於班別，硬換會得到一個誰都不認得的數字
+     * （跟 `AttendanceService::summariseLeaves()` 同一條原則）。
+     *
+     * @param {Object} row
+     * @returns {string}
+     */
+    function leaveAmount(row) {
+        if (row.is_full_day) {
+            var days = Math.round((new Date(row.end_date) - new Date(row.start_date)) / 86400000) + 1;
+
+            return trans(i18n.sc_unit_day, { value: days });
+        }
+
+        return trans(i18n.sc_unit_hour, { value: (row.minutes / 60).toFixed(1) });
+    }
+
+    /**
+     * @param {Object} body
+     * @returns {void}
+     */
+    function renderShiftChange(body) {
+        var range = body.range || {};
+        document.getElementById('sc-range').textContent = range.start + ' ～ ' + range.end;
+
+        // ── 彙總（只算已核准）──
+        var summaryRows = (body.summary || []).map(function (r) {
+            return '<tr>' +
+                '<td><span class="cell-stack__main">' + escapeHtml(r.name) + '</span></td>' +
+                '<td class="col-num">' + trans(i18n.sc_unit_day, { value: r.leave_days }) +
+                '<div class="cell-stack__sub">' + trans(i18n.sc_unit_hour, { value: r.leave_hours }) + '</div></td>' +
+                '<td class="col-num">' + r.cover_requested + '</td>' +
+                '<td class="col-num">' + r.cover_served + '</td>' +
+                '<td class="col-num">' + r.swap_started + '</td>' +
+                '<td class="col-num">' + r.swap_received + '</td>' +
+                '</tr>';
+        }).join('');
+
+        document.getElementById('sc-summary').innerHTML =
+            '<table class="table table-hover align-middle data-table"><thead class="thead-gold"><tr>' +
+            '<th>' + escapeHtml(i18n.sc_user) + '</th>' +
+            '<th class="col-num">' + escapeHtml(i18n.sc_leave_days) + '</th>' +
+            '<th class="col-num">' + escapeHtml(i18n.sc_cover_requested) + '</th>' +
+            '<th class="col-num">' + escapeHtml(i18n.sc_cover_served) + '</th>' +
+            '<th class="col-num">' + escapeHtml(i18n.sc_swap_started) + '</th>' +
+            '<th class="col-num">' + escapeHtml(i18n.sc_swap_received) + '</th>' +
+            '</tr></thead><tbody>' + (summaryRows || emptyRow(6)) + '</tbody></table>';
+
+        /*
+         * ── 明細（全部狀態）──
+         *
+         * ⚠ 三種異動合成同一張表，用「類型」欄區分 —— 分成三張表的話，
+         * 主管要看「12/05 那天到底發生什麼事」得左右比對三次。
+         */
+        var detail = [];
+
+        (body.leaves || []).forEach(function (r) {
+            detail.push({
+                date: r.start_date,
+                sort: r.start_date + '-1-' + r.id,
+                kind: i18n.sc_kind_leave,
+                who: r.user,
+                counterpart: '-',
+                amount: leaveAmount(r),
+                status: r.status,
+                reviewer: r.reviewer
+            });
+        });
+
+        (body.covers || []).forEach(function (r) {
+            detail.push({
+                date: r.date,
+                sort: (r.date || '') + '-2-' + r.id,
+                kind: i18n.sc_kind_cover,
+                who: r.requester,
+                counterpart: r.cover_user,
+                amount: '-',
+                status: r.status,
+                reviewer: null
+            });
+        });
+
+        (body.swaps || []).forEach(function (r) {
+            detail.push({
+                date: r.from_date,
+                sort: (r.from_date || '') + '-3-' + r.id,
+                kind: i18n.sc_kind_swap,
+                who: r.requester,
+                counterpart: r.target,
+                amount: r.to_date ? (r.from_date + ' ⇄ ' + r.to_date) : '-',
+                status: r.status,
+                reviewer: null
+            });
+        });
+
+        // ⚠ 用日期排而不是照三個陣列的順序 —— 否則請假會全部擠在最前面
+        detail.sort(function (a, b) { return a.sort < b.sort ? -1 : (a.sort > b.sort ? 1 : 0); });
+
+        var detailRows = detail.map(function (r) {
+            return '<tr>' +
+                '<td>' + escapeHtml(r.date || '-') + '</td>' +
+                '<td>' + escapeHtml(r.kind) + '</td>' +
+                '<td>' + escapeHtml(r.who) + '</td>' +
+                '<td>' + escapeHtml(r.counterpart) + '</td>' +
+                '<td>' + r.amount + '</td>' +
+                '<td>' + shiftChangeStatus(r.status) + '</td>' +
+                '<td>' + escapeHtml(r.reviewer || '-') + '</td>' +
+                '</tr>';
+        }).join('');
+
+        document.getElementById('sc-detail').innerHTML =
+            '<table class="table table-hover align-middle data-table"><thead class="thead-gold"><tr>' +
+            '<th>' + escapeHtml(i18n.sc_date) + '</th>' +
+            '<th>' + escapeHtml(i18n.sc_kind) + '</th>' +
+            '<th>' + escapeHtml(i18n.sc_who) + '</th>' +
+            '<th>' + escapeHtml(i18n.sc_counterpart) + '</th>' +
+            '<th>' + escapeHtml(i18n.sc_amount) + '</th>' +
+            '<th>' + escapeHtml(i18n.sc_status) + '</th>' +
+            '<th>' + escapeHtml(i18n.sc_reviewer) + '</th>' +
+            '</tr></thead><tbody>' + (detailRows || emptyRow(7)) + '</tbody></table>';
     }
 
     // ===== 打卡報表 =====
@@ -502,5 +668,13 @@ $(function () {
 
     if (canRemind) {
         bindPeriod('rmd', loadRemind, window.DateRange.yesterday());
+    }
+
+    /*
+     * 請假與異動預設「這個月」—— 跟打卡報表同一個期間（需求方 2026-12-16
+     * 選了「照請假日期」的口徑，兩個分頁對照著看才有意義）。
+     */
+    if (canShiftChange) {
+        bindPeriod('sc', loadShiftChange, window.DateRange.thisMonth());
     }
 });

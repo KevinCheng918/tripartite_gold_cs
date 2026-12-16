@@ -361,6 +361,38 @@ class ShiftAssignmentRepository
     }
 
     /**
+     * 某段期間內**全部狀態**的換班紀錄（報表用，需求方 2026-12-16）
+     *
+     * ⚠⚠ **日期要從 assignment 撈，`shift_swaps` 表上沒有日期欄位** ——
+     * 它只有 `requester_assignment_id` 與 `target_assignment_id`。
+     *
+     * ⚠ 條件是**兩邊任一邊落在區間內**（`orWhereHas`）—— 換班本來就可能
+     * 跨月（我的 12/31 換你的 1/2），只比其中一邊會讓那一筆在某個月份
+     * **整個消失**。
+     *
+     * ⚠ **不篩狀態**：明細要全部列出來（需求方裁示「彙總只算核准、明細全列」）。
+     *
+     * @param string $dateFrom Y-m-d
+     * @param string $dateTo   Y-m-d（含當天）
+     * @return \Illuminate\Support\Collection
+     */
+    public function getSwapsByDateRange($dateFrom, $dateTo)
+    {
+        $inRange = function ($query) use ($dateFrom, $dateTo) {
+            $query->whereBetween('date', [$dateFrom, $dateTo]);
+        };
+
+        return ShiftSwap::query()
+            ->with(['requester', 'target', 'requesterAssignment.shift', 'targetAssignment.shift'])
+            ->where(function ($query) use ($inRange) {
+                $query->whereHas('requesterAssignment', $inRange)
+                    ->orWhereHas('targetAssignment', $inRange);
+            })
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
      * 依 ID 查詢換班請求（含關聯）
      *
      * @param int $id

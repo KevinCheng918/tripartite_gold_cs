@@ -149,6 +149,19 @@ return [
         'section' => 'team',
         'keywords' => [
             'report.attendance' => 'permission.report.attendance',
+
+            /*
+             * 請假與異動（需求方 2026-12-16）。
+             *
+             * ⚠⚠ **獨立的 keyword，不要併進 `report.attendance`。**
+             * 請假單有 `reason` 欄，那是同仁自己寫的（可能寫家裡的事、
+             * 身體狀況）—— 不該因為「有打卡報表權限」就順便看得到。
+             *
+             * ⚠ 這一題需求方裁示過，不是隨手分的（見
+             * `.claude/knowledge/features/report-shift-changes.md` 題 4）。
+             */
+            'report.shift_change' => 'permission.report.shift_change',
+
             'report.remind' => 'permission.report.remind',
 
             /*

@@ -508,6 +508,14 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
         Route::get('/', [ReportController::class, 'index'])->name('index');
         Route::get('/ajax-attendance', [ReportController::class, 'ajaxAttendance'])->middleware('can:report.attendance')->name('ajax-attendance');
         Route::get('/ajax-remind', [ReportController::class, 'ajaxRemind'])->middleware('can:report.remind')->name('ajax-remind');
+        /*
+         * 請假與異動（需求方 2026-12-16）。
+         *
+         * ⚠ 獨立的 keyword 而不是沿用 `report.attendance` —— 請假有「理由」欄，
+         * 那是同仁自己寫的（家裡的事、身體狀況），不該因為「有打卡報表權限」
+         * 就順便看得到。
+         */
+        Route::get('/ajax-shift-change', [ReportController::class, 'ajaxShiftChange'])->middleware('can:report.shift_change')->name('ajax-shift-change');
         // 看得到統計不等於可以替別人結案，所以是另一個 keyword
         Route::put('/ajax-mark-handled/{id}', [ReportController::class, 'ajaxMarkHandled'])->middleware('can:report.remind_handle')->name('ajax-mark-handled');
     });

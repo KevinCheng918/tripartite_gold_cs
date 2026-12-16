@@ -8,6 +8,7 @@ use App\Http\Requests\Report\ShowReportRequest;
 use App\Services\AttendanceReportService;
 use App\Services\AutoReplySupportService;
 use App\Services\RemindReportService;
+use App\Services\ShiftChangeReportService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -20,10 +21,11 @@ use Illuminate\Support\Facades\Log;
  * | 分頁 | 權限 |
  * |---|---|
  * | 打卡報表 | `report.attendance` |
+ * | 請假與異動 | `report.shift_change` |
  * | 超時提醒統計 | `report.remind` |
  * | 超時統計裡的「標記為已處理」 | `report.remind_handle` |
  *
- * 兩個分頁都是「自己選起訖日期 ＋ 一排快捷鈕」，比照補點紀錄。
+ * 三個分頁都是「自己選起訖日期 ＋ 一排快捷鈕」，比照補點紀錄。
  * 後端只收起訖，不收「日／週／月」—— 快捷鈕在前端就換算成日期了，
  * 多一個 type 參數會讓「上週」有兩套算法。
  *
@@ -37,11 +39,13 @@ class ReportController extends Controller
     private $attendanceReport;
     private $remindReport;
     private $supportService;
+    private $shiftChangeReport;
 
     public function __construct(
         AttendanceReportService $attendanceReport,
         RemindReportService $remindReport,
-        AutoReplySupportService $supportService
+        AutoReplySupportService $supportService,
+        ShiftChangeReportService $shiftChangeReport
     ) {
         // 統計本體跟通知共用，不各查一次
         $this->attendanceReport = $attendanceReport;
@@ -52,6 +56,14 @@ class ReportController extends Controller
          * 要回報群組）就有兩份，改一邊忘另一邊是遲早的事。
          */
         $this->supportService = $supportService;
+        /*
+         * 請假與異動（需求方 2026-12-16）。
+         *
+         * ⚠ 刻意是**另一支 Service**，不是塞進 `AttendanceReportService` ——
+         * 那一支有三個出口（報表頁、Telegram 週/月報、通知設定的測試發送）
+         * 共用同一組數字，動它就得同時改 Telegram 那兩份。
+         */
+        $this->shiftChangeReport = $shiftChangeReport;
     }
 
     /**
@@ -67,7 +79,12 @@ class ReportController extends Controller
     {
         $user = Auth::user();
 
-        if (blank($user) || (! $user->hasPermission('report.attendance') && ! $user->hasPermission('report.remind'))) {
+        /*
+         * ⚠ 2026-12-16 多了第三個分頁「請假與異動」（`report.shift_change`），
+         * 所以這裡的 OR 要跟著多一項 —— 漏加的話只勾那一個權限的主管
+         * 會被 403 擋在門外，而他明明有一個分頁看得到。
+         */
+        if (blank($user) || (! $user->hasPermission('report.attendance') && ! $user->hasPermission('report.remind') && ! $user->hasPermission('report.shift_change'))) {
             abort(403);
         }
 
@@ -112,6 +129,28 @@ class ReportController extends Controller
             return response()->json($this->remindReport->forPage($this->rangeOf($params)));
         } catch (\Exception $e) {
             Log::error('超時提醒統計載入失敗', ['error' => $e->getMessage(), 'user_id' => Auth::id()]);
+
+            return response()->json(['message' => trans('report.msg.load_failed')], 500);
+        }
+    }
+
+    /**
+     * Ajax 請假與異動報表（需求方 2026-12-16）
+     *
+     * ⚠ 沿用 `ShowReportRequest`（起訖日期）—— 跟另外兩個分頁同一組驗證，
+     * 另寫一份的話「最多能查多長」那個上限就有兩套。
+     *
+     * @param ShowReportRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function ajaxShiftChange(ShowReportRequest $request)
+    {
+        $params = $request->validated();
+
+        try {
+            return response()->json($this->shiftChangeReport->forPage($this->rangeOf($params)));
+        } catch (\Exception $e) {
+            Log::error('請假與異動報表載入失敗', ['error' => $e->getMessage(), 'user_id' => Auth::id()]);
 
             return response()->json(['message' => trans('report.msg.load_failed')], 500);
         }

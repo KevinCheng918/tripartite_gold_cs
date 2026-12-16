@@ -56,6 +56,8 @@ return [
     ],
     'report' => [
         'attendance' => 'Attendance report',
+        // ⚠ Separate from the attendance report: leave requests carry a reason field
+        'shift_change' => 'Leave and shift changes',
         'remind' => 'Overdue reminder summary',
         // Closing someone else's ticket is a separate call from reading the summary
         'remind_handle' => 'Mark support ticket as handled',

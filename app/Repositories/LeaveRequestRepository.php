@@ -158,6 +158,36 @@ class LeaveRequestRepository
     }
 
     /**
+     * 某段期間內**全部人**的假單（報表用，需求方 2026-12-16）
+     *
+     * ⚠ 條件是**區間有交集**（跟 `getApprovedInRange()` 同一套）——
+     * 請假 12/30～1/2、查 12 月也要撈得到，那幾天本來就落在 12 月。
+     * 真正「12 月算幾天」由 `ShiftChangeReportService` 自己按天切。
+     *
+     * ⚠⚠ **不篩狀態**：報表的明細要全部列出來（需求方 2026-12-16 裁示
+     * 「彙總只算核准、明細全列」）—— 狀態由呼叫端自己分。
+     * 在這裡先篩掉的話，「還有幾張沒人審」就永遠問不出來。
+     *
+     * ⚠ 撈 `user` 與 `reviewer` 關聯（`with`）—— 明細要顯示當事人與審核者，
+     * 不 eager load 就是逐列各查一次。
+     *
+     * @param string $start Y-m-d
+     * @param string $end   Y-m-d（含當天）
+     * @return Collection
+     */
+    public function getAllInRange($start, $end)
+    {
+        return LeaveRequest::query()
+            ->select(self::LIST_COLUMNS)
+            ->with(['user', 'reviewer'])
+            ->where('start_date', '<=', $end)
+            ->where('end_date', '>=', $start)
+            ->orderBy('start_date')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
      * 某人某段期間、某狀態的**特休**假單（算額度用）
      *
      * ⚠ 條件是**區間有交集**不是被包含：12/28～1/3 的假單在查 1 月時也要

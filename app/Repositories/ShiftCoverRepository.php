@@ -123,6 +123,35 @@ class ShiftCoverRepository
     }
 
     /**
+     * 某段期間內**全部狀態**的代班紀錄（報表用，需求方 2026-12-16）
+     *
+     * ⚠⚠ 跟 `getApprovedByDateRange()` 的差別是**不篩狀態** —— 報表的明細
+     * 要全部列出來（需求方裁示「彙總只算核准、明細全列」），
+     * 而「成立幾次」由 `ShiftCover::isFullyApproved()` 判斷。
+     *
+     * ⚠ **不要在這裡自己寫 `cover_user_status = 1 && admin_status = 1`** ——
+     * 「兩道狀態都過才算成立」的定義只有一份，在那支 Model 方法裡。
+     *
+     * ⚠ 日期從 `assignment` 撈 —— `shift_covers` 表上沒有日期欄位
+     * （`cover_start` / `cover_end` 是時間不是日期）。
+     *
+     * @param string $dateFrom Y-m-d
+     * @param string $dateTo   Y-m-d（含當天）
+     * @return Collection
+     */
+    public function getAllByDateRange($dateFrom, $dateTo)
+    {
+        return ShiftCover::query()
+            ->select(self::LIST_COLUMNS)
+            ->with(self::WITH_RELATIONS)
+            ->whereHas('assignment', function ($q) use ($dateFrom, $dateTo) {
+                $q->whereBetween('date', [$dateFrom, $dateTo]);
+            })
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
      * 查詢所有代班紀錄（分頁）
      *
      * @param int $perPage
