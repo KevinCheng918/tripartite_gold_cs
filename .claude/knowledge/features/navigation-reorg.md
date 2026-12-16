@@ -1,8 +1,8 @@
 # 側邊欄與頁面分類重整（Navigation Reorg）
 
-> **狀態：階段 1、2 已完成（2026-12-16，v4.36）。階段 3 抽了 2／5 頁
-> （daily-rate、payment-config），station／accounts／staff-manage 未動。
-> 階段 4（頁面合併）尚未動工。**
+> **狀態：階段 1、2 已完成（2026-12-16，v4.36）。階段 3 抽了 4／5 頁
+> （daily-rate、payment-config、accounts、staff-manage）—— **只剩 station**。
+> 階段 4（頁面合併）尚未動工，順序是出勤 → 人員 → 站台金流。**
 
 ## 需求（2026-12-16）
 
