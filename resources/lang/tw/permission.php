@@ -24,7 +24,6 @@ return [
         'finance' => '財務管理',
         'leave_request' => '請假管理',
         'task_board' => '任務看板',
-        'login_log' => '登入紀錄',
         'daily_rate' => '每日匯率',
         'notification' => '通知設定',
         'setting' => 'AI 引擎',
@@ -177,7 +176,9 @@ return [
         'delete'         => '封存任務',
         'delete_comment' => '刪除留言',
     ],
-    'login_log' => [
-        'view' => '檢視登入紀錄',
-    ],
+    /*
+     * ⚠⚠ `login_log` 的權限標籤 2026-12-16 一併拿掉了（keyword 已從
+     * `permissionMap` 移除）—— 那一頁的 view 根本不存在，按下去是 500。
+     * 理由見 `config/permissionMap.php` 的同一段註解。
+     */
 ];

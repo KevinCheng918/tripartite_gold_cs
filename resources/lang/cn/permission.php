@@ -20,7 +20,6 @@ return [
         'finance' => '财务管理',
         'leave_request' => '请假管理',
         'task_board' => '任务看板',
-        'login_log' => '登录记录',
         'daily_rate' => '每日汇率',
         'notification' => '通知设置',
         'setting' => 'AI 引擎',
@@ -165,7 +164,5 @@ return [
         'delete'         => '封存任务',
         'delete_comment' => '删除留言',
     ],
-    'login_log' => [
-        'view' => '查看登录记录',
-    ],
+    // ⚠⚠ login_log 的权限标签 2026-12-16 一并拿掉（那一页的 view 根本不存在）
 ];

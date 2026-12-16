@@ -553,9 +553,21 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     });
 
     // 登入紀錄
+    /*
+     * 登入紀錄 —— **只剩「我的」這一支**（2026-12-16）。
+     *
+     * ⚠⚠ 原本的 `index` 與 `ajax-list`（全站登入紀錄）拿掉了：
+     * `index` 的 view `admin.login-log.index` **從來就不存在**（按下去是 500），
+     * 而 `ajax-list` 前端沒有任何地方在打。連同 `login_log.view` 那個 keyword
+     * 一起移除 —— 權限頁留著一格「勾了也沒作用」的選項比沒有更糟。
+     *
+     * ⚠ 這一支**刻意不掛 `can:`**：看自己的登入紀錄不需要權限，
+     * 而且範圍由 `Auth::id()` 綁死。
+     *
+     * ⚠ 查「某個帳號」的登入紀錄走 `accounts/ajax-login-log/{user}`
+     * （`can:account.view`），那是另一支，沒有受影響。
+     */
     Route::prefix('login-log')->name('login-log.')->group(function () {
-        Route::get('/', [LoginLogController::class, 'index'])->middleware('can:login_log.view')->name('index');
-        Route::get('/ajax-list', [LoginLogController::class, 'ajaxList'])->middleware('can:login_log.view')->name('ajax-list');
         Route::get('/ajax-my-log', [LoginLogController::class, 'ajaxMyLog'])->name('ajax-my-log');
     });
 

@@ -20,7 +20,6 @@ return [
         'finance' => 'Finance Management',
         'leave_request' => 'Leave Management',
         'task_board' => 'Task Board',
-        'login_log' => 'Login Log',
         'daily_rate' => 'Daily Rate',
         'notification' => 'Notifications',
         'setting' => 'AI Engine',
@@ -165,7 +164,5 @@ return [
         'delete'         => 'Archive task',
         'delete_comment' => 'Delete comment',
     ],
-    'login_log' => [
-        'view' => 'View login log',
-    ],
+    // ⚠⚠ login_log labels removed 2026-12-16 — the page's view never existed
 ];
