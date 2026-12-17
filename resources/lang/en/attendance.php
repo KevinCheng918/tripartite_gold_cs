@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'filter_all'         => 'All',
+    'records_empty'      => 'No attendance records this month',
+    'submit_request'     => 'Submit request',
+    'requested_time'     => 'Requested time',
+    'load_error'         => 'Unable to load data. Please refresh.',
     'nav_label'          => 'Attendance',
     'page_title'         => 'Attendance',
     'subtitle'           => 'Clock in/out & attendance records',

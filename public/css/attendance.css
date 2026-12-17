@@ -1,0 +1,397 @@
+/* 打卡、個人出勤與補卡審核 */
+#attendance-app {
+    --paper: #fff;
+    --ink: #292822;
+    --dim: #706d65;
+    --edge: #eae7e1;
+    --sand: #f7f6f2;
+    --tint: #fff4d8;
+    --gold: #946009;
+    --line: #d0a047;
+    --red: #a13f39;
+    --rose: #fff0ec;
+    --inset: clamp(18px, 2vw, 30px);
+    color: var(--ink);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+[data-theme="dark"] #attendance-app {
+    --paper: #202124;
+    --ink: #f2efe9;
+    --dim: #b9b5ab;
+    --edge: #38393d;
+    --sand: #292a2e;
+    --gold: #f6ce80;
+    --line: #e7b652;
+    --tint: #403421;
+    --rose: #442927;
+    --red: #ffada5;
+}
+[data-theme="dark"] #attendance-app div { color: inherit; }
+.app-page-title:has(~ #attendance-app) .page-title-subheading {
+    opacity: 1;
+    color: #6d6963;
+}
+[data-theme="dark"] .app-page-title:has(~ #attendance-app) .page-title-subheading { color: #bbb5ab; }
+#attendance-app ul { margin: 0; list-style: none; padding: 0; }
+#attendance-app button:not(.btn) {
+    background: none;
+    border: 0;
+    border-radius: 12px;
+    color: var(--dim);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .15s, color .15s;
+}
+#attendance-app button:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
+#attendance-app .at-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    width: fit-content;
+    background: var(--paper);
+    border-radius: 16px;
+    border: 1px solid var(--edge);
+    padding: 4px;
+    gap: 4px;
+    margin-bottom: 18px;
+    max-width: 100%;
+}
+#attendance-app .at-tabs button { display: flex; align-items: center; justify-content: center; text-align: center; padding: 11px 22px; width: 100%; height: 100%; }
+#attendance-app .at-tabs i { margin-right: 8px !important; }
+#attendance-app button:not(.btn):hover { color: var(--gold); background-color: var(--sand); }
+#attendance-app .at-tabs button.active, #attendance-app button[aria-pressed=true] {
+    color: var(--gold);
+    background: var(--tint);
+    box-shadow: inset 0 0 0 1px #ca942c45;
+}
+#attendance-app .at-paper {
+    background: var(--paper);
+    min-width: 0;
+    border-radius: 22px;
+    border: 1px solid var(--edge);
+    box-shadow: 0 6px 22px #35200908;
+    overflow: hidden;
+}
+#attendance-app header {
+    padding: 16px var(--inset);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--edge);
+}
+#attendance-app h2 { margin: 0; color: var(--ink); font-size: 17px; line-height: 1.6; font-weight: 700; }
+#attendance-app h2 i, #attendance-app label i { margin-right: 9px; color: var(--gold); }
+#attendance-app small, #attendance-app label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--dim);
+    margin: 0;
+}
+#attendance-app small { margin-top: 3px; }
+#attendance-app li+li:not(.nav-item) { border-top: 1px solid var(--edge); }
+#attendance-app .at-empty {
+    display: grid;
+    place-items: center;
+    gap: 14px;
+    color: var(--dim);
+    padding: 54px 16px;
+}
+#attendance-app .at-empty i {
+    display: grid;
+    place-items: center;
+    background: var(--tint);
+    color: var(--gold);
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    font-size: 21px;
+}
+#attendance-app .at-badge {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--sand);
+}
+#attendance-app .at-badge::before, #attendance-app .at-state::before {
+    content: '';
+    flex: none;
+    border-radius: 50%;
+    width: 6px;
+    height: 6px;
+    background: currentColor;
+}
+#attendance-app .is-pending { background: var(--tint); color: var(--gold); }
+#attendance-app .is-alert { background: var(--rose); color: var(--red); }
+#attendance-app .at-alert { color: var(--red); }
+#attendance-app .at-note { color: var(--gold); font-weight: 500; }
+#attendance-app .at-actions { display: flex; gap: 10px; }
+#attendance-app .at-actions button {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 8px 12px;
+    border: 1px solid var(--edge);
+    color: var(--ink);
+    flex: 1;
+}
+#attendance-app .at-actions .at-main {
+    color: #362506;
+    background: linear-gradient(115deg,#f7d98d,#e8b34b);
+    border-color: #e6b753;
+    box-shadow: 0 3px 8px #b5801815;
+}
+#attendance-app .at-main:hover { filter: brightness(1.055); color: #362506; }
+#attendance-app .at-actions button:active { transform: translateY(1px); }
+
+/* 雙時鐘與打卡收據 */
+.at-workspace { display: grid; grid-template-columns: 1fr 1.07fr; gap: 20px; align-items: start; }
+.at-punch:only-child { grid-column: 1/-1; width: min(100%,590px); justify-self: center; }
+#attendance-app .at-watch {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    background: radial-gradient(ellipse at 100% 115%,#926021 0%,transparent 55%),linear-gradient(120deg,#1e1c1a,#403426);
+    color: #fffaf0;
+    padding: 26px var(--inset);
+    overflow: hidden;
+}
+.at-watch::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: repeating-radial-gradient(ellipse 108% 180% at -12% -50%, transparent 0 10px, #ffda883d 11px, transparent 12px);
+    mask-image: linear-gradient(120deg,transparent 19%,black 95%);
+}
+.at-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #ffdc8d;
+    font-weight: 600;
+    font-size: 13px;
+}
+.at-state::before { box-shadow: 0 0 0 4px #f6bf4f21; }
+#att-live-clock {
+    display: block;
+    margin: 4px 0 6px;
+    font-size: clamp(36px,3.5vw,56px);
+    font-weight: 600;
+    letter-spacing: -.035em;
+    line-height: 1.25;
+}
+#at-today { color: #e1d5c2; letter-spacing: .04em; }
+.at-dial { width: 36%; max-width: 166px; fill: none; stroke: #f4d18b; stroke-linecap: round; }
+.at-dial circle:first-child { opacity: .3; }
+.at-dial circle:nth-child(2) { fill: #211c17bb; stroke-width: 1.5; }
+.at-dial g { stroke-width: .8; }
+.at-dial g path:nth-child(5n + 1) { stroke-width: 2; }
+#at-hour, #at-minute { stroke: #fff2cd; stroke-width: 3; }
+#at-minute { stroke-width: 2; }
+#at-second { stroke: #eca82b; }
+.at-dial circle:last-child { fill: #f1b740; }
+.at-stamps { display: grid; grid-template-columns: 1fr 1fr; padding: 22px var(--inset); font-size: 20px; font-weight: 600; }
+.at-stamps label { padding-bottom: 5px; }
+.at-stamps>div+div { border-left: 1px dashed var(--edge); padding-left: var(--inset); }
+.at-punch .at-actions { padding: 0 var(--inset) 22px; }
+.at-punch .at-main i { font-size: 19px; }
+#attendance-app .at-history ul { padding-inline: var(--inset); }
+.at-history li { display: grid; grid-template-columns: auto 1fr 22% auto; align-items: center; gap: 12px; padding: 15px 0; }
+.at-history li>i, .at-person>b {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    color: var(--gold);
+    background: var(--tint);
+    border-radius: 50%;
+}
+.at-history li>i.fa-sign-out-alt { background: var(--sand); color: var(--dim); }
+.at-history li time { font-size: 16px; font-weight: 600; }
+.at-pages { display: flex; justify-content: center; gap: 4px; padding: 12px; flex-wrap: wrap; }
+
+/* 月份、摘要與每日紀錄 */
+.at-switch { display: flex; gap: 5px; }
+#attendance-app .at-switch button { padding: 9px 14px; }
+.at-switch time { font-size: 13px; font-weight: normal; }
+.at-metrics {
+    display: grid;
+    grid-template-columns: repeat(4,1fr);
+    padding: 22px 0;
+    background: linear-gradient(115deg,var(--tint),var(--paper) 48%);
+}
+.at-metrics>div { padding-inline: var(--inset); }
+.at-metrics>div+div { border-left: 1px solid var(--edge); }
+.at-metrics b { font-size: 28px; letter-spacing: -.02em; font-weight: 600; }
+#attendance-app .at-metrics small { display: inline-block; margin-left: 8px; }
+#attendance-app .at-day {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 1fr 1fr .8fr;
+    align-items: center;
+    padding: 13px var(--inset);
+    gap: 10px;
+}
+#attendance-app .at-day label { display: none; }
+.at-day>div:nth-child(2), .at-day>div:nth-child(3) { align-self: start; }
+.at-date { display: flex; align-items: center; gap: 12px; }
+.at-date>time {
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: var(--sand);
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    line-height: 1.1;
+    padding-block: 4px;
+    color: var(--ink);
+}
+.at-date>time b { font-size: 14px; }
+.at-date>time[aria-current] { background: var(--tint); color: var(--gold); }
+.at-date>div>b { font-size: 13px; }
+.at-day time { font-size: 16px; font-weight: 600; }
+.at-day em { margin-left: 5px; border-radius: 4px; font: 12px sans-serif; padding: 2px; color: var(--gold); background: var(--tint); }
+#attendance-app .at-head { font-size: 13px; color: var(--dim); background: var(--sand); padding-block: 10px; }
+.at-day>div:last-child { text-align: right; }
+@media (hover:hover) {
+    .at-day:hover, .at-request:hover { background: color-mix(in srgb,var(--tint) 28%,transparent); }
+}
+
+/* 審核清單 */
+#attendance-app .at-filters { justify-content: start; gap: 6px; }
+#attendance-app .at-filters button { padding: 9px 14px; }
+.at-filters b { margin-left: 8px; font-size: 13px; }
+.at-request {
+    display: grid;
+    grid-template-columns: 1.05fr 1.3fr 1.25fr auto;
+    grid-template-areas: "person compare reason result" "person compare reason actions";
+    align-items: center;
+    gap: 8px 20px;
+    padding: 18px var(--inset);
+}
+.at-request:not(:has(.at-actions)) { grid-template-areas: "person compare reason result"; }
+.at-person { grid-area: person; display: flex; align-items: center; gap: 10px; }
+.at-person>b { flex: none; font-size: 16px; }
+.at-person div>b { font-size: 16px; }
+.at-compare {
+    grid-area: compare;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: end;
+    gap: 5px 12px;
+    font-weight: 600;
+}
+.at-compare>b { grid-column: 1/-1; font-size: 13px; font-weight: 600; color: var(--gold); }
+.at-compare i { color: var(--line); line-height: 1.5; }
+.at-compare label, .at-reason label { padding-bottom: 3px; }
+.at-compare time { font-size: 16px; }
+@media(min-width: 1001px) {
+    .at-compare { background: var(--sand); border-radius: 13px; padding: 10px 14px; gap: 4px 8px; }
+    .at-compare>div:last-child { text-align: right; }
+    .at-request { padding-block: 13px; }
+    .at-request:has(.at-actions) { background: linear-gradient(90deg,var(--tint) -160%,transparent 36%); }
+}
+.at-reason { grid-area: reason; white-space: pre-wrap; }
+.at-request .at-result { grid-area: result; text-align: right; min-width: 158px; }
+.at-request .at-actions { grid-area: actions; gap: 6px; }
+#attendance-app .at-request button { font-size: 13px; padding: 6px 10px; min-height: 36px; gap: 5px; }
+#attendance-app .at-missing, #modal-attendance-confirm .at-missing { color: #ad3a34; }
+#modal-attendance-confirm .att-confirm-action, #modal-attendance-confirm .att-confirm-status--in { color: #855400; background: transparent; }
+#modal-attendance-confirm .att-confirm-info { max-width: none; border-radius: 14px; background: #f7f6f2; }
+#modal-attendance-confirm .att-confirm-label { flex-shrink: 0; }
+#modal-attendance-confirm .att-confirm-row b { text-align: right; }
+#modal-attendance-confirm .btn, #modal-amend .btn { min-height: 42px; min-width: 80px; border-radius: 11px; }
+[data-theme="dark"] #modal-attendance-confirm .att-confirm-info { background: #262629; }
+[data-theme="dark"] #modal-attendance-confirm .att-confirm-label,
+[data-theme="dark"] #modal-attendance-confirm .att-confirm-hint { color: #c7c3bb; }
+[data-theme="dark"] #modal-attendance-confirm .att-confirm-action,
+[data-theme="dark"] #modal-attendance-confirm .att-confirm-status--in { color: #f6ce80; }
+[data-theme="dark"] #modal-attendance-confirm .at-missing,
+[data-theme="dark"] #attendance-app .at-missing { color: #ffada5; }
+#modal-attendance-confirm .att-confirm-row { gap: 12px; overflow-wrap: anywhere; }
+#modal-amend .modal-content, #modal-attendance-confirm .modal-content { border-radius: 20px; overflow: hidden; }
+#amend-month-hint { font-size: 13px; }
+
+@media(max-width: 1000px) {
+    .at-workspace { grid-template-columns: 1fr; gap: 16px; }
+    .at-dial { max-width: 130px; }
+    .at-request, .at-request:not(:has(.at-actions)) {
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas: "person result" "compare reason" "actions actions";
+        gap: 14px;
+    }
+    .at-request .at-result { min-width: 0; }
+    .at-request:not(:has(.at-actions)) { grid-template-areas: "person result" "compare reason"; }
+    .at-request .at-actions { justify-self: end; min-width: 200px; }
+    #attendance-app .at-request button { min-height: 42px; }
+}
+@media(max-width: 720px) {
+    #attendance-app { --inset: 16px; }
+    #attendance-app .at-tabs { width: 100%; margin-bottom: 12px; gap: 2px; }
+    #attendance-app .at-tabs li { flex: 1 1 auto; }
+    #attendance-app .at-tabs button { min-height: 42px; padding: 10px 4px; line-height: 1.45; font-size: 13px; }
+    #attendance-app .at-tabs i { display: none; }
+    #attendance-app .at-paper { border-radius: 18px; }
+    #attendance-app header { padding-block: 13px; }
+    #attendance-app h2 { font-size: 16px; }
+    #attendance-app .at-watch { padding-block: 20px; }
+    .at-stamps { padding-block: 16px; font-size: 18px; }
+    .at-punch .at-actions { padding-bottom: 16px; }
+    .at-history li { gap: 8px; padding-block: 12px; }
+    .at-history li time { font-size: 14px; }
+    .at-history li>i { width: 29px; height: 29px; }
+    #attendance-app .at-badge { font-size: 12px; padding: 4px 8px; }
+    #attendance-app small { font-size: 12px; }
+    .at-month header { flex-direction: column; align-items: stretch !important; }
+    .at-switch button { flex: 1; }
+    .at-metrics { grid-template-columns: 1fr 1fr; gap: 12px 0; padding: 15px 0; }
+    .at-metrics>div:nth-child(3) { border: 0; }
+    .at-metrics b { font-size: 23px; }
+    #attendance-app .at-day { grid-template-columns: 1fr 1fr; gap: 9px 12px; }
+    #attendance-app .at-day label { display: block; font-size: 12px; margin-bottom: 2px; }
+    #attendance-app .at-head, .at-leave:empty { display: none; }
+    .at-day .at-result { grid-area: 1 / 2; justify-self: end; max-width: 90px; }
+    .at-date { gap: 8px; }
+    .at-date>time { width: 32px; height: 32px; border-radius: 10px; }
+    #attendance-app .at-date small { margin-top: 0; }
+    #attendance-app .at-day .at-date { grid-column: 1/-1; grid-row: 1; padding-right: 92px; }
+    .at-day .at-result .at-badge { line-height: 1.35; text-align: left; }
+    .at-day .at-leave { grid-column: 1/-1; display: flex; gap: 8px; align-items: center; }
+    #attendance-app .at-filters { display: grid; grid-template-columns: repeat(4,1fr); gap: 3px; padding: 9px; }
+    #attendance-app .at-filters button { font-size: 12px; padding: 7px 1px; }
+    .at-filters b { display: block; font-size: 18px; margin: 0; }
+    .at-request, .at-request:not(:has(.at-actions)) {
+        grid-template-columns: 1fr auto;
+        grid-template-areas: "person result" "compare compare" "reason reason";
+        gap: 12px 6px;
+        padding-block: 16px;
+    }
+    .at-request:has(.at-actions) {
+        grid-template-areas: "person result" "compare compare" "reason reason" "actions actions";
+    }
+    .at-compare { background: var(--sand); padding: 10px 14px; border-radius: 12px; gap: 6px 14px; }
+    .at-compare>div:last-child { text-align: right; }
+    .at-request .at-actions { justify-self: stretch; gap: 10px; }
+    #attendance-app .at-reason label { display: inline-block; margin-right: 10px; }
+}
+@media(max-width: 380px) {
+    #attendance-app { --inset: 12px; }
+    #attendance-app .at-tabs button { font-size: 12px; padding-inline: 2px; }
+    #att-live-clock { font-size: 30px; }
+    .at-history li { grid-template-columns: 1fr auto auto; }
+    .at-history li>i { display: none; }
+    #attendance-app .at-actions button { padding-inline: 5px; font-size: 13px; }
+    .at-switch time { display: block; }
+}

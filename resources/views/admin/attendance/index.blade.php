@@ -5,13 +5,22 @@
 @section('subtitle', trans('attendance.subtitle'))
 
 @section('content')
+    <link rel="stylesheet" href="{{ asset('css/attendance.css') }}?v={{ filemtime(public_path('css/attendance.css')) }}">
 
+    @php
+        // 沿用 User::hasPermission 的請求內快取，僅傳入本頁使用的權限。
+        /** @var string[] $attendancePermissions */
+        $attendancePermissions = array_values(array_filter([
+            'attendance.clock',
+            'attendance.view',
+            'attendance.amend',
+            'attendance.amend_review',
+        ], [Auth::user(), 'hasPermission']));
+    @endphp
     <div id="attendance-app"
          {{-- JSON_HEX_APOS：屬性用單引號包，JSON 內的單引號（英文縮寫如 don't）會提早結束屬性 --}}
          data-i18n='@json(trans("attendance"), JSON_HEX_APOS | JSON_HEX_QUOT)'
-         data-user-id="{{ Auth::id() }}"
-         data-is-admin="{{ Auth::user()->isAdmin() ? '1' : '0' }}"
-         data-permissions='@json(Auth::user()->isAdmin() ? ["all"] : Auth::user()->permissions()->pluck("permission_keyword")->all(), JSON_HEX_APOS | JSON_HEX_QUOT)'>
+         data-permissions='@json($attendancePermissions, JSON_HEX_APOS | JSON_HEX_QUOT)'>
         <p>Loading…</p>
     </div>
 
@@ -19,13 +28,13 @@
     @component('components.modal', ['id' => 'modal-attendance-confirm', 'title' => ''])
         <div id="modal-attendance-confirm-body"></div>
         <div class="text-end mt-3">
-            <button type="button" data-bs-dismiss="modal" class="btn btn-secondary">取消</button>
-            <button type="button" id="btn-confirm-clock" class="btn btn-primary">確認</button>
+            <button type="button" data-bs-dismiss="modal" class="btn btn-secondary">{{ trans('attendance.action_cancel') }}</button>
+            <button type="button" id="btn-confirm-clock" class="btn btn-primary">{{ trans('attendance.action_confirm') }}</button>
         </div>
     @endcomponent
 
     {{-- 補打卡申請 Modal --}}
-    @if(Auth::user()->hasPermission('attendance.amend'))
+    @if(in_array('attendance.amend', $attendancePermissions, true))
     <div class="modal fade" id="modal-amend" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
@@ -36,7 +45,7 @@
                 <div class="modal-body">
                     <form id="form-amend">
                         <div class="mb-3">
-                            <label class="form-label">{{ trans('attendance.amend_field_date') }}</label>
+                            <label class="form-label" for="amend-date">{{ trans('attendance.amend_field_date') }}</label>
                             {{-- 原生 date/time：手機上會跳出系統的滾輪選擇器，好按得多，
                                  而且桌機可以直接打字。值的格式固定是 YYYY-MM-DD / HH:mm，
                                  正好是後端 date_format:H:i 要的，不必再轉。 --}}
@@ -55,14 +64,14 @@
                             </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">{{ trans('attendance.amend_field_type') }}</label>
+                            <label class="form-label" for="amend-type">{{ trans('attendance.amend_field_type') }}</label>
                             <select id="amend-type" class="form-select" required>
                                 <option value="1">{{ trans('attendance.amend_type_in') }}</option>
                                 <option value="2">{{ trans('attendance.amend_type_out') }}</option>
                             </select>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">{{ trans('attendance.amend_field_time') }}</label>
+                            <label class="form-label" for="amend-time">{{ trans('attendance.amend_field_time') }}</label>
                             {{-- js-time-select：由 public/js/common.js 轉成「時」「分」兩個下拉。
                                  原生 <input type="time"> 顯示 12 還是 24 小時制是看瀏覽器／系統的
                                  locale，網頁端控制不了（掛 lang="en-GB" 也沒用，Chromium 不吃），
@@ -71,7 +80,7 @@
                             <input id="amend-time" type="text" class="js-time-select" required autocomplete="off">
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">{{ trans('attendance.amend_field_reason') }}</label>
+                            <label class="form-label" for="amend-reason">{{ trans('attendance.amend_field_reason') }}</label>
                             {{-- 必填：補打卡等於事後修改出勤紀錄，主管要據此核准 --}}
                             <textarea id="amend-reason" class="form-control" rows="2" required
                                       maxlength="500"
@@ -81,10 +90,10 @@
                         {{-- 本月已補幾次。資料來自「我的補打卡申請」那支 ajax（已經載好了），
                              不必為了這個數字再打一次後端。都是 0 就不顯示 --}}
                         <div id="amend-month-hint" class="alert alert-warning py-2 px-3 mb-3"
-                             style="font-size:0.8125rem;display:none"></div>
+                             hidden></div>
                         <div class="text-end">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                            <button type="submit" class="btn btn-primary">送出申請</button>
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ trans('attendance.action_cancel') }}</button>
+                            <button type="submit" class="btn btn-primary">{{ trans('attendance.submit_request') }}</button>
                         </div>
                     </form>
                 </div>

@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'filter_all'         => '全部',
+    'records_empty'      => '本月暂无出勤记录',
+    'submit_request'     => '提交申请',
+    'requested_time'     => '申请时间',
+    'load_error'         => '数据加载失败，请刷新。',
     'nav_label'          => '打卡出勤',
     'page_title'         => '打卡出勤',
     'subtitle'           => '上下班打卡与出勤记录',

@@ -3,13 +3,10 @@
     if (!root) { return; }
 
     var i18n = JSON.parse(root.dataset.i18n);
-    var currentUserId = parseInt(root.dataset.userId, 10);
-    var isAdmin = root.dataset.isAdmin === '1';
     var userPermissions = JSON.parse(root.dataset.permissions || '[]');
     var csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
     function hasPerm(keyword) {
-        if (userPermissions.indexOf('all') !== -1) { return true; }
         return userPermissions.indexOf(keyword) !== -1;
     }
 
@@ -102,12 +99,12 @@
 
     /** 出勤狀態對應 */
     var statusMap = {};
-    statusMap[0] = { text: i18n.status_incomplete, css: 'bg-warning text-dark' };
-    statusMap[1] = { text: i18n.status_normal, css: 'bg-success' };
-    statusMap[2] = { text: i18n.status_late, css: 'bg-danger' };
-    statusMap[3] = { text: i18n.status_early_leave, css: 'bg-warning text-dark' };
-    statusMap[4] = { text: i18n.status_late_early, css: 'bg-danger' };
-    statusMap[5] = { text: i18n.status_absent, css: 'bg-danger' };
+    statusMap[0] = { text: i18n.status_incomplete, css: 'is-pending' };
+    statusMap[1] = { text: i18n.status_normal, css: 'is-ok' };
+    statusMap[2] = { text: i18n.status_late, css: 'is-alert' };
+    statusMap[3] = { text: i18n.status_early_leave, css: 'is-pending' };
+    statusMap[4] = { text: i18n.status_late_early, css: 'is-alert' };
+    statusMap[5] = { text: i18n.status_absent, css: 'is-alert' };
 
     // ---------------------------------------------------------------
     //  打卡狀態 + 按鈕
@@ -167,33 +164,36 @@
     }
 
     function renderPage() {
-        var allTabs = [];
+        var tabs = [];
 
         if (hasPerm('attendance.clock')) {
-            allTabs.push({ key: 'clock', label: '<i class="fas fa-clock me-1"></i>' + (i18n.btn_clock_in || '打卡') });
+            tabs.push({ key: 'clock', label: '<i class="fas fa-clock me-1"></i>' + i18n.page_title });
         }
         if (hasPerm('attendance.view')) {
-            allTabs.push({ key: 'my_records', label: '<i class="fas fa-calendar-alt me-1"></i>' + i18n.tab_my_records });
+            tabs.push({ key: 'my_records', label: '<i class="fas fa-calendar-alt me-1"></i>' + i18n.tab_my_records });
         }
         if (hasPerm('attendance.amend_review')) {
-            allTabs.push({ key: 'amend_review', label: '<i class="fas fa-edit me-1"></i>' + (i18n.tab_amend || '補打卡審核') });
+            tabs.push({ key: 'amend_review', label: '<i class="fas fa-edit me-1"></i>' + (i18n.tab_amend || '補打卡審核') });
         }
-        var tabs = allTabs.filter(function (t) { return t; });
 
         // ⚠ 一定要在組 HTML 之前夾 —— 夾完才知道哪一個 pane 要掛 show active
         clampActiveTab(tabs);
 
-        var html = '<ul class="nav nav-tabs mb-3" role="tablist">';
-        tabs.forEach(function (tab, idx) {
+        var html = '<ul class="nav at-tabs" role="tablist">';
+        tabs.forEach(function (tab) {
             var isActive = tab.key === activeTab;
             html += '<li class="nav-item" role="presentation">';
-            html += '<button class="nav-link' + (isActive ? ' active' : '') + '" data-bs-toggle="tab" data-bs-target="#att-tab-' + tab.key + '" data-tab="' + tab.key + '" type="button" role="tab">' + tab.label + '</button>';
+            html += '<button class="nav-link' + (isActive ? ' active' : '') + '" id="at-nav-' + tab.key +
+                '" aria-selected="' + isActive + '" aria-controls="att-tab-' + tab.key +
+                '" data-bs-toggle="tab" data-bs-target="#att-tab-' + tab.key + '" data-tab="' + tab.key +
+                '" type="button" role="tab">' + tab.label + '</button>';
             html += '</li>';
         });
         html += '</ul><div class="tab-content">';
         tabs.forEach(function (tab) {
             var isActive = tab.key === activeTab;
-            html += '<div class="tab-pane' + (isActive ? ' show active' : '') + '" id="att-tab-' + tab.key + '" role="tabpanel"></div>';
+            html += '<div class="tab-pane' + (isActive ? ' show active' : '') + '" id="att-tab-' + tab.key +
+                '" aria-labelledby="at-nav-' + tab.key + '" role="tabpanel"></div>';
         });
         html += '</div>';
 
@@ -228,6 +228,10 @@
     //  打卡 Tab（客服用）
     // ---------------------------------------------------------------
 
+    function loadError(tab) {
+        if (activeTab === tab) { getTabPane().innerHTML = emptyState(i18n.load_error, 'exclamation-circle'); }
+    }
+
     function loadClockStatus() {
         apiFetch('/admin/attendance/ajax-today-status')
             .then(function (body) {
@@ -236,77 +240,73 @@
                 renderClockPanel(record);
             })
             .catch(function () {
-                getTabPane().innerHTML = '<p>Failed to load status.</p>';
+                loadError('clock');
             });
     }
 
+    function escapeText(value) {
+        var el = document.createElement('span');
+        el.textContent = value == null ? '' : String(value);
+        return el.innerHTML;
+    }
+
+    function emptyState(label, icon) {
+        return '<div class="at-empty"><i aria-hidden="true" class="fas fa-' + icon + '"></i>' + label + '</div>';
+    }
+
+    function clockFace() {
+        var marks = '';
+        for (var n = 0; n < 60; n++) {
+            marks += '<path transform="rotate(' + n * 6 + ')" d="M0 -53v' + (n % 5 ? '3' : '7') + '"/>';
+        }
+        return '<svg class="at-dial" viewBox="-70 -70 140 140" aria-hidden="true">' +
+            '<circle r="67"/><circle r="58"/><g>' + marks + '</g>' +
+            '<path id="at-hour" d="M0 5V-26"/><path id="at-minute" d="M0 6V-40"/>' +
+            '<path id="at-second" d="M0 10V-48"/><circle r="3"/></svg>';
+    }
+
+    function duration(label, minutes, warn) {
+        if (!(minutes > 0)) { return ''; }
+        return '<small class="' + (warn ? 'at-alert' : 'at-note') + '">' + label + ' ' +
+            Number(minutes) + ' ' + i18n.unit_minutes + '</small>';
+    }
+
+    // 出勤 API 使用本地 Y-m-d H:i:s。跨日打卡保留實際日期。
+    function punchTime(value, date) {
+        if (!value) { return '—'; }
+        var parts = value.split(' ');
+        var day = parts.length === 2 && parts[0] !== date ? '<small>' + escapeText(withWeekday(parts[0])) + '</small>' : '';
+        return '<time>' + escapeText(parts[parts.length - 1]) + '</time>' + day;
+    }
+
+    /** @param {Object} record 今日出勤紀錄或未打卡狀態 */
     function renderClockPanel(record) {
-        var content = getTabPane();
-        var hasRecord = record && record.id && record.status !== 'not_clocked';
-        var clockedIn = hasRecord && record.clock_in !== null && record.clock_in !== undefined;
-        var clockedOut = hasRecord && record.clock_out !== null && record.clock_out !== undefined;
-
-        var statusText = '';
-        var statusCss = '';
-
-        if (!clockedIn) {
-            statusText = i18n.not_clocked;
-            statusCss = 'att-status--none';
-        } else if (!clockedOut) {
-            statusText = i18n.clocked_in;
-            statusCss = 'att-status--in';
-        } else {
-            statusText = i18n.clocked_out;
-            statusCss = 'att-status--out';
+        if (activeTab !== 'clock') { return; }
+        var punched = record.id && record.status !== 'not_clocked' && record.clock_in;
+        var done = punched && record.clock_out;
+        var amend = hasPerm('attendance.amend');
+        var status = done ? i18n.clocked_out : punched ? i18n.clocked_in : i18n.not_clocked;
+        var action = '';
+        if (!done) {
+            action = '<button class="at-main" id="btn-clock-' + (punched ? 'out' : 'in') + '">' +
+                '<i class="fas fa-fingerprint"></i>' + (punched ? i18n.btn_clock_out : i18n.btn_clock_in) + '</button>';
+        }
+        if (amend) {
+            action += '<button id="btn-open-amend"><i class="far fa-edit"></i>' + i18n.amend_title + '</button>';
         }
 
-        var html =
-            '<div class="att-clock-panel">' +
-            '<div class="att-clock-date" id="att-live-clock"></div>' +
-            '<div class="att-clock-status ' + statusCss + '">' +
-            '<div class="att-clock-status__icon"></div>' +
-            '<div class="att-clock-status__label">' + (i18n.current_status || '目前狀態') + '</div>' +
-            '<div class="att-clock-status__text">' + statusText + '</div>' +
-            '</div>';
-
-        if (clockedIn) {
-            html += '<div class="att-clock-detail">' +
-                '<p>' + i18n.field_clock_in + '：' + record.clock_in + '</p>';
-            if (record.late_minutes > 0) {
-                html += '<p class="att-warn">' + i18n.field_late + '：' + record.late_minutes + ' ' + i18n.unit_minutes + '</p>';
-            }
-            if (clockedOut) {
-                html += '<p>' + i18n.field_clock_out + '：' + record.clock_out + '</p>';
-                if (record.early_leave_minutes > 0) {
-                    html += '<p class="att-warn">' + i18n.field_early_leave + '：' + record.early_leave_minutes + ' ' + i18n.unit_minutes + '</p>';
-                }
-                if (record.overtime_minutes > 0) {
-                    html += '<p class="att-good">' + i18n.field_overtime + '：' + record.overtime_minutes + ' ' + i18n.unit_minutes + '</p>';
-                }
-            }
-            html += '</div>';
-        }
-
-        // 打卡按鈕
-        html += '<div class="att-clock-actions">';
-        if (!clockedIn) {
-            html += '<button class="btn-primary att-clock-btn" id="btn-clock-in">' + i18n.btn_clock_in + '</button>';
-        } else if (!clockedOut) {
-            html += '<button class="btn-danger-full att-clock-btn" id="btn-clock-out">' + i18n.btn_clock_out + '</button>';
-        }
-        if (hasPerm('attendance.amend')) {
-            html += '<button class="btn btn-outline-secondary att-clock-btn ms-2" id="btn-open-amend">' +
-                '<i class="fas fa-edit me-1"></i>' + (i18n.amend_title || '申請補打卡') + '</button>';
-        }
-        html += '</div></div>';
-
-        // 左右佈局：打卡面板左，補打卡紀錄右
-        if (hasPerm('attendance.amend')) {
-            html = '<div class="row"><div class="col-md-6">' + html + '</div>' +
-                '<div class="col-md-6"><div id="my-amend-list"></div></div></div>';
-        }
-
-        content.innerHTML = html;
+        getTabPane().innerHTML = '<div class="at-workspace">' +
+            '<section class="at-paper at-punch"><div class="at-watch">' +
+            '<div><b class="at-state">' + status + '</b><time id="att-live-clock"></time>' +
+            '<time id="at-today"></time></div>' + clockFace() + '</div>' +
+            '<div class="at-stamps"><div><label><i class="fas fa-sign-in-alt"></i>' + i18n.field_clock_in +
+            '</label>' + punchTime(record.clock_in, todayString()) + duration(i18n.field_late, record.late_minutes, true) +
+            '</div><div><label><i class="fas fa-sign-out-alt"></i>' + i18n.field_clock_out + '</label>' +
+            punchTime(record.clock_out, todayString()) + duration(i18n.field_early_leave, record.early_leave_minutes, true) +
+            duration(i18n.field_overtime, record.overtime_minutes) + '</div></div>' +
+            (action ? '<div class="at-actions">' + action + '</div>' : '') + '</section>' +
+            (amend ? '<section class="at-paper at-history"><header><h2><i class="fas fa-history"></i>' +
+                i18n.amend_my_records + '</h2></header><div id="my-amend-list"></div></section>' : '') + '</div>';
 
         // 申請補打卡按鈕
         var btnAmend = document.getElementById('btn-open-amend');
@@ -359,13 +359,16 @@
             return;
         }
         var now = new Date();
-        var dateStr = now.getFullYear() + '-' +
-            String(now.getMonth() + 1).padStart(2, '0') + '-' +
-            String(now.getDate()).padStart(2, '0');
+        var dateStr = todayString();
         var timeStr = String(now.getHours()).padStart(2, '0') + ':' +
             String(now.getMinutes()).padStart(2, '0') + ':' +
             String(now.getSeconds()).padStart(2, '0');
-        el.textContent = dateStr + ' ' + timeStr;
+        el.textContent = timeStr;
+        document.getElementById('at-today').textContent = withWeekday(dateStr);
+        var minute = now.getMinutes() + now.getSeconds() / 60;
+        document.getElementById('at-hour').setAttribute('transform', 'rotate(' + (now.getHours() * 30 + minute / 2) + ')');
+        document.getElementById('at-minute').setAttribute('transform', 'rotate(' + minute * 6 + ')');
+        document.getElementById('at-second').setAttribute('transform', 'rotate(' + now.getSeconds() * 6 + ')');
     }
 
     // ---------------------------------------------------------------
@@ -376,9 +379,7 @@
 
     function showClockConfirm(action) {
         var now = new Date();
-        var dateStr = now.getFullYear() + '-' +
-            String(now.getMonth() + 1).padStart(2, '0') + '-' +
-            String(now.getDate()).padStart(2, '0');
+        var dateStr = todayString();
         var timeStr = String(now.getHours()).padStart(2, '0') + ':' +
             String(now.getMinutes()).padStart(2, '0') + ':' +
             String(now.getSeconds()).padStart(2, '0');
@@ -394,7 +395,7 @@
             '<div class="att-confirm-action ' + (isIn ? 'att-confirm-action--in' : 'att-confirm-action--out') + '">' + actionLabel + '</div>' +
             '<div class="att-confirm-info">' +
             '<div class="att-confirm-row"><span class="att-confirm-label">' + (i18n.current_status || '目前狀態') + '</span><span class="att-confirm-value ' + statusCss + '">' + statusLabel + '</span></div>' +
-            '<div class="att-confirm-row"><span class="att-confirm-label">' + (i18n.field_date || '日期') + '</span><span class="att-confirm-value">' + dateStr + '</span></div>' +
+            '<div class="att-confirm-row"><span class="att-confirm-label">' + (i18n.field_date || '日期') + '</span><span class="att-confirm-value">' + withWeekday(dateStr) + '</span></div>' +
             '<div class="att-confirm-row"><span class="att-confirm-label">' + (i18n.msg.clock_time || '打卡時間') + '</span><span class="att-confirm-value">' + timeStr + '</span></div>' +
             '</div>' +
             '<p class="att-confirm-hint">' + (i18n.msg.confirm_hint || '確認後將無法修改，請確認資訊正確') + '</p>' +
@@ -479,7 +480,7 @@
 
     function getLastMonth() {
         var d = new Date();
-        d.setMonth(d.getMonth() - 1);
+        d.setMonth(d.getMonth() - 1, 1);
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     }
 
@@ -505,7 +506,7 @@
                 renderMyRecords(records, month, amendLookup);
             })
             .catch(function () {
-                getTabPane().innerHTML = '<p>Failed to load records.</p>';
+                if (currentMonth === month) { loadError('my_records'); }
             });
     }
 
@@ -525,120 +526,84 @@
      * @returns {string}
      */
     function leaveBadge(r) {
-        if (!r.leave_info) { return '-'; }
-
         var text = r.leave_info.is_full_day === 1
             ? i18n.leave_full_day
             // 秒數一律是 00，印出來只是讓欄位變寬
             : (r.leave_info.start_time || '').substring(0, 5) + ' ~ ' + (r.leave_info.end_time || '').substring(0, 5);
 
-        return '<span class="badge bg-info">' + text + '</span>';
+        return '<b class="at-note">' + escapeText(text) + '</b>';
     }
 
+    function metric(icon, title, count, detail) {
+        return '<div><label><i class="fas fa-' + icon + '"></i>' + title + '</label>' +
+            '<b>' + count + '</b>' + (detail ? '<small>' + detail + '</small>' : '') + '</div>';
+    }
+
+    function badge(status) {
+        if (!status) { return '—'; }
+        return '<b class="at-badge ' + status.css + '">' + status.text + '</b>';
+    }
+
+    /**
+     * @param {Object} record 每日紀錄，含班別、請假區間及打卡時間
+     * @param {number[]} types 當天已核准的補卡類型
+     * @returns {string}
+     */
+    function dayRow(record, types) {
+        var shift = record.assignment && record.assignment.shift;
+        var day = record.date || '';
+        var dateLabel = withWeekday(day);
+        var marked = '<em>' + i18n.amend_badge + '</em>';
+        return '<li class="at-day">' +
+            '<div class="at-date"><time' + (day === todayString() ? ' aria-current="date"' : '') +
+            '><b>' + escapeText(dateLabel.slice(10).replace(/[()]/g, '').trim()) + '</b></time>' +
+            '<div><b>' + escapeText(day) + '</b><small>' + escapeText(shift ? shift.display_name : '—') +
+            '</small></div></div>' +
+            '<div><label>' + i18n.field_clock_in + '</label>' + punchTime(record.clock_in, record.date) +
+            (types.indexOf(1) >= 0 ? marked : '') + duration(i18n.field_late, record.late_minutes, true) +
+            duration(i18n.field_early_clock_in, calcEarlyClockIn(record)) + '</div>' +
+            '<div><label>' + i18n.field_clock_out + '</label>' + punchTime(record.clock_out, record.date) +
+            (types.indexOf(2) >= 0 ? marked : '') + duration(i18n.field_early_leave, record.early_leave_minutes, true) +
+            duration(i18n.field_late_clock_out, calcLateClockOut(record)) + '</div>' +
+            '<div class="at-leave">' + (record.leave_info ? '<label>' + i18n.field_leave + '</label>' + leaveBadge(record) : '') + '</div>' +
+            '<div class="at-result">' + badge(statusMap[record.status]) + '</div></li>';
+    }
+
+    /**
+     * @param {Object[]} records 依日期降序排列的每日出勤紀錄
+     * @param {string} month YYYY-MM
+     * @param {Object.<string, number[]>} amendLookup 日期對應已核准的補卡類型
+     */
     function renderMyRecords(records, month, amendLookup) {
-        amendLookup = amendLookup || {};
-        var thisMonth = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
-        var lastMonth = getLastMonth();
-
-        // 月份切換
-        var nav =
-            '<div class="att-month-nav">' +
-            '<button class="btn btn-sm btn-outline-secondary' + (month === lastMonth ? ' active' : '') + '" data-month="' + lastMonth + '">' + i18n.last_month + '（' + lastMonth + '）</button>' +
-            '<button class="btn btn-sm btn-outline-secondary' + (month === thisMonth ? ' active' : '') + '" data-month="' + thisMonth + '">' + i18n.this_month + '（' + thisMonth + '）</button>' +
-            '</div>';
-
-        // 統計
-        var totalDays = records.length;
-        var lateCnt = 0, earlyClnt = 0, lateMin = 0, earlyMin = 0, otMin = 0;
+        if (activeTab !== 'my_records' || month !== currentMonth) { return; }
+        var thisMonth = todayString().slice(0, 7);
+        var nav = [getLastMonth(), thisMonth].map(function (key) {
+            return '<button data-month="' + key + '" aria-pressed="' + (key === month) + '">' +
+                (key === thisMonth ? i18n.this_month : i18n.last_month) + ' <time>' + key + '</time></button>';
+        }).join('');
+        var late = 0, early = 0, lateMin = 0, earlyMin = 0, overtime = 0;
         records.forEach(function (r) {
-            if (r.status === 2 || r.status === 4) { lateCnt++; }
-            if (r.status === 3 || r.status === 4) { earlyClnt++; }
-            lateMin += r.late_minutes || 0;
-            earlyMin += r.early_leave_minutes || 0;
-            otMin += r.overtime_minutes || 0;
+            if (r.status === 2 || r.status === 4) { late++; }
+            if (r.status === 3 || r.status === 4) { early++; }
+            lateMin += Number(r.late_minutes) || 0;
+            earlyMin += Number(r.early_leave_minutes) || 0;
+            overtime += Number(r.overtime_minutes) || 0;
         });
-
-        var summary =
-            '<div class="dash-cards" style="margin-bottom:1rem">' +
-            '<div class="dash-card"><div class="dash-card__label">' + i18n.field_total_days + '</div><div class="dash-card__value">' + totalDays + '</div></div>' +
-            '<div class="dash-card dash-card--red"><div class="dash-card__label">' + i18n.field_late_count + '</div><div class="dash-card__value">' + lateCnt + '</div><div class="dash-card__sub">' + lateMin + ' ' + i18n.unit_minutes + '</div></div>' +
-            '<div class="dash-card dash-card--yellow"><div class="dash-card__label">' + i18n.field_early_count + '</div><div class="dash-card__value">' + earlyClnt + '</div><div class="dash-card__sub">' + earlyMin + ' ' + i18n.unit_minutes + '</div></div>' +
-            '<div class="dash-card dash-card--green"><div class="dash-card__label">' + i18n.field_overtime_total + '</div><div class="dash-card__value">' + otMin + '</div><div class="dash-card__sub">' + i18n.unit_minutes + '</div></div>' +
-            '</div>';
-
-        // 每日明細（表格）
-        var amendBadge = '<span class="badge bg-primary ms-1" style="font-size:0.625rem">' + i18n.amend_badge + '</span>';
-
         var rows = records.map(function (r) {
-            var st = statusMap[r.status] || { text: '-', css: '' };
-            var dateKey = r.date ? r.date.substring(0, 10) : '';
-            var types = amendLookup[dateKey] || [];
-            var inAmend = types.indexOf(1) !== -1;
-            var outAmend = types.indexOf(2) !== -1;
-            var shiftName = (r.assignment && r.assignment.shift) ? r.assignment.shift.display_name : '-';
-            var earlyIn = calcEarlyClockIn(r);
-            var lateOut = calcLateClockOut(r);
-            return (
-                '<tr>' +
-                '<td>' + withWeekday(r.date) + '</td>' +
-                '<td>' + shiftName + '</td>' +
-                '<td>' + (r.clock_in || '-') + (inAmend ? amendBadge : '') + '</td>' +
-                '<td>' + (r.late_minutes > 0 ? r.late_minutes + ' ' + i18n.unit_minutes : '-') + '</td>' +
-                '<td>' + (earlyIn > 0 ? '<span style="color:#059669;font-weight:600">' + earlyIn + ' ' + i18n.unit_minutes + '</span>' : '-') + '</td>' +
-                '<td>' + (r.clock_out || '-') + (outAmend ? amendBadge : '') + '</td>' +
-                '<td>' + (r.early_leave_minutes > 0 ? r.early_leave_minutes + ' ' + i18n.unit_minutes : '-') + '</td>' +
-                '<td>' + (lateOut > 0 ? '<span style="color:#059669;font-weight:600">' + lateOut + ' ' + i18n.unit_minutes + '</span>' : '-') + '</td>' +
-                '<td><span class="badge ' + st.css + '">' + st.text + '</span></td>' +
-                '<td>' + leaveBadge(r) + '</td>' +
-                '</tr>'
-            );
+            return dayRow(r, amendLookup[r.date] || []);
         }).join('');
-
-        var tableHtml =
-            '<table class="att-table-desktop"><thead><tr>' +
-            '<th>' + i18n.field_date + '</th>' +
-            '<th>' + (i18n.field_shift || '班別') + '</th>' +
-            '<th>' + i18n.field_clock_in + '</th>' +
-            '<th>' + i18n.field_late + '</th>' +
-            '<th>' + (i18n.field_early_clock_in || '早上班') + '</th>' +
-            '<th>' + i18n.field_clock_out + '</th>' +
-            '<th>' + i18n.field_early_leave + '</th>' +
-            '<th>' + (i18n.field_late_clock_out || '晚下班') + '</th>' +
-            '<th>' + i18n.field_status + '</th>' +
-            '<th>' + i18n.field_leave + '</th>' +
-            '</tr></thead><tbody>' + rows + '</tbody></table>';
-
-        // 手機版卡片
-        var cards = records.map(function (r) {
-            var st = statusMap[r.status] || { text: '-', css: '' };
-            var dk = r.date ? r.date.substring(0, 10) : '';
-            var ts = amendLookup[dk] || [];
-            var shiftNameCard = (r.assignment && r.assignment.shift) ? r.assignment.shift.display_name : '-';
-            var cardEarlyIn = calcEarlyClockIn(r);
-            var cardLateOut = calcLateClockOut(r);
-            return (
-                '<div class="shift-card">' +
-                '<div class="shift-card__header">' +
-                '<span class="shift-card__title">' + withWeekday(r.date) + '</span>' +
-                '<span class="badge ' + st.css + '">' + st.text + '</span>' +
-                '</div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + (i18n.field_shift || '班別') + '</span><span>' + shiftNameCard + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_clock_in + '</span><span>' + (r.clock_in || '-') + (ts.indexOf(1) !== -1 ? amendBadge : '') + '</span></div>' +
-                (r.late_minutes > 0 ? '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_late + '</span><span style="color:#dc2626;font-weight:600">' + r.late_minutes + ' ' + i18n.unit_minutes + '</span></div>' : '') +
-                (cardEarlyIn > 0 ? '<div class="shift-card__row"><span class="shift-card__label">' + (i18n.field_early_clock_in || '早上班') + '</span><span style="color:#059669;font-weight:600">' + cardEarlyIn + ' ' + i18n.unit_minutes + '</span></div>' : '') +
-                '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_clock_out + '</span><span>' + (r.clock_out || '-') + (ts.indexOf(2) !== -1 ? amendBadge : '') + '</span></div>' +
-                (r.early_leave_minutes > 0 ? '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_early_leave + '</span><span style="color:#dc2626;font-weight:600">' + r.early_leave_minutes + ' ' + i18n.unit_minutes + '</span></div>' : '') +
-                (cardLateOut > 0 ? '<div class="shift-card__row"><span class="shift-card__label">' + (i18n.field_late_clock_out || '晚下班') + '</span><span style="color:#059669;font-weight:600">' + cardLateOut + ' ' + i18n.unit_minutes + '</span></div>' : '') +
-                (r.leave_info ? '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_leave + '</span>' + leaveBadge(r) + '</div>' : '') +
-                '</div>'
-            );
-        }).join('');
-
-        getTabPane().innerHTML = nav + summary + tableHtml +
-            '<div class="shift-cards">' + cards + '</div>';
-
-        // 綁定月份切換
-        document.querySelectorAll('.att-month-nav button').forEach(function (btn) {
+        var headings = [i18n.field_date + ' / ' + i18n.field_shift, i18n.field_clock_in, i18n.field_clock_out,
+            i18n.field_leave, i18n.field_status];
+        var pane = getTabPane();
+        pane.innerHTML = '<section class="at-paper at-month"><header><h2><i class="far fa-calendar-alt"></i>' +
+            i18n.detail_title + '</h2><div class="at-switch">' + nav + '</div></header>' +
+            '<div class="at-metrics">' + metric('calendar-check', i18n.field_total_days, records.length) +
+            metric('clock', i18n.field_late_count, late, lateMin + ' ' + i18n.unit_minutes) +
+            metric('running', i18n.field_early_count, early, earlyMin + ' ' + i18n.unit_minutes) +
+            metric('moon', i18n.field_overtime_total, overtime, i18n.unit_minutes) + '</div>' +
+            (rows ? '<div class="at-day at-head"><div>' + headings.join('</div><div>') + '</div></div>' +
+                '<ul>' + rows + '</ul>' : emptyState(i18n.records_empty, 'calendar-day')) + '</section>';
+        pane.querySelectorAll('[data-month]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 currentMonth = btn.dataset.month;
                 loadMyRecords(currentMonth);
@@ -651,9 +616,9 @@
     // ---------------------------------------------------------------
 
     var amendStatusMap = {};
-    amendStatusMap[0] = { text: i18n.amend_status_pending || '待審核', css: 'bg-warning text-dark' };
-    amendStatusMap[1] = { text: i18n.amend_status_approved || '已通過', css: 'bg-success' };
-    amendStatusMap[2] = { text: i18n.amend_status_rejected || '已拒絕', css: 'bg-danger' };
+    amendStatusMap[0] = { text: i18n.amend_status_pending || '待審核', css: 'is-pending' };
+    amendStatusMap[1] = { text: i18n.amend_status_approved || '已通過', css: 'is-ok' };
+    amendStatusMap[2] = { text: i18n.amend_status_rejected || '已拒絕', css: 'is-alert' };
 
     var amendTypeMap = {};
     amendTypeMap[1] = i18n.amend_type_in || '補上班卡';
@@ -673,6 +638,8 @@
                 myAmendData = data || [];
                 myAmendPage = 1;
                 renderMyAmendPage();
+            }).catch(function () {
+                container.innerHTML = emptyState(i18n.load_error, 'exclamation-circle');
             });
     }
 
@@ -681,7 +648,7 @@
         if (!container) { return; }
 
         if (myAmendData.length === 0) {
-            container.innerHTML = '';
+            container.innerHTML = emptyState(i18n.amend_empty, 'calendar-check');
             return;
         }
 
@@ -689,29 +656,16 @@
         var start = (myAmendPage - 1) * myAmendPerPage;
         var pageData = myAmendData.slice(start, start + myAmendPerPage);
 
-        var html = '<h6 class="fw-bold mb-2">' + (i18n.amend_my_records || '我的補打卡申請') + '</h6>' +
-            '<table class="table table-sm"><thead><tr>' +
-            '<th>' + (i18n.amend_field_date || '日期') + '</th>' +
-            '<th>' + (i18n.amend_field_type || '類型') + '</th>' +
-            '<th>' + (i18n.amend_field_time || '時間') + '</th>' +
-            '<th>' + (i18n.amend_field_status || '狀態') + '</th>' +
-            '</tr></thead><tbody>';
-
-        pageData.forEach(function (a) {
-            var st = amendStatusMap[a.status] || { text: '-', css: '' };
-            html += '<tr>' +
-                '<td>' + withWeekday(a.date) + '</td>' +
-                '<td>' + (amendTypeMap[a.type] || '-') + '</td>' +
-                '<td>' + a.clock_time + '</td>' +
-                '<td><span class="badge ' + st.css + '">' + st.text + '</span></td>' +
-                '</tr>';
-        });
-
-        html += '</tbody></table>';
+        var html = '<ul>' + pageData.map(function (a) {
+            var icon = a.type === 1 ? 'sign-in-alt' : 'sign-out-alt';
+            return '<li><i class="fas fa-' + icon + '"></i><div><b>' + amendTypeMap[a.type] +
+                '</b><small>' + escapeText(withWeekday(a.date)) + '</small></div><time>' + escapeText(a.clock_time) +
+                '</time>' + badge(amendStatusMap[a.status]) + '</li>';
+        }).join('') + '</ul>';
 
         // 分頁按鈕
         if (totalPages > 1) {
-            html += '<div class="d-flex justify-content-center gap-1 mt-2">';
+            html += '<div class="at-pages">';
             for (var p = 1; p <= totalPages; p++) {
                 html += '<button class="btn btn-sm ' + (p === myAmendPage ? 'btn-primary' : 'btn-outline-secondary') + ' js-amend-page" data-page="' + p + '">' + p + '</button>';
             }
@@ -739,7 +693,7 @@
      * @return {string}
      */
     function notClockedMark() {
-        return '<span class="text-danger">' + i18n.amend_not_clocked + '</span>';
+        return '<span class="at-missing">' + i18n.amend_not_clocked + '</span>';
     }
 
     /**
@@ -754,141 +708,104 @@
     function originalTimeCell(amendment) {
         var original = amendment.type === 1 ? amendment.original_clock_in : amendment.original_clock_out;
 
-        return original || notClockedMark();
+        return original ? escapeText(original) : notClockedMark();
     }
 
-    /**
-     * 手機卡片的一列「標籤 ─ 值」
-     *
-     * ⚠ 抽出來是因為那串 `d-flex justify-content-between…` 原本在四個地方
-     * 各抄一次 —— 要調版面就得四處都改，漏一處就會有一列長得不一樣。
-     *
-     * @param {string} label
-     * @param {string} value 已經是 HTML（可能帶紅字標記），所以不轉義
-     * @param {string} [spacing] 預設 mb-1，最後一列用 mb-2
-     * @return {string}
-     */
-    function cardRow(label, value, spacing) {
-        return '<div class="d-flex justify-content-between ' + (spacing || 'mb-1') + '" style="font-size:0.875rem">' +
-            '<span class="text-muted">' + label + '</span><span>' + value + '</span></div>';
-    }
+    var reviewFilter = 'all';
 
     function loadAmendments() {
         apiFetch('/admin/attendance/ajax-amendments')
-            .then(function (data) {
-                if (!data || data.length === 0) {
-                    getTabPane().innerHTML = '<p class="text-muted text-center py-4">' + i18n.amend_empty + '</p>';
-                    return;
-                }
+            .then(function (items) {
+                if (activeTab === 'amend_review') { renderReview(items); }
+            })
+            .catch(function () { loadError('amend_review'); });
+    }
 
-                var dataAttrs = function (a) {
-                    return ' data-id="' + a.id + '" data-user="' + a.user + '" data-date="' + a.date + '" data-type="' + a.type + '" data-time="' + a.clock_time + '"' +
-                        ' data-orig-in="' + (a.original_clock_in || '') + '" data-orig-out="' + (a.original_clock_out || '') + '"';
-                };
+    /**
+     * @param {Object} item 補卡資料，含員工、原因、原始時間與申請時間
+     * @param {number} index 原始清單的索引，篩選後仍指向同一筆申請
+     * @returns {string}
+     */
+    function reviewRow(item, index) {
+        var user = String(item.user || '—');
+        var actions = '';
+        if (item.status === 0) {
+            actions = '<div class="at-actions"><button data-status="2"><i class="fas fa-times"></i>' +
+                i18n.amend_reject + '</button><button data-status="1" class="at-main"><i class="fas fa-check"></i>' +
+                i18n.amend_approve + '</button></div>';
+        }
+        return '<li class="at-request" data-index="' + index + '">' +
+            '<div class="at-person"><b aria-hidden="true">' + escapeText(Array.from(user)[0]) + '</b>' +
+            '<div><b>' + escapeText(user) + '</b><small>' + escapeText(withWeekday(item.date)) + '</small></div></div>' +
+            '<div class="at-compare"><b>' + amendTypeMap[item.type] + '</b>' +
+            '<div><label>' + i18n.amend_field_original + '</label>' + originalTimeCell(item) + '</div>' +
+            '<i class="fas fa-long-arrow-alt-right"></i><div><label>' + i18n.requested_time +
+            '</label><time>' + escapeText(item.clock_time) + '</time></div></div>' +
+            '<div class="at-reason"><label>' + i18n.amend_field_reason + '</label>' + escapeText(item.reason || '—') + '</div>' +
+            '<div class="at-result">' + badge(amendStatusMap[item.status]) + '</div>' + actions + '</li>';
+    }
 
-                // 桌面版表格
-                var tableHtml = '<div class="d-none d-md-block"><table class="table table-hover"><thead><tr>' +
-                    '<th>' + i18n.amend_field_user + '</th>' +
-                    '<th>' + i18n.amend_field_date + '</th>' +
-                    '<th>' + i18n.amend_field_type + '</th>' +
-                    '<th>' + i18n.amend_field_original + '</th>' +
-                    '<th>' + i18n.amend_field_time + '</th>' +
-                    '<th>' + i18n.amend_field_reason + '</th>' +
-                    '<th>' + i18n.amend_field_status + '</th>' +
-                    '<th>' + i18n.amend_field_action + '</th>' +
-                    '</tr></thead><tbody>';
+    /** @param {Object[]} items 補打卡審核清單，保留伺服器排序 */
+    function renderReview(items) {
+        var pane = getTabPane();
+        var counts = {all: items.length, 0: 0, 1: 0, 2: 0};
+        items.forEach(function (item) {
+            if (item.status in amendStatusMap) { counts[item.status]++; }
+        });
+        var filters = ['all', '0', '1', '2'].map(function (key) {
+            var count = counts[key];
+            return '<button data-filter="' + key + '" aria-pressed="' + (key === reviewFilter) + '">' +
+                (key === 'all' ? i18n.filter_all : amendStatusMap[key].text) + '<b>' + count + '</b></button>';
+        });
+        var rows = items.map(function (item, index) {
+            if (reviewFilter !== 'all' && String(item.status) !== reviewFilter) { return ''; }
+            return reviewRow(item, index);
+        }).join('');
+        pane.innerHTML = '<section class="at-paper at-review"><header class="at-filters">' + filters.join('') + '</header>' +
+            (rows ? '<ul>' + rows + '</ul>' : emptyState(i18n.amend_empty, 'clipboard-check')) + '</section>';
+        pane.querySelector('.at-review').addEventListener('click', function (event) {
+            var button = event.target.closest('button');
+            if (!button) { return; }
+            if (button.hasAttribute('data-filter')) {
+                reviewFilter = button.dataset.filter;
+                renderReview(items);
+                pane.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
+                return;
+            }
+            var item = items[button.closest('li').dataset.index];
+            confirmReview(item, Number(button.dataset.status));
+        });
+    }
 
-                // 手機版卡片
-                var cardsHtml = '<div class="d-md-none">';
-
-                data.forEach(function (a) {
-                    var st = amendStatusMap[a.status] || { text: '-', css: '' };
-                    var typeName = amendTypeMap[a.type] || '-';
-                    var actions = '';
-                    if (a.status === 0) {
-                        actions = '<button class="btn btn-sm btn-primary js-amend-respond"' + dataAttrs(a) + ' data-status="1">' +
-                            '<i class="fas fa-check me-1"></i>' + i18n.amend_approve + '</button> ' +
-                            '<button class="btn btn-sm btn-secondary js-amend-respond"' + dataAttrs(a) + ' data-status="2">' +
-                            '<i class="fas fa-times me-1"></i>' + i18n.amend_reject + '</button>';
-                    }
-
-                    tableHtml += '<tr>' +
-                        '<td><strong>' + a.user + '</strong></td>' +
-                        '<td>' + withWeekday(a.date) + '</td>' +
-                        '<td>' + typeName + '</td>' +
-                        '<td>' + originalTimeCell(a) + '</td>' +
-                        '<td>' + a.clock_time + '</td>' +
-                        '<td>' + (a.reason || '-') + '</td>' +
-                        '<td><span class="badge ' + st.css + '">' + st.text + '</span></td>' +
-                        '<td>' + actions + '</td>' +
-                        '</tr>';
-
-                    cardsHtml += '<div class="card mb-2 shadow-sm"><div class="card-body py-3">' +
-                        '<div class="d-flex justify-content-between align-items-start mb-2">' +
-                        '<div><strong style="font-size:1.0625rem">' + a.user + '</strong>' +
-                        '<div class="text-muted" style="font-size:0.8125rem">' + withWeekday(a.date) + '</div></div>' +
-                        '<span class="badge ' + st.css + '">' + st.text + '</span></div>' +
-                        cardRow(i18n.amend_field_type, typeName) +
-                        cardRow(i18n.amend_field_original, originalTimeCell(a)) +
-                        cardRow(i18n.amend_field_time, a.clock_time) +
-                        (a.reason ? cardRow(i18n.amend_field_reason, a.reason, 'mb-2') : '') +
-                        '<div class="d-flex gap-1">' + actions + '</div>' +
-                        '</div></div>';
-                });
-
-                tableHtml += '</tbody></table></div>';
-                cardsHtml += '</div>';
-
-                getTabPane().innerHTML = tableHtml + cardsHtml;
-
-                // 綁定審核按鈕
-                document.querySelectorAll('.js-amend-respond').forEach(function (btn) {
-                    btn.addEventListener('click', function () {
-                        var id = btn.dataset.id;
-                        var status = parseInt(btn.dataset.status, 10);
-                        var actionWord = status === 1 ? i18n.amend_approve : i18n.amend_reject;
-                        var user = btn.dataset.user;
-                        var date = btn.dataset.date;
-                        var type = amendTypeMap[parseInt(btn.dataset.type, 10)] || '-';
-                        var time = btn.dataset.time;
-
-                        var amendType = parseInt(btn.dataset.type, 10);
-                        var origTime = amendType === 1 ? (btn.dataset.origIn || null) : (btn.dataset.origOut || null);
-
-                        var confirmHtml = '<div class="text-center">' +
-                            /*
-                             * ⚠ 用 `:action` 參數而不是 `'確定要' + actionWord + '…'`
-                             * 這種字串相加 —— 英文的語序不是「確定要 X 此申請」，
-                             * 拼接法翻不出通順的句子。
-                             */
-                            '<p><strong>' + i18n.amend_confirm.replace(':action', actionWord) + '</strong></p>' +
-                            '<table class="table table-sm mt-2 text-center"><tbody>' +
-                            '<tr><th style="width:100px">' + i18n.amend_field_user + '</th><td>' + user + '</td></tr>' +
-                            '<tr><th>' + i18n.amend_field_date + '</th><td>' + withWeekday(date) + '</td></tr>' +
-                            '<tr><th>' + i18n.amend_field_type + '</th><td>' + type + '</td></tr>' +
-                            '<tr><th>' + i18n.amend_field_original + '</th><td>' + (origTime || notClockedMark()) + '</td></tr>' +
-                            '<tr><th>' + i18n.amend_field_time + '</th><td>' + time + '</td></tr>' +
-                            '</tbody></table></div>';
-
-                        var confirmBody = document.getElementById('modal-attendance-confirm-body');
-                        if (confirmBody) { confirmBody.innerHTML = confirmHtml; }
-
-                        pendingClockAction = function () {
-                            apiFetch('/admin/attendance/ajax-respond-amend/' + id, {
-                                method: 'PUT',
-                                body: JSON.stringify({ status: status })
-                            })
-                                .then(function () {
-                                    showMessage(status === 1 ? (i18n.amend_approved || '已通過') : (i18n.amend_rejected || '已拒絕'));
-                                    loadAmendments();
-                                })
-                                .catch(function (error) { showMessage(getErrorMessage(error)); });
-                        };
-
-                        openModal('modal-attendance-confirm');
-                    });
-                });
-            });
+    /**
+     * @param {Object} item 待審核的補卡申請
+     * @param {number} status 1 通過，2 拒絕
+     */
+    function confirmReview(item, status) {
+        var action = status === 1 ? i18n.amend_approve : i18n.amend_reject;
+        var fields = [
+            [i18n.amend_field_user, escapeText(item.user)],
+            [i18n.amend_field_date, escapeText(withWeekday(item.date))],
+            [i18n.amend_field_type, amendTypeMap[item.type]],
+            [i18n.amend_field_original, originalTimeCell(item)],
+            [i18n.requested_time, escapeText(item.clock_time)]
+        ];
+        document.getElementById('modal-attendance-confirm-body').innerHTML =
+            '<div class="att-confirm-content"><h5>' + i18n.amend_confirm.replace(':action', action) +
+            '</h5><div class="att-confirm-info">' + fields.map(function (field) {
+                return '<div class="att-confirm-row"><span class="att-confirm-label">' + field[0] +
+                    '</span><b>' + field[1] + '</b></div>';
+            }).join('') + '</div></div>';
+        pendingClockAction = function () {
+            apiFetch('/admin/attendance/ajax-respond-amend/' + item.id, {
+                method: 'PUT',
+                body: JSON.stringify({ status: status })
+            }).then(function () {
+                showMessage(status === 1 ? i18n.amend_approved : i18n.amend_rejected);
+                loadAmendments();
+            }).catch(function (error) { showMessage(getErrorMessage(error)); });
+        };
+        openModal('modal-attendance-confirm');
     }
 
     /**
@@ -958,7 +875,7 @@
         var counts = countMonthlyAmendments();
 
         if (!counts.in && !counts.out) {
-            box.style.display = 'none';
+            box.hidden = true;
 
             return;
         }
@@ -966,7 +883,7 @@
         box.textContent = (i18n.amend_month_hint || '本月已申請補卡：上班卡 :in 次、下班卡 :out 次')
             .replace(':in', counts.in)
             .replace(':out', counts.out);
-        box.style.display = '';
+        box.hidden = false;
     }
 
     // 補打卡申請表單
