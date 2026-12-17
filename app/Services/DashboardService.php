@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Repositories\ShiftAssignmentRepository;
 use App\Repositories\ShiftRepository;
 use App\Repositories\UserRepository;
+use Illuminate\Support\Collection;
 
 /**
  * Dashboard Service
@@ -30,7 +31,10 @@ class DashboardService
     /**
      * 取得 Admin Dashboard 資料
      *
-     * @return array
+     * @return array{
+     *     totalCs: int, normalCs: int, lockCs: int, deactivateCs: int,
+     *     todayByShift: Collection, weekTotal: int, weekUserRanking: Collection
+     * }
      */
     public function getAdminData()
     {
@@ -39,7 +43,6 @@ class DashboardService
         $weekEnd = now()->endOfWeek()->format('Y-m-d');
 
         // 帳號統計
-        $csUsers = $this->userRepository->getCsUsers();
         $allCsUsers = $this->userRepository->getAllCsUsers();
 
         $totalCs = $allCsUsers->count();
@@ -47,36 +50,17 @@ class DashboardService
         $lockCs = $allCsUsers->where('status', config('constants.USER.STATUS.LOCK'))->count();
         $deactivateCs = $allCsUsers->where('status', config('constants.USER.STATUS.DEACTIVATE'))->count();
 
-        // 今日排班 — 固定三欄：早班、午班、晚班（依 shifts 表的 sort 排序）
+        // 今日排班 — 依啟用班別的 sort 排序
         $todayAssignments = $this->assignmentRepository->getByDateRange($today, $today);
         $allShifts = $this->shiftRepository->allActive();
 
-        $todayByShift = collect();
-        foreach ($allShifts as $shift) {
-            $users = $todayAssignments
-                ->where('shift_id', $shift->id)
-                ->map(function ($a) {
-                    return $a->user ? $a->user->nickname : '-';
-                })
-                ->unique()
-                ->values()
-                ->all();
-
-            $todayByShift->put($shift->display_name, [
-                'shift' => $shift,
-                'users' => $users,
-            ]);
-        }
+        $todayByShift = $this->buildTodayByShift($allShifts, $todayAssignments);
 
         // 本週排班 — 依員工班次數排名（最多班的人排最前面）
         $weekAssignments = $this->assignmentRepository->getByDateRange($weekStart, $weekEnd);
         $weekTotal = $weekAssignments->count();
 
-        $weekUserRanking = $weekAssignments->groupBy(function ($a) {
-            return $a->user ? $a->user->nickname : '-';
-        })->map(function ($group) {
-            return $group->count();
-        })->sortDesc();
+        $weekUserRanking = $this->buildWeekRanking($weekAssignments);
 
         return compact(
             'totalCs', 'normalCs', 'lockCs', 'deactivateCs',
@@ -85,10 +69,10 @@ class DashboardService
     }
 
     /**
-     * 取得客服 Dashboard 資料（只看自己）
+     * 取得全員今日排班與客服個人本週排班
      *
      * @param int $userId
-     * @return array
+     * @return array{todayByShift: Collection, weekTotal: int, weekByDate: Collection}
      */
     public function getCsData($userId)
     {
@@ -97,46 +81,16 @@ class DashboardService
         $weekEnd = now()->endOfWeek()->format('Y-m-d');
 
         // 今日排班（全員，跟 admin 一樣）
-        $todayAllAssignments = $this->assignmentRepository->getByDateRange($today, $today);
+        $todayAssignments = $this->assignmentRepository->getByDateRange($today, $today);
         $allShifts = $this->shiftRepository->allActive();
 
-        $todayByShift = collect();
-        foreach ($allShifts as $shift) {
-            $users = $todayAllAssignments
-                ->where('shift_id', $shift->id)
-                ->map(function ($a) {
-                    return $a->user ? $a->user->nickname : '-';
-                })
-                ->unique()
-                ->values()
-                ->all();
-
-            $todayByShift->put($shift->display_name, [
-                'shift' => $shift,
-                'users' => $users,
-            ]);
-        }
+        $todayByShift = $this->buildTodayByShift($allShifts, $todayAssignments);
 
         // 本週自己的排班
         $weekAssignments = $this->assignmentRepository->getByUserAndDateRange($userId, $weekStart, $weekEnd);
         $weekTotal = $weekAssignments->count();
 
-        // 取得所有啟用班別數量，用來判斷是否全天班
-        $activeShiftCount = $allShifts->count();
-
-        // 依日期分組，若同一天班別數 = 啟用班別數 → 全天班
-        $weekByDate = $weekAssignments->sortBy('date')->groupBy(function ($a) {
-            return $a->date->format('Y-m-d');
-        })->map(function ($group) use ($activeShiftCount) {
-            $shiftIds = $group->pluck('shift_id')->unique()->count();
-            $isAllday = $shiftIds >= $activeShiftCount;
-
-            return [
-                'date'      => $group->first()->date,
-                'is_allday' => $isAllday,
-                'items'     => $isAllday ? collect() : $group,
-            ];
-        });
+        $weekByDate = $this->buildWeekByDate($weekAssignments, $allShifts);
 
         return compact('todayByShift', 'weekTotal', 'weekByDate');
     }
@@ -144,7 +98,11 @@ class DashboardService
     /**
      * 取得排班資料（非管理者有 shift.view 權限時使用）
      *
-     * @return array
+     * @param int|null $userId
+     * @return array{
+     *     todayByShift: Collection, weekTotal: int, weekUserRanking: Collection,
+     *     myWeekTotal: int, weekByDate: Collection
+     * }
      */
     public function getShiftData($userId = null)
     {
@@ -155,51 +113,78 @@ class DashboardService
         $todayAssignments = $this->assignmentRepository->getByDateRange($today, $today);
         $allShifts = $this->shiftRepository->allActive();
 
-        $todayByShift = collect();
-        foreach ($allShifts as $shift) {
-            $users = $todayAssignments
-                ->where('shift_id', $shift->id)
-                ->map(function ($a) {
-                    return $a->user ? $a->user->nickname : '-';
-                })
-                ->unique()
-                ->values()
-                ->all();
-
-            $todayByShift->put($shift->display_name, [
-                'shift' => $shift,
-                'users' => $users,
-            ]);
-        }
+        $todayByShift = $this->buildTodayByShift($allShifts, $todayAssignments);
 
         $weekAssignments = $this->assignmentRepository->getByDateRange($weekStart, $weekEnd);
         $weekTotal = $weekAssignments->count();
 
-        $weekUserRanking = $weekAssignments->groupBy(function ($a) {
-            return $a->user ? $a->user->nickname : '-';
-        })->map(function ($group) {
-            return $group->count();
-        })->sortDesc();
+        $weekUserRanking = $this->buildWeekRanking($weekAssignments);
 
         // 我的本週排班（只查自己）
         $myWeekAssignments = filled($userId)
             ? $this->assignmentRepository->getByUserAndDateRange($userId, $weekStart, $weekEnd)
             : collect();
         $myWeekTotal = $myWeekAssignments->count();
-        $activeShiftCount = $allShifts->count();
-        $weekByDate = $myWeekAssignments->sortBy('date')->groupBy(function ($a) {
-            return $a->date->format('Y-m-d');
-        })->map(function ($group) use ($activeShiftCount) {
-            $shiftIds = $group->pluck('shift_id')->unique()->count();
-            $isAllday = $shiftIds >= $activeShiftCount;
-
-            return [
-                'date'      => $group->first()->date,
-                'is_allday' => $isAllday,
-                'items'     => $isAllday ? collect() : $group,
-            ];
-        });
+        $weekByDate = $this->buildWeekByDate($myWeekAssignments, $allShifts);
 
         return compact('todayByShift', 'weekTotal', 'weekUserRanking', 'myWeekTotal', 'weekByDate');
+    }
+
+    /**
+     * 班別名稱可重複。依班別 ID 取人員，保留排序及尚未排人的班別。
+     *
+     * @param Collection $shifts 啟用班別
+     * @param Collection $assignments 今日排班，已載入 user
+     * @return Collection<int, array{shift: \App\Models\Shift, users: string[]}>
+     */
+    private function buildTodayByShift(Collection $shifts, Collection $assignments): Collection
+    {
+        $byShift = $assignments->groupBy('shift_id');
+
+        return $shifts->map(function ($shift) use ($byShift) {
+            $rows = $byShift->get($shift->id) ?? collect();
+            $users = $rows->unique('user_id')->map(function ($assignment) {
+                return $assignment->user ? $assignment->user->nickname : '-';
+            });
+
+            return ['shift' => $shift, 'users' => $users->values()->all()];
+        });
+    }
+
+    /**
+     * 每筆排班算一班；不同員工可能使用同一暱稱。
+     *
+     * @param Collection $assignments 本週全員排班，已載入 user
+     * @return Collection<int, array{name: string, count: int}>
+     */
+    private function buildWeekRanking(Collection $assignments): Collection
+    {
+        return $assignments->groupBy('user_id')->map(function ($rows) {
+            $user = $rows->first()->user;
+
+            return ['name' => $user ? $user->nickname : '-', 'count' => $rows->count()];
+        })->sortByDesc('count')->values();
+    }
+
+    /**
+     * 日期只用來分組，全天班也保留各班明細。
+     *
+     * @param Collection $assignments 本週個人排班，已載入 shift
+     * @param Collection $shifts 啟用班別
+     * @return Collection<string, array{date: \Carbon\Carbon, is_allday: bool, items: Collection}>
+     */
+    private function buildWeekByDate(Collection $assignments, Collection $shifts): Collection
+    {
+        $activeIds = $shifts->pluck('id');
+
+        return $assignments->sortBy('date')->groupBy(function ($assignment) {
+            return $assignment->date->format('Y-m-d');
+        })->map(function ($rows) use ($activeIds) {
+            return [
+                'date'      => $rows->first()->date,
+                'is_allday' => $activeIds->isNotEmpty() && $activeIds->diff($rows->pluck('shift_id'))->isEmpty(),
+                'items'     => $rows,
+            ];
+        });
     }
 }

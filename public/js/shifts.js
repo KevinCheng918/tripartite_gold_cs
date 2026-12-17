@@ -385,11 +385,32 @@
      * @param {Array} assignments 排班紀錄
      */
     function renderTimetable(weekDays, assignments) {
-        // 建立 lookup: date → [{shift, user}]
-        var lookup = {};
-        assignments.forEach(function (a) {
-            if (!lookup[a.date]) { lookup[a.date] = []; }
-            lookup[a.date].push(a);
+        // 先按開始時間排序，再按員工分欄，保留當天所有班別及原始排班 ID。
+        var dayAssignments = {};
+        assignments.forEach(function (assignment) {
+            if (!assignment.user || !assignment.shift) { return; }
+            var date = assignment.date;
+            if (!dayAssignments[date]) { dayAssignments[date] = []; }
+            dayAssignments[date].push(assignment);
+        });
+
+        var dayColumns = {};
+        weekDays.forEach(function (day) {
+            var rows = dayAssignments[day.date] || [];
+            rows.sort(function (a, b) {
+                var byStart = a.shift.start_time.localeCompare(b.shift.start_time);
+                return byStart || a.user.id - b.user.id || a.id - b.id;
+            });
+            var byUser = {};
+            dayColumns[day.date] = [];
+            rows.forEach(function (assignment) {
+                var uid = assignment.user.id;
+                if (!byUser[uid]) {
+                    byUser[uid] = [];
+                    dayColumns[day.date].push(byUser[uid]);
+                }
+                byUser[uid].push(assignment);
+            });
         });
 
         // 建立代班 lookup: assignment_id → [{cover_start, cover_end, cover_user}]
@@ -416,135 +437,66 @@
             return hour >= sH || hour < eH;
         }
 
-        // 記錄標籤已渲染
+        // 固定班沒有排班 ID，用日期與欄位辨識；代班標籤與原班分開記錄。
         var labelRendered = {};
 
         /**
-         * 為某日某小時建立色塊
-         * 欄位固定為原班人員（userId），代班時改顏色和名稱但佔原班人的位置
-         *
-         * @param {string} date
-         * @param {number} hour
-         * @param {Array} dayUserIds 該天固定的人員順序
-         * @return {Array}
+         * @param {Object[]} entries 同一員工當天的所有排班
+         * @param {number} column 當天的欄位索引
+         * @param {number} hour 課表時刻
+         * @returns {Object} 色塊或空格
          */
-        function buildCellBlocks(date, hour, dayUserIds) {
-            // userId → { color, label, dataId, cls }
-            var slotMap = {};
-            if (!lookup[date]) { return []; }
+        function buildCellBlock(entries, column, hour) {
+            var active = entries.filter(function (entry) {
+                return isTimeInRange(entry.shift.start_time, entry.shift.end_time, hour);
+            });
+            if (!active.length) { return { empty: true }; }
 
-            lookup[date].forEach(function (a) {
-                if (!a.shift) { return; }
-                if (!isTimeInRange(a.shift.start_time, a.shift.end_time, hour)) { return; }
-
-                var originalUserId = a.user ? a.user.id : 0;
-                var covers = coverLookup[a.id] || [];
-                var coveredBy = null;
-                covers.forEach(function (c) {
-                    if (isTimeInRange(c.cover_start, c.cover_end, hour)) {
-                        coveredBy = c;
+            var assignment = active[0];
+            var cover = null;
+            active.forEach(function (entry) {
+                var covers = coverLookup[entry.id] || [];
+                covers.forEach(function (item) {
+                    if (isTimeInRange(item.cover_start, item.cover_end, hour)) {
+                        cover = item;
+                        assignment = entry;
                     }
                 });
-
-                if (coveredBy) {
-                    // 代班：佔原班人的欄位，但用代班人的顏色
-                    var coverUserId = coveredBy.cover_user ? coveredBy.cover_user.id : 0;
-                    var coverColor = getUserColor(coverUserId);
-                    var coverName = coveredBy.cover_user ? coveredBy.cover_user.nickname : '';
-                    var originalName = a.user ? a.user.nickname : '';
-                    var coverKey = date + '_cover_' + coveredBy.id;
-                    var coverLabel = '';
-                    if (!labelRendered[coverKey]) {
-                        labelRendered[coverKey] = true;
-                        coverLabel = '<div class="tt-block-info">' +
-                            '<div class="tt-block-name" style="color:' + coverColor.text + '">' + displayText(coverName) + '</div>' +
-                            '<div class="tt-block-user">代 ' + displayText(originalName) + '</div>' +
-                            '</div>';
-                    }
-                    slotMap[originalUserId] = { cls: 'tt-shift-user', label: coverLabel, dataId: a.id, color: coverColor };
-                } else {
-                    // 正常班
-                    if (!slotMap[originalUserId]) {
-                        slotMap[originalUserId] = { cls: 'tt-shift-user', shifts: [], assignmentIds: [], userName: a.user ? a.user.nickname : '', userId: originalUserId, isFixed: !!a.is_fixed };
-                    }
-                    var s = slotMap[originalUserId];
-                    var shiftName = a.shift.display_name || '';
-                    if (shiftName && (!s.shifts || s.shifts.indexOf(shiftName) === -1)) {
-                        if (!s.shifts) { s.shifts = []; }
-                        s.shifts.push(shiftName);
-                    }
-                    if (!s.assignmentIds) { s.assignmentIds = []; }
-                    s.assignmentIds.push(a.id);
-                }
             });
 
-            // 轉成 blocks 陣列，按固定順序
-            var blocks = [];
-            dayUserIds.forEach(function (uid) {
-                var s = slotMap[uid];
-                if (!s) {
-                    blocks.push({ empty: true });
-                    return;
-                }
-                // 正常班需要最終組裝 label
-                if (s.shifts) {
-                    var color = getUserColor(uid);
-                    var labelKey = date + '_user_' + uid;
-                    var label = '';
-                    if (!labelRendered[labelKey]) {
-                        labelRendered[labelKey] = true;
-                        label = '<div class="tt-block-info">' +
-                            '<div class="tt-block-name" style="color:' + color.text + '">' + displayText(s.userName) + '</div>' +
-                            '<div class="tt-block-user">' + displayText(s.shifts.join('、')) + '</div>' +
-                            '</div>';
-                    }
-                    /*
-                     * 固定班的色塊不可點：它沒有對應的排班紀錄，
-                     * 既沒有單可以刪、也沒有班可以找人代。
-                     * dataId 留空字串 —— 點擊那裡讀 dataset 是 falsy 就不開 Modal。
-                     */
-                    blocks.push({
-                        cls: 'tt-shift-user' + (s.isFixed ? ' tt-shift-fixed' : ''),
-                        label: label,
-                        dataId: s.isFixed ? '' : s.assignmentIds[0],
-                        color: color
-                    });
-                } else {
-                    // 代班已組裝好
-                    blocks.push(s);
-                }
-            });
+            var user = cover ? cover.cover_user : assignment.user;
+            var color = getUserColor(user ? user.id : 0);
+            var labelKey = assignment.date + '_' + column + (cover ? '_cover_' + cover.id : '');
+            var label = '';
+            if (!labelRendered[labelKey]) {
+                labelRendered[labelKey] = true;
+                var detail = cover
+                    ? '代 ' + assignment.user.nickname + ' · ' + assignment.shift.display_name
+                    : entries.map(function (entry) { return entry.shift.display_name; }).join('、');
+                label = '<div class="tt-block-info">' +
+                    '<div class="tt-block-name" style="color:' + color.text + '">' + displayText(user ? user.nickname : '') + '</div>' +
+                    '<div class="tt-block-user">' + displayText(detail) + '</div></div>';
+            }
 
-            return blocks;
+            // 副標題可查看全天各班，其他格子只對應該時段的班次。
+            var candidates = label && !cover ? entries : active;
+            var ids = candidates.filter(function (entry) {
+                return !entry.is_fixed;
+            }).map(function (entry) { return entry.id; });
+
+            return {
+                cls: 'tt-shift-user' + (ids.length ? '' : ' tt-shift-fixed'),
+                label: label,
+                dataId: ids.join(','),
+                color: color
+            };
         }
-
-        // 算出每天的原班人員，按班別開始時間排序（早→午→晚），同班再按 userId
-        var dayUserOrder = {};
-        weekDays.forEach(function (day) {
-            var seen = {};
-            var userEntries = [];  // { userId, shiftStart }
-            if (!lookup[day.date]) { dayUserOrder[day.date] = []; return; }
-
-            lookup[day.date].forEach(function (a) {
-                if (!a.user) { return; }
-                var uid = a.user.id;
-                if (seen[uid]) { return; }
-                seen[uid] = true;
-                var shiftStart = a.shift ? parseHour(a.shift.start_time) : 99;
-                userEntries.push({ userId: uid, shiftStart: shiftStart });
-            });
-            userEntries.sort(function (a, b) {
-                if (a.shiftStart !== b.shiftStart) { return a.shiftStart - b.shiftStart; }
-                return a.userId - b.userId;
-            });
-            dayUserOrder[day.date] = userEntries.map(function (e) { return e.userId; });
-        });
 
         // 依每日並排人數保留姓名寬度，擠不下時只捲動課表。
         var headerHtml = '<th class="tt-time-col" scope="col">' + leaveI18n.field_time + '</th>';
         weekDays.forEach(function (day) {
             var today = formatDate(new Date()) === day.date;
-            var slots = dayUserOrder[day.date].length;
+            var slots = dayColumns[day.date].length;
             headerHtml += '<th scope="col" class="tt-day-col' + (today ? ' tt-today' : '') + '">' +
                 '<div class="sc-date" style="--slots:' + slots + '">' + day.weekday +
                 '<time class="tt-date" datetime="' + day.date + '">' + day.date.substring(5) + '</time></div></th>';
@@ -558,15 +510,17 @@
             bodyHtml += '<th scope="row" class="tt-time-cell">' + hourLabel + '</th>';
 
             weekDays.forEach(function (day) {
-                var dayUserIds = dayUserOrder[day.date] || [];
-                var colCount = dayUserIds.length || 1;
+                var rows = dayColumns[day.date];
+                var colCount = rows.length;
 
-                if (hour === 24 || dayUserIds.length === 0) {
+                if (hour === 24 || colCount === 0) {
                     bodyHtml += '<td class="tt-cell"></td>';
                     return;
                 }
 
-                var blocks = buildCellBlocks(day.date, hour, dayUserIds);
+                var blocks = rows.map(function (entries, column) {
+                    return buildCellBlock(entries, column, hour);
+                });
 
                 // 檢查是否全部都是空的
                 var hasContent = false;
@@ -711,10 +665,8 @@
         // 綁定色塊點擊 → 彈出操作 modal
         root.querySelectorAll('.js-assignment-cell').forEach(function (cell) {
             cell.addEventListener('click', function () {
-                var assignmentId = cell.dataset.assignmentId;
-                if (assignmentId) {
-                    openAssignmentActionModal(parseInt(assignmentId, 10));
-                }
+                if (!cell.dataset.assignmentId) { return; }
+                openAssignmentActionModal(cell.dataset.assignmentId.split(',').map(Number));
             });
         });
     }
@@ -1040,15 +992,45 @@
     // ---------------------------------------------------------------
 
     /**
-     * 開啟排班操作 modal（點擊色塊觸發）
+     * 重疊時段先選班，避免直接對第一筆執行刪除或申請代班。
      *
-     * @param {number} assignmentId
+     * @param {number[]} ids 可操作的排班 ID
      */
-    function openAssignmentActionModal(assignmentId) {
-        // 從 assignmentsData 找出該筆排班
-        var assignment = assignmentsData.filter(function (a) { return a.id === assignmentId; })[0];
-        if (!assignment) { return; }
+    function openAssignmentActionModal(ids) {
+        var choices = ids.map(function (id) {
+            return assignmentsData.find(function (entry) { return entry.id === id; });
+        }).filter(Boolean);
+        if (!choices.length) { return; }
 
+        var body = document.getElementById('modal-assignment-action-body');
+        var buttons = document.querySelector('#modal-assignment-action .sc-assignment-buttons');
+        function selectAssignment(assignment) {
+            renderAssignmentDetail(assignment);
+            buttons.hidden = false;
+        }
+
+        if (choices.length === 1) {
+            selectAssignment(choices[0]);
+            openModal('modal-assignment-action');
+            return;
+        }
+
+        buttons.hidden = true;
+        document.getElementById('modal-assignment-action-id').value = '';
+        body.innerHTML = '<p>' + displayText(choices[0].user.nickname) + ' · ' + choices[0].date + '</p>' +
+            '<div class="d-grid gap-2">' + choices.map(function (entry) {
+                var shift = entry.shift;
+                var time = shift.start_time.slice(0, 5) + ' – ' + shift.end_time.slice(0, 5);
+                return '<button class="btn" type="button">' + displayText(shift.display_name + ' · ' + time) + '</button>';
+            }).join('') + '</div>';
+        body.querySelectorAll('button').forEach(function (button, index) {
+            button.addEventListener('click', function () { selectAssignment(choices[index]); });
+        });
+        openModal('modal-assignment-action');
+    }
+
+    /** @param {Object} assignment 已選取的單筆排班 */
+    function renderAssignmentDetail(assignment) {
         var userName = assignment.user ? assignment.user.nickname : '-';
         var shiftName = assignment.shift ? assignment.shift.display_name : '-';
         var date = assignment.date || '-';
@@ -1063,15 +1045,13 @@
             '</tbody></table>';
 
         document.getElementById('modal-assignment-action-body').innerHTML = infoHtml;
-        document.getElementById('modal-assignment-action-id').value = assignmentId;
+        document.getElementById('modal-assignment-action-id').value = assignment.id;
 
         // 代班按鈕：客服只能點自己的班申請代班，admin 不顯示
         var btnCover = document.getElementById('btn-cover-assignment');
         if (btnCover) {
             btnCover.style.display = (!isAdmin && isOwnAssignment) ? '' : 'none';
         }
-
-        openModal('modal-assignment-action');
     }
 
     /**

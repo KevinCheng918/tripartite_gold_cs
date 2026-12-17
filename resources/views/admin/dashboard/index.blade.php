@@ -46,7 +46,7 @@
     @if(Auth::user()->hasPermission('shift.view'))
         @php
             $leader = Auth::user()->isLeaderUp();
-            /** @var \Illuminate\Support\Collection $todayByShift 班別名稱對應 shift 與 users */
+            /** @var \Illuminate\Support\Collection $todayByShift 依班別排序的 shift 與 users */
             $locale = ['tw' => 'zh_TW', 'cn' => 'zh_CN'][app()->getLocale()] ?? app()->getLocale();
             $today = now()->locale($locale);
             $minutes = $today->hour * 60 + $today->minute;
@@ -61,7 +61,7 @@
                 <time>{{ $today->format('m/d') }} · {{ $today->isoFormat('ddd') }}</time>
             </header>
             <div class="gd-timeline">
-                @forelse($todayByShift as $name => $info)
+                @forelse($todayByShift as $info)
                     @php
                         $shift = data_get($info, 'shift');
                         $active = false;
@@ -76,7 +76,7 @@
                     @endphp
                     <div class="gd-slot {{ $active ? 'is-current' : '' }}">
                         <div>
-                            <b>{{ $name }}</b>
+                            <b>{{ $shift->display_name }}</b>
                             @if($active)<small>{{ trans('dashboard.now_on_duty') }}</small>@endif
                             @if($shift)<time>{{ substr($start, 0, 5) }} – {{ substr($end, 0, 5) }}</time>@endif
                         </div>
@@ -100,15 +100,15 @@
             </header>
             @if($leader)
                 @php
-                    $maxCount = max(1, $weekUserRanking->max());
+                    $maxCount = max(1, $weekUserRanking->max('count'));
                 @endphp
                 <ol class="gd-ranking">
-                    @forelse($weekUserRanking as $name => $count)
+                    @forelse($weekUserRanking as $rank)
                         <li>
                             <span>{{ sprintf('%02d', $loop->iteration) }}</span>
-                            <b>{{ $name }}</b>
-                            <progress aria-hidden="true" value="{{ $count }}" max="{{ $maxCount }}"></progress>
-                            <strong>{{ $count }}</strong>
+                            <b>{{ $rank['name'] }}</b>
+                            <progress aria-hidden="true" value="{{ $rank['count'] }}" max="{{ $maxCount }}"></progress>
+                            <strong>{{ $rank['count'] }}</strong>
                         </li>
                     @empty
                         <li>{{ trans('dashboard.my_no_shift') }}</li>
@@ -124,14 +124,13 @@
                         <div>
                             @if(data_get($info, 'is_allday'))
                                 {{ trans('dashboard.allday') }}
-                            @else
-                                @foreach(data_get($info, 'items', []) as $item)
-                                    @continue(!$item->shift)
-                                    <div>{{ $item->shift->display_name }}
-                                        <time>{{ substr($item->shift->start_time, 0, 5) }} – {{ substr($item->shift->end_time, 0, 5) }}</time>
-                                    </div>
-                                @endforeach
                             @endif
+                            @foreach(data_get($info, 'items', []) as $item)
+                                @continue(!$item->shift)
+                                <div>{{ $item->shift->display_name }}
+                                    <time>{{ substr($item->shift->start_time, 0, 5) }} – {{ substr($item->shift->end_time, 0, 5) }}</time>
+                                </div>
+                            @endforeach
                         </div>
                     </div>
                 @empty
