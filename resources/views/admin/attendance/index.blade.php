@@ -57,14 +57,14 @@
                     </header>
                     <form class="at-body" id="form-amend">
                         <fieldset class="at-types">
-                            <legend class="visually-hidden">{{ trans('attendance.amend_field_type') }}</legend>
+                            <legend>{{ trans('attendance.amend_choice') }}</legend>
                             <label>
                                 <input type="radio" name="amend-type" value="1" checked required>
-                                <span><i class="fas fa-sign-in-alt"></i>{{ trans('attendance.amend_type_in') }}</span>
+                                <span><i class="fas fa-check" aria-hidden="true"></i>{{ trans('attendance.amend_type_in') }}</span>
                             </label>
                             <label>
                                 <input type="radio" name="amend-type" value="2">
-                                <span><i class="fas fa-sign-out-alt"></i>{{ trans('attendance.amend_type_out') }}</span>
+                                <span><i class="fas fa-check" aria-hidden="true"></i>{{ trans('attendance.amend_type_out') }}</span>
                             </label>
                         </fieldset>
                         <div class="at-when">
@@ -98,7 +98,7 @@
                     </form>
                     <footer>
                         <button type="button" class="at-cancel" data-bs-dismiss="modal">{{ trans('attendance.action_cancel') }}</button>
-                        <button type="submit" form="form-amend" class="at-accept">{{ trans('attendance.submit_request') }}</button>
+                        <button type="submit" form="form-amend" class="at-accept">{{ trans('attendance.submit_amend_in') }}</button>
                     </footer>
                 </div>
             </div>

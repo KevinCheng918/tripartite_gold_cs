@@ -327,6 +327,7 @@
 
                 document.getElementById('at-form-error').hidden = true;
                 formAmend.querySelector('details').open = false;
+                updateAmendLabel();
                 renderMonthHint();
                 showBsModal('modal-amend');
             });
@@ -900,10 +901,16 @@
     }
 
     // 補打卡申請表單
+    function updateAmendLabel() {
+        var isIn = formAmend.elements['amend-type'].value === '1';
+        submitAmend.textContent = isIn ? i18n.submit_amend_in : i18n.submit_amend_out;
+    }
+
     var formAmend = document.getElementById('form-amend');
     if (formAmend) {
         var submitAmend = document.querySelector('button[form="form-amend"]');
         var formError = document.getElementById('at-form-error');
+        formAmend.querySelector('.at-types').addEventListener('change', updateAmendLabel);
         window.TimeSelect.init(formAmend);
         formAmend.querySelectorAll('.ts-select').forEach(function (select) {
             select.setAttribute('aria-label', select.options[0].text);

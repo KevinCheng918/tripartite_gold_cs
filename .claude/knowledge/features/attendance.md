@@ -2,9 +2,16 @@
 
 ## 現況
 
+### 手機彈窗與補打卡驗證（v4.41，2026-12-18）
+
+- 手機版彈窗以畫面中心對齊。只覆寫出勤頁的頂部留白，長表單保留可捲動內容及操作列。
+- 補卡預選上班卡，單選勾號和送出按鈕同步顯示卡別。沿用原 API 的 type 1 / 2。
+- 同一使用者、實際打卡日期和卡別有待審核申請時，ClockAmendmentService 拋出 ValidationException。AttendanceController 的申請與審核方法都將驗證例外交給 Handler::invalidJson，讓 422 的 message 與 errors.amend 保留具體原因。其他例外寫入日誌並回傳 500 和本地化提示。
+- tests/Feature/AttendanceAmendmentTest.php 以模擬 Repository 和通知服務測試重複申請、同日不同卡別、重複審核與非預期例外。測試會核對 500 回應只包含本地化提示，內部錯誤保留在日誌，無須寫入出勤資料庫。
+
 ### 出勤彈窗（v4.40，2026-12-18）
 
-- 出勤首頁的 Blade、attendance.css、attendance.js 和三語 attendance.php 維護這組彈窗。共用 showBsModal 會把節點移至 body，因此樣式以 .at-dialog 及視窗 id 限定。桌機置中，手機確認與申請視窗靠下，內容可捲動，操作列保持可見。
+- 出勤首頁的 Blade、attendance.css、attendance.js 和三語 attendance.php 維護這組彈窗。共用 showBsModal 會把節點移至 body，因此樣式以 .at-dialog 及視窗 id 限定。內容可捲動，操作列保持可見。
 - 上下班確認沿用出勤頁計時器。時間僅供預覽，實際打卡由後端處理。審核確認顯示人員、日期、補卡類型、原始時間、申請時間和原因，拒絕使用警示色。
 - 補卡類型由單選鈕提供，送出仍使用數字 1 或 2。保留原生日期與共用 TimeSelect 的 24 小時時分下拉、跨日說明、本月次數及 500 字限制。送出期間按鈕停用，驗證失敗留在表單內顯示，保留輸入。
 - 驗證訊息可接收 Laravel 欄位錯誤陣列或單一字串，無可用訊息時使用三語 action_failed。

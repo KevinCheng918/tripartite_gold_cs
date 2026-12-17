@@ -188,10 +188,13 @@ class AttendanceController extends Controller
             $this->amendmentService->request($params, Auth::id());
 
             return response()->json(['message' => trans('attendance.amend_submitted')]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // 交由 Handler::invalidJson 保留欄位錯誤及第一則驗證訊息。
+            throw $e;
         } catch (\Exception $e) {
             Log::error('補打卡申請失敗', ['error' => $e->getMessage()]);
 
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => trans('attendance.action_failed')], 500);
         }
     }
 
@@ -267,10 +270,13 @@ class AttendanceController extends Controller
                 : trans('attendance.amend_rejected');
 
             return response()->json(['message' => $msg]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // 交由 Handler::invalidJson 保留欄位錯誤及第一則驗證訊息。
+            throw $e;
         } catch (\Exception $e) {
             Log::error('補打卡審核失敗', ['error' => $e->getMessage(), 'amendment_id' => $amendment->id]);
 
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => trans('attendance.action_failed')], 500);
         }
     }
 }
