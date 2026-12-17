@@ -5,6 +5,13 @@
 > 階段 4 只留**人員管理合併**；⚠ **出勤管理合併當天就退掉了**（理由見下）、
 > **站台金流合併需求方取消** ⇒ 階段 4 已結束。**
 
+## 側邊欄樣式（v4.43，2026-12-18）
+
+- `resources/views/layouts/app.blade.php` 保留五組選單、權限、路由判斷與既有事件。帳號和首頁固定在上方，功能清單單獨捲動，版本紀錄固定在下方。
+- `resources/views/layouts/sidebar-icon.blade.php` 集中定義線條圖示，連結內的 SVG 以 `use` 引用。導覽樣式在 `public/css/sidebar.css`，載入順序在 Architect、custom.css 和 app.css 之後。
+- 依 `.scrollbar-sidebar` 實際寬度切換標籤與圖示模式。桌機收合後滑入可展開，手機沿用 `sidebar-mobile-open` 和原有遮罩。保留 `sidebar-unread-badge` 的顯示控制，避免覆寫未讀數為零時的隱藏行為。
+- 使用三語 Blade 畫面及模擬資料檢查深淺色、長暱稱、三位數未讀徽章、收合與展開、手機遮罩，以及個人選單和版本紀錄視窗。
+
 ## 權限設定頁排版（2026-12-16）
 
 - `resources/views/admin/accounts/permissions.blade.php`、`public/css/account-permissions.css` 沿用首頁與五個分區。每個群組自成一列，依實際權限數量決定高度，不使用等高卡片。桌機左側放群組名稱，窄螢幕移到選項上方。

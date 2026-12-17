@@ -41,33 +41,21 @@
     <link rel="stylesheet" href="{{ asset('css/custom.css') }}?v={{ filemtime(public_path('css/custom.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 
+    <link rel="stylesheet" href="{{ asset('css/sidebar.css') }}?v={{ filemtime(public_path('css/sidebar.css')) }}">
+
     <style>
         body .app-container { opacity: 1 !important; visibility: visible !important; }
         .app-sidebar__inner { opacity: 0; transition: opacity 0.3s ease-in-out !important; }
         .app-main__inner { opacity: 0; transition: opacity 0.3s ease-in-out !important; }
         .page-loaded .app-sidebar__inner, .page-loaded .app-main__inner { opacity: 1; }
-        .app-sidebar { transition: all .3s cubic-bezier(0.4, 0, 0.2, 1) !important; will-change: width, flex; }
-        .closed-sidebar:not(.sidebar-mobile-open) .app-sidebar__heading,
-        .closed-sidebar:not(.sidebar-mobile-open) .metismenu-link span,
-        .closed-sidebar:not(.sidebar-mobile-open) .sidebar-brand-sub,
-        .closed-sidebar:not(.sidebar-mobile-open) .brand-logo-text,
-        .closed-sidebar:not(.sidebar-mobile-open) .app-header__logo .fw-semibold { opacity: 0; visibility: hidden; white-space: nowrap; width: 0; overflow: hidden; }
-        .closed-sidebar:not(.sidebar-mobile-open) #btn-open-profile-sidebar { justify-content: center; padding: 0.75rem 0 !important; }
-        .closed-sidebar:not(.sidebar-mobile-open) #btn-open-profile-sidebar .rounded-circle { margin: 0 auto !important; }
-        .closed-sidebar:not(.sidebar-mobile-open) #btn-open-profile-sidebar > *:not(.rounded-circle) { display: none; }
-        .closed-sidebar:not(.sidebar-mobile-open) .sidebar-changelog-btn span,
-        .closed-sidebar:not(.sidebar-mobile-open) .sidebar-changelog-btn .badge { display: none; }
-        .closed-sidebar:not(.sidebar-mobile-open) .sidebar-changelog-btn { padding: 0.5rem 0.5rem 1rem !important; }
-        .scrollbar-sidebar { height: 100% !important; overflow: hidden !important; }
-        .sidebar-scrollable::-webkit-scrollbar { width: 4px; }
-        .sidebar-scrollable::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 4px; }
-        [data-theme="dark"] .sidebar-scrollable::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); }
         .app-main__outer, .app-main__inner { overflow-x: hidden; }
         @yield('css')
     </style>
 </head>
 
 <body>
+    @include('layouts.sidebar-icon')
+
     {{-- Sidebar 狀態同步 --}}
     <script>
         (function() {
@@ -83,7 +71,12 @@
         {{-- ==================== Header ==================== --}}
         <div class="app-header header-shadow">
             <div class="app-header__logo">
-                <a href="{{ route('admin.dashboard') }}" class="ms-2 fw-semibold fs-5 lh-1 d-flex align-items-center text-decoration-none" style="color:#a67c00">
+                <a href="{{ route('admin.dashboard') }}" class="sidebar-brand">
+                    <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+                        <path fill="currentColor" d="M16 1 31 10 16 19 1 10Z"/>
+                        <path fill="currentColor" opacity=".72" d="m1 16 3.5-2.1L16 20.8l11.5-6.9L31 16l-15 9Z"/>
+                        <path fill="currentColor" opacity=".42" d="m1 22 3.5-2.1L16 26.8l11.5-6.9L31 22l-15 9Z"/>
+                    </svg>
                     <span class="brand-logo-text">{{ config('app.name') }}</span>
                 </a>
                 <div class="header__pane ms-auto">
@@ -139,7 +132,12 @@
             {{-- Sidebar --}}
             <div class="app-sidebar sidebar-shadow">
                 <div class="app-header__logo">
-                    <a href="{{ route('admin.dashboard') }}" class="ms-2 fw-semibold fs-5 lh-1 d-flex align-items-center text-decoration-none" style="color:#a67c00">
+                    <a href="{{ route('admin.dashboard') }}" class="sidebar-brand">
+                        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+                            <path fill="currentColor" d="M16 1 31 10 16 19 1 10Z"/>
+                            <path fill="currentColor" opacity=".72" d="m1 16 3.5-2.1L16 20.8l11.5-6.9L31 16l-15 9Z"/>
+                            <path fill="currentColor" opacity=".42" d="m1 22 3.5-2.1L16 26.8l11.5-6.9L31 22l-15 9Z"/>
+                        </svg>
                         <span class="brand-logo-text">{{ config('app.name') }}</span>
                     </a>
                     <div class="header__pane ms-auto">
@@ -160,32 +158,29 @@
                         </button>
                     </span>
                 </div>
-                <div class="scrollbar-sidebar" style="display:flex;flex-direction:column;overflow:hidden">
-                    {{-- 固定頂部：個人資訊 + 首頁 --}}
-                    <div class="app-sidebar__inner sidebar-fixed-top" style="flex-shrink:0;padding-bottom:0">
-                        <a href="javascript:void(0)" class="d-flex align-items-center px-3 py-3 border-bottom mb-0 text-decoration-none" id="btn-open-profile-sidebar" title="{{ trans('profile.title') }}">
-                            <div class="rounded-circle d-flex align-items-center justify-content-center me-2" style="width:36px;height:36px;background:linear-gradient(135deg,#d4af37,#a67c00);color:#fff;font-weight:700;font-size:0.875rem;flex-shrink:0">
-                                {{ mb_substr(Auth::user()->nickname, 0, 1) }}
-                            </div>
-                            <div style="min-width:0">
-                                <div class="fw-bold text-truncate text-dark" style="font-size:0.9375rem">{{ Auth::user()->nickname }}</div>
-                                <div class="text-muted text-truncate" style="font-size:0.75rem">{{ Auth::user()->account }}</div>
-                            </div>
-                            <i class="fas fa-edit ms-auto text-muted" style="font-size:0.75rem"></i>
+                <div class="scrollbar-sidebar">
+                    {{-- 個人資訊及首頁固定在選單上方 --}}
+                    <div class="app-sidebar__inner sidebar-fixed-top">
+                        <a href="javascript:void(0)" id="btn-open-profile-sidebar" title="{{ trans('profile.title') }}">
+                            <span class="sidebar-avatar">{{ mb_substr(Auth::user()->nickname, 0, 1) }}</span>
+                            <span class="sidebar-account">
+                                <strong class="text-truncate">{{ Auth::user()->nickname }}</strong>
+                                <span class="text-truncate">{{ Auth::user()->account }}</span>
+                            </span>
+                            <i class="fas fa-chevron-right" aria-hidden="true"></i>
                         </a>
-                        <ul class="vertical-nav-menu" style="margin-bottom:0;padding-bottom:0">
-                            <li class="app-sidebar__heading">{{ config('app.name') }}</li>
+                        <ul class="vertical-nav-menu">
                             <li>
                                 <a href="{{ route('admin.dashboard') }}" class="{{ request()->routeIs('admin.dashboard') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-home"></i>
-                                    {{ trans('dashboard.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-home"/></svg>
+                                    <span class="sidebar-label">{{ trans('dashboard.nav_label') }}</span>
                                 </a>
                             </li>
                         </ul>
                     </div>
 
                     {{-- 可滾動中間區域：功能選單 --}}
-                    <div class="app-sidebar__inner sidebar-scrollable" style="flex:1;overflow-y:auto;overflow-x:hidden;padding-top:0">
+                    <div class="app-sidebar__inner sidebar-scrollable">
                         {{--
                             側邊欄的功能選單（需求方 2026-12-16 重整）
 
@@ -211,15 +206,15 @@
 
                             詳見 .claude/knowledge/features/navigation-reorg.md
                         --}}
-                        <ul class="vertical-nav-menu" style="padding-top:0">
+                        <ul class="vertical-nav-menu">
                             {{-- ========== 客服作業（對客人）========== --}}
                             @if(Auth::user()->hasPermission('telegram_chat.reply') || Auth::user()->hasPermission('telegram_chat.assign') || Auth::user()->hasPermission('telegram_chat.broadcast') || Auth::user()->hasPermission('followup.index') || Auth::user()->hasPermission('quick_reply.view'))
                             <li class="app-sidebar__heading">{{ trans('sidebar.group_cs') }}</li>
                             @if(Auth::user()->hasPermission('telegram_chat.reply') || Auth::user()->hasPermission('telegram_chat.assign') || Auth::user()->hasPermission('telegram_chat.broadcast'))
                             <li>
                                 <a href="{{ route('admin.telegram-chat.index') }}" class="{{ request()->routeIs('admin.telegram-chat.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-comments"></i>
-                                    {{ trans('telegram_chat.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-comments"/></svg>
+                                    <span class="sidebar-label">{{ trans('telegram_chat.nav_label') }}</span>
                                     {{-- 有未讀的對話數。初值留空並藏起來，由 unread-badge.js 填 ——
                                          在這裡查 DB 等於替全站每一頁加一次查詢 --}}
                                     <span class="badge bg-danger rounded-pill ms-2" id="sidebar-unread-badge"
@@ -231,16 +226,16 @@
                             @if(Auth::user()->hasPermission('followup.index'))
                             <li>
                                 <a href="{{ route('admin.followup.index') }}" class="{{ request()->routeIs('admin.followup.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-hourglass-half"></i>
-                                    {{ trans('followup.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-hourglass-half"/></svg>
+                                    <span class="sidebar-label">{{ trans('followup.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('quick_reply.view'))
                             <li>
                                 <a href="{{ route('admin.quick-reply.index') }}" class="{{ request()->routeIs('admin.quick-reply.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-bolt"></i>
-                                    {{ trans('quick_reply.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-bolt"/></svg>
+                                    <span class="sidebar-label">{{ trans('quick_reply.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
@@ -249,8 +244,8 @@
                             @if(Auth::user()->hasPermission('telegram_chat.broadcast'))
                             <li>
                                 <a href="{{ route('admin.telegram-broadcast.index') }}" class="{{ request()->routeIs('admin.telegram-broadcast.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-bullhorn"></i>
-                                    {{ trans('broadcast.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-bullhorn"/></svg>
+                                    <span class="sidebar-label">{{ trans('broadcast.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
@@ -271,39 +266,39 @@
                                 {{-- 出勤明細排除在外：它只從報表頁點進去、返回鍵也回報表，
                                      亮在這裡的話使用者會以為自己還在打卡頁 --}}
                                 <a href="{{ route('admin.attendance.index') }}" class="{{ request()->routeIs('admin.attendance.*') && ! request()->routeIs('admin.attendance.detail') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-clock"></i>
-                                    {{ trans('attendance.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-clock"/></svg>
+                                    <span class="sidebar-label">{{ trans('attendance.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('shift.view') || Auth::user()->hasPermission('leave_request.apply') || Auth::user()->hasPermission('leave_request.review'))
                             <li>
                                 <a href="{{ route('admin.shifts.index') }}" class="{{ request()->routeIs('admin.shifts.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-calendar-alt"></i>
-                                    {{ trans('shift.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-calendar-alt"/></svg>
+                                    <span class="sidebar-label">{{ trans('shift.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('task_board.view'))
                             <li>
                                 <a href="{{ route('admin.task-board.index') }}" class="{{ request()->routeIs('admin.task-board.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-columns"></i>
-                                    {{ trans('task_board.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-columns"/></svg>
+                                    <span class="sidebar-label">{{ trans('task_board.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('memo.view'))
                             <li>
                                 <a href="{{ route('admin.memo.index') }}" class="{{ request()->routeIs('admin.memo.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-sticky-note"></i>
-                                    {{ trans('memo.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-sticky-note"/></svg>
+                                    <span class="sidebar-label">{{ trans('memo.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             <li>
                                 <a href="{{ route('admin.shared-file.index') }}" class="{{ request()->routeIs('admin.shared-file.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-file-alt"></i>
-                                    {{ trans('shared_file.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-file-alt"/></svg>
+                                    <span class="sidebar-label">{{ trans('shared_file.nav_label') }}</span>
                                 </a>
                             </li>
 
@@ -327,16 +322,16 @@
                             @if(Auth::user()->hasPermission('account.view') || Auth::user()->hasPermission('staff_manage.view') || Auth::user()->hasPermission('staff_manage.consumable_log'))
                             <li>
                                 <a href="{{ route('admin.accounts.index') }}" class="{{ request()->routeIs('admin.accounts.*', 'admin.staff-manage.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-users"></i>
-                                    {{ trans('staff.page_title') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-users"/></svg>
+                                    <span class="sidebar-label">{{ trans('staff.page_title') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('project.view'))
                             <li>
                                 <a href="{{ route('admin.project.index') }}" class="{{ request()->routeIs('admin.project.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-folder-open"></i>
-                                    {{ trans('project.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-folder-open"/></svg>
+                                    <span class="sidebar-label">{{ trans('project.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
@@ -347,8 +342,8 @@
                                      路由名還掛在 attendance 底下（權限仍歸 attendance.report），
                                      所以這裡要明寫進來，它才會亮在「報表」而不是「打卡出勤」 --}}
                                 <a href="{{ route('admin.report.index') }}" class="{{ request()->routeIs('admin.report.*', 'admin.attendance.detail') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-chart-bar"></i>
-                                    {{ trans('report.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-chart-bar"/></svg>
+                                    <span class="sidebar-label">{{ trans('report.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
@@ -360,32 +355,32 @@
                             @if(Auth::user()->hasPermission('station.view') || Auth::user()->hasPermission('station.topup_view'))
                             <li>
                                 <a href="{{ route('admin.stations.index') }}" class="{{ request()->routeIs('admin.stations.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-server"></i>
-                                    {{ trans('station.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-server"/></svg>
+                                    <span class="sidebar-label">{{ trans('station.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('vm.view') || Auth::user()->hasPermission('vm.billing_view'))
                             <li>
                                 <a href="{{ route('admin.vm.index') }}" class="{{ request()->routeIs('admin.vm.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-hdd"></i>
-                                    {{ trans('vm.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-hdd"/></svg>
+                                    <span class="sidebar-label">{{ trans('vm.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('payment_config.view'))
                             <li>
                                 <a href="{{ route('admin.payment-config.index') }}" class="{{ request()->routeIs('admin.payment-config.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-credit-card"></i>
-                                    {{ trans('payment_config.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-credit-card"/></svg>
+                                    <span class="sidebar-label">{{ trans('payment_config.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('daily_rate.view'))
                             <li>
                                 <a href="{{ route('admin.daily-rate.index') }}" class="{{ request()->routeIs('admin.daily-rate.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-exchange-alt"></i>
-                                    {{ trans('daily_rate.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-exchange-alt"/></svg>
+                                    <span class="sidebar-label">{{ trans('daily_rate.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
@@ -394,8 +389,8 @@
                             @if(Auth::user()->hasPermission('finance.view'))
                             <li>
                                 <a href="{{ route('admin.finance.index') }}" class="{{ request()->routeIs('admin.finance.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-calculator"></i>
-                                    {{ trans('sidebar.item_finance') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-calculator"/></svg>
+                                    <span class="sidebar-label">{{ trans('sidebar.item_finance') }}</span>
                                 </a>
                             </li>
                             @endif
@@ -407,16 +402,16 @@
                             @if(Auth::user()->hasPermission('setting.view'))
                             <li>
                                 <a href="{{ route('admin.setting.index') }}" class="{{ request()->routeIs('admin.setting.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-brain"></i>
-                                    {{ trans('setting.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-brain"/></svg>
+                                    <span class="sidebar-label">{{ trans('setting.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
                             @if(Auth::user()->hasPermission('notification.view'))
                             <li>
                                 <a href="{{ route('admin.notification.index') }}" class="{{ request()->routeIs('admin.notification.*') ? 'mm-active' : '' }}">
-                                    <i class="metismenu-icon fas fa-bell"></i>
-                                    {{ trans('notification.nav_label') }}
+                                    <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-bell"/></svg>
+                                    <span class="sidebar-label">{{ trans('notification.nav_label') }}</span>
                                 </a>
                             </li>
                             @endif
@@ -445,11 +440,11 @@
                     </div>
 
                     {{-- 固定底部：版本紀錄按鈕 --}}
-                    <div class="sidebar-changelog-btn" style="flex-shrink:0;padding:0.5rem 1.5rem 1rem;border-top:1px solid rgba(0,0,0,0.08)">
-                        <a href="javascript:void(0)" id="btn-open-changelog" class="btn btn-sm w-100 d-flex align-items-center justify-content-center" style="font-size:0.8125rem;border-radius:6px;color:#a67c00;border:1px solid rgba(212,175,55,0.4);background:rgba(212,175,55,0.06);transition:none" onmousedown="this.style.background='rgba(212,175,55,0.25)'" onmouseup="this.style.background='rgba(212,175,55,0.06)'" onmouseleave="this.style.background='rgba(212,175,55,0.06)'">
-                            <i class="fas fa-clipboard-list me-2"></i>
-                            <span>版本紀錄</span>
-                            <span class="badge ms-2" style="background:rgba(212,175,55,0.2);color:#a67c00;font-size:0.6875rem">{{ config('changelog.0.version', '') }}</span>
+                    <div class="sidebar-changelog-btn">
+                        <a href="javascript:void(0)" id="btn-open-changelog" title="版本紀錄">
+                            <svg class="sidebar-icon" aria-hidden="true"><use href="#nav-history"/></svg>
+                            <span class="sidebar-label">版本紀錄</span>
+                            <span class="sidebar-version">{{ config('changelog.0.version', '') }}</span>
                         </a>
                     </div>
                 </div>

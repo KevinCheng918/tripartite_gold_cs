@@ -1,0 +1,297 @@
+/* 共用導覽。保留 Architect UI 的側欄寬度、收合及手機抽屜。 */
+.nav-symbols { position: absolute; pointer-events: none; }
+
+.app-container {
+    --nav-panel: #fffefa;
+    --nav-title: #30291d;
+    --nav-text: #49453e;
+    --nav-muted: #716b60;
+    --nav-edge: #eeeae2;
+    --nav-gold: #886010;
+    --nav-tint: #fff0c8;
+    --nav-hover: #f6f3ec;
+    --nav-accent: #c38d20;
+    --nav-selected: #68460b;
+}
+
+[data-theme="dark"] .app-container {
+    --nav-panel: #1b1b1d;
+    --nav-title: #fff8e7;
+    --nav-text: #dedbd4;
+    --nav-muted: #a29e94;
+    --nav-edge: #333335;
+    --nav-gold: #e6be69;
+    --nav-tint: #473820;
+    --nav-hover: #29292b;
+    --nav-accent: #f1be54;
+    --nav-selected: #ffdc91;
+}
+
+.app-header .app-header__logo { padding-inline: 20px; }
+.app-container .app-header__logo a.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    text-decoration: none;
+    font-size: 17px;
+    font-weight: 750;
+    letter-spacing: .02em;
+    color: var(--nav-title) !important;
+}
+
+.sidebar-brand svg { flex: none; color: var(--nav-accent); }
+.sidebar-brand .brand-logo-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-container.closed-sidebar:not(.closed-sidebar-mobile) .app-header .sidebar-brand { display: none; }
+.app-container.fixed-sidebar .app-sidebar > .app-header__logo { display: none; }
+
+@media (min-width: 768px) and (max-width: 1249px) {
+    .closed-sidebar-mobile .app-header .app-header__logo { padding: 0 24px; }
+    .closed-sidebar-mobile .app-header .brand-logo-text { display: none; }
+}
+
+.app-container.fixed-sidebar .app-sidebar.sidebar-shadow {
+    height: calc(100dvh - env(safe-area-inset-top, 0px));
+    background: var(--nav-panel) !important;
+    box-shadow: 1px 0 var(--nav-edge), 8px 0 32px #2a1e0706 !important;
+    transition: width .23s ease, transform .23s ease, flex-basis .23s ease, min-width .23s ease;
+}
+
+.app-container .app-sidebar .scrollbar-sidebar,
+.app-container.closed-sidebar .app-sidebar:hover .scrollbar-sidebar {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden !important;
+    container: side / inline-size;
+}
+
+.app-sidebar .scrollbar-sidebar .app-sidebar__inner { padding: 0 14px; }
+.app-sidebar .sidebar-fixed-top { flex: none; }
+.app-sidebar .sidebar-scrollable {
+    flex: 1;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+}
+
+.app-sidebar .sidebar-scrollable:hover { scrollbar-color: var(--nav-edge) transparent; }
+.app-sidebar .sidebar-scrollable .vertical-nav-menu { padding-bottom: 12px; }
+
+/* 帳號入口 */
+#btn-open-profile-sidebar {
+    display: flex;
+    align-items: center;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    gap: 12px;
+    margin: 16px 0 12px;
+    padding: 14px;
+    border-radius: 20px;
+    color: var(--nav-title);
+    background: linear-gradient(106deg, var(--nav-hover) 30%, var(--nav-tint) 160%);
+    text-decoration: none;
+}
+
+#btn-open-profile-sidebar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: repeating-radial-gradient(ellipse 90px 76px at 112% 155%, transparent 0 7px, var(--nav-accent) 7.5px 8px, transparent 8.5px 11px);
+    mask-image: linear-gradient(100deg, transparent 48%, #000);
+    opacity: .24;
+}
+
+.sidebar-avatar {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 50%;
+    box-shadow: 0 2px 6px #764e091a, inset 0 1px 1px #fff8;
+    background: linear-gradient(135deg, #ffe9ad, #ecb543);
+    color: #513505;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.sidebar-account { min-width: 0; line-height: 1.5; }
+.sidebar-account strong { display: block; font-size: 15px; }
+.sidebar-account span { display: block; font-size: 12px; color: var(--nav-muted); }
+#btn-open-profile-sidebar i { margin-left: auto; color: var(--nav-gold); font-size: 11px; transition: transform .18s; }
+#btn-open-profile-sidebar:hover i { transform: translateX(2px); }
+
+/* 分組及導覽 */
+.app-container .app-sidebar .app-sidebar__inner .app-sidebar__heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 18px 13px 6px;
+    color: var(--nav-gold) !important;
+    letter-spacing: .08em;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 18px;
+    text-indent: 0;
+    text-transform: none;
+    opacity: 1;
+}
+
+.app-sidebar .app-sidebar__inner .app-sidebar__heading::after {
+    content: "";
+    height: 1px;
+    background: var(--nav-edge);
+    flex: 1;
+}
+
+.app-container.closed-sidebar .app-sidebar .app-sidebar__inner .app-sidebar__heading::before { display: none; }
+.app-container .app-sidebar .app-sidebar__inner ul.vertical-nav-menu li a,
+#btn-open-changelog {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-height: 41px;
+    height: auto;
+    margin: 2px 0;
+    padding: 9px 13px;
+    border-radius: 13px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--nav-text) !important;
+    text-indent: 0;
+    text-decoration: none;
+    white-space: normal;
+    transition: background-color .16s, color .16s;
+}
+
+.sidebar-label { overflow-wrap: anywhere; }
+.sidebar-icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    color: var(--nav-muted);
+    transition: color .16s;
+}
+
+.app-container .app-sidebar .vertical-nav-menu li a:hover,
+#btn-open-changelog:hover { background: var(--nav-hover) !important; }
+.app-sidebar a:hover .sidebar-icon { color: var(--nav-gold); }
+.app-container .app-sidebar .app-sidebar__inner ul.vertical-nav-menu li a.mm-active {
+    background: linear-gradient(105deg, var(--nav-tint) 25%, var(--nav-hover) 135%) !important;
+    color: var(--nav-selected) !important;
+    font-weight: 700;
+}
+
+.app-sidebar .mm-active .sidebar-icon { color: inherit; stroke-width: 2; }
+.app-sidebar .vertical-nav-menu a.mm-active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    width: 4px;
+    height: 18px;
+    border-radius: 8px;
+    background: var(--nav-accent);
+}
+
+.app-sidebar a:focus-visible { outline: 2px solid var(--nav-accent); outline-offset: -2px; }
+#sidebar-unread-badge {
+    margin-left: auto !important;
+    padding: 4px 7px;
+    min-width: 21px;
+    font-size: 11px;
+    line-height: 1.2;
+    flex: none;
+}
+
+[data-theme="dark"] #sidebar-unread-badge {
+    color: #ffaba9 !important;
+    background: #492a2d !important;
+}
+
+.app-sidebar .sidebar-changelog-btn {
+    flex: none;
+    border-top: 1px solid var(--nav-edge);
+    padding: 8px 14px max(8px, env(safe-area-inset-bottom));
+}
+
+#btn-open-changelog { font-size: 13px; }
+.sidebar-version {
+    margin-left: auto;
+    color: var(--nav-gold);
+    font-weight: 650;
+    padding: 3px 9px;
+    font-size: 12px;
+    border-radius: 20px;
+    background: var(--nav-hover);
+}
+
+/* 依側欄實際寬度切換圖示模式，滑鼠展開時一併還原標籤。 */
+@container side (max-width: 220px) {
+    .app-sidebar .sidebar-label, .app-sidebar .sidebar-account, .app-sidebar .sidebar-version {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    #btn-open-profile-sidebar { background: none; padding: 0; justify-content: center; }
+    #btn-open-profile-sidebar::before, #btn-open-profile-sidebar i { display: none; }
+    .app-container .app-sidebar .app-sidebar__inner .app-sidebar__heading {
+        margin: 10px 9px;
+        font-size: 0;
+        gap: 0;
+        height: 1px;
+        letter-spacing: 0;
+    }
+
+    .app-container .app-sidebar .app-sidebar__inner ul.vertical-nav-menu li a,
+    #btn-open-changelog { justify-content: center; padding: 10px 0; }
+    .app-sidebar a:has(#sidebar-unread-badge:not(:empty)) .sidebar-icon { transform: translateY(2px); }
+    #sidebar-unread-badge {
+        position: absolute;
+        top: -6px;
+        right: 0;
+        min-width: 16px;
+        padding: 2px 4px;
+        font-size: 10px;
+        box-shadow: 0 0 0 2px var(--nav-panel);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .app-container .app-sidebar .app-sidebar__inner ul.vertical-nav-menu li a { min-height: 44px; }
+    .app-container.closed-sidebar-mobile .app-header .app-header__logo {
+        max-width: calc(100% - 96px);
+        padding-inline: 0;
+    }
+
+    .app-container .app-header__logo a.sidebar-brand { font-size: 15px; gap: 7px; }
+    .sidebar-brand svg { width: 25px; }
+    .app-container .sidebar-mobile-overlay { background: #18150f; opacity: .48; }
+    .sidebar-mobile-open .app-sidebar { border-radius: 0 0 22px 0; }
+    .app-container.fixed-sidebar:not(.sidebar-mobile-open) .app-sidebar.sidebar-shadow { box-shadow: none !important; }
+}
+
+@media (max-height: 700px) {
+    #btn-open-profile-sidebar { margin: 8px 0; padding-block: 7px; }
+    .app-container .app-sidebar .app-sidebar__inner .app-sidebar__heading { margin-block: 10px 4px; }
+    .app-sidebar .sidebar-changelog-btn { padding-block: 3px max(3px, env(safe-area-inset-bottom)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-container.fixed-sidebar .app-sidebar.sidebar-shadow { transition: none; }
+}
