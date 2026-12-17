@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'compose_hint'        => '输入要发送到 Telegram 的公告内容…',
+    'select_results'      => '全选当前结果',
+    'hidden_count'        => '其中 :count 个不在当前结果中',
+    'no_groups_found'     => '没有符合的群组',
+    'close'               => '关闭',
+
     'nav_label'       => '群发公告',
     'page_title'      => '群发公告',
     'subtitle'        => '发送消息到 Telegram 群组',

@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'compose_hint'        => 'Write your Telegram announcement…',
+    'select_results'      => 'Select all results',
+    'hidden_count'        => ':count selected outside these results',
+    'no_groups_found'     => 'No matching groups',
+    'close'               => 'Close',
+
     'nav_label'       => 'Broadcast',
     'page_title'      => 'Broadcast',
     'subtitle'        => 'Send messages to Telegram groups',
@@ -11,7 +17,7 @@ return [
     'field_groups'    => 'Select groups',
     'btn_send'        => 'Send',
     'tab_send'        => 'Send',
-    'tab_template'    => 'Saved announcements',
+    'tab_template'    => 'Templates',
 
     /*
      * Saved announcements (templates).
@@ -54,7 +60,7 @@ return [
     // "Source" on the send tab
     'source_label'    => 'Source',
     'source_manual'   => 'Write my own',
-    'source_template' => 'Use a saved announcement',
+    'source_template' => 'Use template',
     'source_pick'     => 'Pick an announcement',
     'source_hint'     => 'Its content and attachments are copied into the form below and stay editable; your edits are not written back.',
     'tab_history'     => 'History',
