@@ -1197,8 +1197,8 @@ a:hover { color: #85640a; }
 [data-theme="dark"] .pc-template-box { background: rgba(212,175,55,0.1) !important; color: #f0e6c8 !important; border: 1px solid rgba(212,175,55,0.2); }
 
 /* Flatpickr light mode 金色 */
-.flatpickr-day.selected, .flatpickr-day.selected:hover { background: #a67c00 !important; border-color: #a67c00 !important; color: #fff !important; }
-.flatpickr-day.today { border-color: #d4af37 !important; background: rgba(212,175,55,0.1) !important; }
+.flatpickr-day.selected, .flatpickr-day.selected:hover { background: #d4af37 !important; border-color: #d4af37 !important; color: #1a1200 !important; }
+.flatpickr-day.today:not(.selected) { border-color: #d4af37 !important; background: rgba(212,175,55,0.1) !important; }
 .flatpickr-day:hover { background: rgba(166,124,0,0.2) !important; border-color: #a67c00 !important; color: #212529 !important; }
 
 /* Flatpickr dark mode */

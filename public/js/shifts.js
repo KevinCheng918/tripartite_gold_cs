@@ -73,14 +73,24 @@
         return userColorMap[userId];
     }
 
-    /** 預設色塊（色盤分配不到時用；深色版規則同 `userPalette`） */
-    var defaultColor = {
-        bg: '#f3f4f6',
-        border: '#9ca3af',
-        text: '#374151',
-        bgDark: 'rgba(156,163,175,0.16)',
-        textDark: '#d1d5db'
-    };
+    function displayText(value) {
+        var span = document.createElement('span');
+        span.textContent = value == null ? '' : String(value);
+        return span.innerHTML;
+    }
+
+    function emptySchedule(label, icon) {
+        return '<div class="sc-empty"><i class="fas fa-' + icon + '" aria-hidden="true"></i>' + label + '</div>';
+    }
+
+    function scheduleHeading(title, count, actions) {
+        return '<header class="sc-heading"><h2>' + title + '<small>' + count + '</small></h2>' +
+            (actions || '') + '</header>';
+    }
+
+    function statusPill(status) {
+        return '<span class="badge ' + status.css + '">' + status.text + '</span>';
+    }
 
     // ---------------------------------------------------------------
     //  共用工具
@@ -145,9 +155,7 @@
 
     function showMessage(message) {
         var textEl = document.getElementById('modal-message-text');
-        var headerEl = document.querySelector('#modal-message .modal-header h3');
         if (textEl) { textEl.textContent = message; }
-        if (headerEl) { headerEl.textContent = ''; }
 
         // 找到目前開啟的 modal（排除 message 本身），關閉後再開 message
         var openModals = document.querySelectorAll('.modal.show');
@@ -274,11 +282,11 @@
 
     function renderTabs() {
         var allTabs = [
-            { key: 'timetable', label: '<i class="fas fa-calendar-alt me-1"></i>' + (i18n.tab_assignments || '排班課表'), perm: 'shift.view' },
-            { key: 'shifts', label: '<i class="fas fa-cog me-1"></i>' + i18n.tab_shifts, perm: 'shift.update' },
-            { key: 'swaps', label: '<i class="fas fa-exchange-alt me-1"></i>' + i18n.tab_swaps, perm: 'shift.swap' },
-            { key: 'covers', label: '<i class="fas fa-user-shield me-1"></i>' + (coverI18n.nav_label || '代班管理'), perm: 'shift.cover' },
-            { key: 'leave', label: '<i class="fas fa-plane-departure me-1"></i>' + (leaveI18n.tab_title || '請假管理'), perm: 'leave_request.apply', altPerm: 'leave_request.review' },
+            { key: 'timetable', icon: 'calendar-alt', label: (i18n.tab_assignments || '排班課表'), perm: 'shift.view' },
+            { key: 'shifts', icon: 'cog', label: i18n.tab_shifts, perm: 'shift.update' },
+            { key: 'swaps', icon: 'exchange-alt', label: i18n.tab_swaps, perm: 'shift.swap' },
+            { key: 'covers', icon: 'user-shield', label: (coverI18n.nav_label || '代班管理'), perm: 'shift.cover' },
+            { key: 'leave', icon: 'plane-departure', label: (leaveI18n.tab_title || '請假管理'), perm: 'leave_request.apply', altPerm: 'leave_request.review' },
         ];
 
         // 只顯示有權限的 Tab
@@ -290,17 +298,23 @@
             activeTab = tabs[0].key;
         }
 
-        var html = '<ul class="nav nav-tabs mb-3" role="tablist">';
+        var html = '<ul class="nav sc-tabs" role="tablist">';
         tabs.forEach(function (tab) {
             var isActive = tab.key === activeTab;
             html += '<li class="nav-item" role="presentation">';
-            html += '<button class="nav-link' + (isActive ? ' active' : '') + '" data-bs-toggle="tab" data-bs-target="#shift-tab-' + tab.key + '" data-tab="' + tab.key + '" type="button" role="tab">' + tab.label + '</button>';
+            html += '<button class="nav-link' + (isActive ? ' active' : '') + '" id="sc-nav-' + tab.key +
+                '" aria-selected="' + isActive + '" aria-controls="shift-tab-' + tab.key +
+                '" data-bs-toggle="tab" data-bs-target="#shift-tab-' + tab.key + '" data-tab="' + tab.key +
+                '" type="button" role="tab"><i class="fas fa-' + tab.icon + ' me-1" aria-hidden="true"></i>' +
+                '<span class="sc-full">' + tab.label + '</span>' +
+                '<span class="sc-compact">' + i18n.compact_tabs[tab.key] + '</span></button>';
             html += '</li>';
         });
         html += '</ul><div class="tab-content">';
         tabs.forEach(function (tab) {
             var isActive = tab.key === activeTab;
-            html += '<div class="tab-pane' + (isActive ? ' show active' : '') + '" id="shift-tab-' + tab.key + '" role="tabpanel"></div>';
+            html += '<div class="tab-pane' + (isActive ? ' show active' : '') + '" id="shift-tab-' + tab.key +
+                '" aria-labelledby="sc-nav-' + tab.key + '" role="tabpanel"></div>';
         });
         html += '</div>';
 
@@ -378,13 +392,6 @@
             lookup[a.date].push(a);
         });
 
-        // 表頭
-        var headerHtml = '<th class="tt-time-col">時間</th>';
-        weekDays.forEach(function (day) {
-            var today = formatDate(new Date()) === day.date ? ' tt-today' : '';
-            headerHtml += '<th class="tt-day-col' + today + '">' + day.weekday + '<br><span class="tt-date">' + day.date.substring(5) + '</span></th>';
-        });
-
         // 建立代班 lookup: assignment_id → [{cover_start, cover_end, cover_user}]
         var coverLookup = {};
         approvedCovers.forEach(function (c) {
@@ -450,8 +457,8 @@
                     if (!labelRendered[coverKey]) {
                         labelRendered[coverKey] = true;
                         coverLabel = '<div class="tt-block-info">' +
-                            '<div class="tt-block-name" style="color:' + coverColor.text + '">' + coverName + '</div>' +
-                            '<div class="tt-block-user">代 ' + originalName + '</div>' +
+                            '<div class="tt-block-name" style="color:' + coverColor.text + '">' + displayText(coverName) + '</div>' +
+                            '<div class="tt-block-user">代 ' + displayText(originalName) + '</div>' +
                             '</div>';
                     }
                     slotMap[originalUserId] = { cls: 'tt-shift-user', label: coverLabel, dataId: a.id, color: coverColor };
@@ -487,8 +494,8 @@
                     if (!labelRendered[labelKey]) {
                         labelRendered[labelKey] = true;
                         label = '<div class="tt-block-info">' +
-                            '<div class="tt-block-name" style="color:' + color.text + '">' + s.userName + '</div>' +
-                            '<div class="tt-block-user">' + s.shifts.join('、') + '</div>' +
+                            '<div class="tt-block-name" style="color:' + color.text + '">' + displayText(s.userName) + '</div>' +
+                            '<div class="tt-block-user">' + displayText(s.shifts.join('、')) + '</div>' +
                             '</div>';
                     }
                     /*
@@ -533,12 +540,22 @@
             dayUserOrder[day.date] = userEntries.map(function (e) { return e.userId; });
         });
 
+        // 依每日並排人數保留姓名寬度，擠不下時只捲動課表。
+        var headerHtml = '<th class="tt-time-col" scope="col">' + leaveI18n.field_time + '</th>';
+        weekDays.forEach(function (day) {
+            var today = formatDate(new Date()) === day.date;
+            var slots = dayUserOrder[day.date].length;
+            headerHtml += '<th scope="col" class="tt-day-col' + (today ? ' tt-today' : '') + '">' +
+                '<div class="sc-date" style="--slots:' + slots + '">' + day.weekday +
+                '<time class="tt-date" datetime="' + day.date + '">' + day.date.substring(5) + '</time></div></th>';
+        });
+
         // 25 行（00:00 ~ 24:00）
         var bodyHtml = '';
         for (var hour = 0; hour <= 24; hour++) {
             var hourLabel = String(hour).padStart(2, '0') + ':00';
             bodyHtml += '<tr>';
-            bodyHtml += '<td class="tt-time-cell">' + hourLabel + '</td>';
+            bodyHtml += '<th scope="row" class="tt-time-cell">' + hourLabel + '</th>';
 
             weekDays.forEach(function (day) {
                 var dayUserIds = dayUserOrder[day.date] || [];
@@ -600,35 +617,28 @@
         // 週切換導航（點擊日期範圍彈出日曆）
         var weekNav =
             '<div class="tt-week-nav">' +
-            '<button class="btn-sm" id="js-prev-week">&lsaquo; 上一週</button>' +
-            '<span class="tt-week-label" id="js-week-label">' + rangeLabel + '</span>' +
-            '<button class="btn-sm" id="js-next-week">下一週 &rsaquo;</button>' +
-            '<button class="btn-sm" id="js-current-week">本週</button>' +
-            '</div>';
+            '<button id="js-prev-week" aria-label="' + i18n.week_previous + '" title="' + i18n.week_previous +
+                '"><i class="fas fa-chevron-left"></i></button>' +
+            '<button type="button" class="tt-week-label" id="js-week-label"><i class="far fa-calendar-alt"></i>' + rangeLabel + '</button>' +
+            '<button id="js-next-week" aria-label="' + i18n.week_next + '" title="' + i18n.week_next +
+                '"><i class="fas fa-chevron-right"></i></button>' +
+            '<button id="js-current-week">' + i18n.week_current + '</button></div>';
 
         // 操作按鈕
         var actionBar = '<div class="tt-actions">';
         if (hasPerm('shift.assign')) {
-            actionBar += '<button class="btn-primary" id="js-open-assign">' + i18n.action_assign + '</button> ';
+            actionBar += '<button class="btn-primary" id="js-open-assign"><i class="fas fa-plus"></i>' + i18n.action_assign + '</button> ';
         }
         if (!isAdmin && hasPerm('shift.swap')) {
-            actionBar += '<button class="btn-primary" id="js-open-swap">' + i18n.action_swap + '</button>';
+            actionBar += '<button class="btn-primary" id="js-open-swap"><i class="fas fa-exchange-alt"></i>' + i18n.action_swap + '</button>';
         }
         actionBar += '</div>';
 
-        var toolbar =
-            '<div class="tt-toolbar">' +
-            '<div class="tt-toolbar__left">' + actionBar + '</div>' +
-            '<div class="tt-toolbar__center">' + weekNav + '</div>' +
-            '</div>';
-
-        var html = toolbar +
-            '<div class="timetable-wrap">' +
+        getShiftTabPane().innerHTML = '<section class="sc-panel">' +
+            '<div class="tt-toolbar">' + weekNav + actionBar + '</div>' +
+            '<div class="timetable-wrap" tabindex="0" role="region" aria-label="' + i18n.tab_assignments + '">' +
             '<table class="timetable"><thead><tr>' + headerHtml + '</tr></thead>' +
-            '<tbody>' + bodyHtml + '</tbody></table>' +
-            '</div>';
-
-        getShiftTabPane().innerHTML = html;
+            '<tbody>' + bodyHtml + '</tbody></table></div></section>';
 
         // 綁定按鈕
         var assignBtn = document.getElementById('js-open-assign');
@@ -742,54 +752,47 @@
         return '<span class="text-muted">' + (i18n.field_handover_time_auto || '自動') + '</span>';
     }
 
+    /**
+     * 用一天的百分比標出班別時段，跨午夜的班別填滿兩端。
+     *
+     * @param {string} startTime
+     * @param {string} endTime
+     * @returns {string}
+     */
+    function shiftTrack(startTime, endTime) {
+        function percent(time) {
+            var parts = time.split(':');
+            return (Number(parts[0]) * 60 + Number(parts[1])) / 1440 * 100;
+        }
+
+        var start = percent(startTime);
+        var end = percent(endTime);
+        return '<span aria-hidden="true" class="sc-track' + (end <= start ? ' is-overnight' : '') +
+            '" style="--from:' + Math.min(start, end) + '%;--to:' + Math.max(start, end) + '%"></span>';
+    }
+
     function renderShiftsTable(shifts) {
-        var rows = shifts.map(function (shift) {
-            return (
-                '<tr data-id="' + shift.id + '">' +
-                '<td><span class="tt-legend" style="background:' + defaultColor.bg + ';border-color:' + defaultColor.border + ';color:' + defaultColor.text + '">' + shift.display_name + '</span></td>' +
-                '<td>' + shift.start_time + '</td>' +
-                '<td>' + shift.end_time + '</td>' +
-                '<td>' + (shift.reply_start_time && shift.reply_end_time ? shift.reply_start_time + ' ~ ' + shift.reply_end_time : '-') + '</td>' +
-                '<td>' + handoverTimeText(shift) + '</td>' +
-                '<td>' + (shift.is_active ? '<span class="badge bg-success">' + i18n.field_is_active + '</span>' : '<span class="badge bg-secondary">-</span>') + '</td>' +
-                '<td><button class="btn btn-sm btn-outline-secondary js-edit-shift">' + i18n.modal_edit_shift_title + '</button></td>' +
-                '</tr>'
-            );
-        }).join('');
-
-        var cards = shifts.map(function (shift) {
-            return (
-                '<div class="shift-card" data-id="' + shift.id + '">' +
-                '<div class="shift-card__header">' +
-                '<span class="tt-legend" style="background:' + defaultColor.bg + ';border-color:' + defaultColor.border + ';color:' + defaultColor.text + '">' + shift.display_name + '</span>' +
-                (shift.is_active ? '<span class="badge bg-success">' + i18n.field_is_active + '</span>' : '<span class="badge bg-secondary">-</span>') +
-                '</div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_start_time + '</span><span>' + shift.start_time + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_end_time + '</span><span>' + shift.end_time + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">回訊時間</span><span>' + (shift.reply_start_time && shift.reply_end_time ? shift.reply_start_time + ' ~ ' + shift.reply_end_time : '-') + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + (i18n.field_handover_time || '交接時間') + '</span><span>' + handoverTimeText(shift) + '</span></div>' +
-                '<div class="shift-card__actions"><button class="btn btn-sm btn-outline-secondary js-edit-shift">' + i18n.modal_edit_shift_title + '</button></div>' +
-                '</div>'
-            );
-        }).join('');
-
         var addBtn = hasPerm('shift.update')
-            ? '<div class="mb-3"><button class="btn btn-primary" id="js-open-create-shift"><i class="fas fa-plus me-1"></i>新增班別</button></div>'
+            ? '<button class="btn btn-primary" id="js-open-create-shift"><i class="fas fa-plus"></i>' + i18n.create_label + '</button>'
             : '';
-
-        var html = addBtn +
-            '<table><thead><tr>' +
-            '<th>' + i18n.field_display_name + '</th>' +
-            '<th>' + i18n.field_start_time + '</th>' +
-            '<th>' + i18n.field_end_time + '</th>' +
-            '<th>回訊時間</th>' +
-            '<th>' + (i18n.field_handover_time || '交接時間') + '</th>' +
-            '<th>' + i18n.field_is_active + '</th>' +
-            '<th></th>' +
-            '</tr></thead><tbody>' + rows + '</tbody></table>' +
-            '<div class="shift-cards">' + cards + '</div>';
-
-        getShiftTabPane().innerHTML = html;
+        var rows = shifts.map(function (shift) {
+            var hour = parseHour(shift.start_time);
+            var icon = hour < 6 || hour >= 18 ? 'moon' : hour < 12 ? 'sun' : 'cloud-sun';
+            var reply = shift.reply_start_time && shift.reply_end_time
+                ? shift.reply_start_time + ' – ' + shift.reply_end_time : '—';
+            var status = shift.is_active ? '<span class="badge bg-success">' + i18n.field_is_active + '</span>'
+                : '<span class="badge bg-secondary">-</span>';
+            return '<article class="sc-shift" data-id="' + shift.id + '">' +
+                '<header><i class="fas fa-' + icon + '"></i><h3>' + displayText(shift.display_name) + '</h3>' + status + '</header>' +
+                '<div class="sc-hours"><div><small>' + i18n.field_start_time + '</small>' + shift.start_time + '</div>' +
+                '<i class="fas fa-long-arrow-alt-right"></i><div><small>' + i18n.field_end_time + '</small>' +
+                shift.end_time + '</div>' + shiftTrack(shift.start_time, shift.end_time) + '</div>' +
+                '<dl><dt>' + i18n.reply_hours + '</dt><dd>' + reply + '</dd>' +
+                '<dt>' + i18n.field_handover_time + '</dt><dd>' + handoverTimeText(shift) + '</dd></dl>' +
+                '<button class="btn js-edit-shift"><i class="far fa-edit"></i>' + i18n.modal_edit_shift_title + '</button></article>';
+        }).join('');
+        getShiftTabPane().innerHTML = scheduleHeading(i18n.tab_shifts, shifts.length, addBtn) +
+            (rows ? '<div class="sc-shifts">' + rows + '</div>' : emptySchedule(i18n.empty_shifts, 'clock'));
 
         // 新增班別按鈕
         var createBtn = document.getElementById('js-open-create-shift');
@@ -801,7 +804,7 @@
 
         root.querySelectorAll('.js-edit-shift').forEach(function (btn) {
             btn.addEventListener('click', function () {
-                var row = btn.closest('tr') || btn.closest('.shift-card');
+                var row = btn.closest('.sc-shift');
                 var id = parseInt(row.dataset.id, 10);
                 var shift = shiftsData.filter(function (s) { return s.id === id; })[0];
                 if (shift) { openEditShiftModal(shift); }
@@ -837,6 +840,16 @@
             });
     }
 
+    /**
+     * @param {string[]} labels 表頭文字
+     * @param {string} rows 換班或代班的列，保留確認視窗依賴的欄位順序
+     * @returns {string}
+     */
+    function requestList(labels, rows) {
+        return '<table class="sc-requests"><thead class="visually-hidden"><tr><th>' +
+            labels.join('</th><th>') + '</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    }
+
     function renderSwapsTable(swaps) {
         var rows = swaps.map(function (swap) {
             var requester = swap.requester ? swap.requester.nickname : '-';
@@ -858,76 +871,35 @@
 
             return (
                 '<tr>' +
-                '<td>' + requester + '</td>' +
-                '<td>' + reqDate + '</td>' +
-                '<td>' + reqShift + '</td>' +
-                '<td>' + target + '</td>' +
-                '<td>' + tgtDate + '</td>' +
-                '<td>' + tgtShift + '</td>' +
-                '<td><span class="badge ' + statusInfo.css + '">' + statusInfo.text + '</span></td>' +
-                '<td>' + actions + '</td>' +
-                '</tr>'
+                '<td class="sc-from" data-caption="' + i18n.swap_from + '">' + displayText(requester) + '</td>' +
+                '<td class="sc-from-day">' + reqDate + '</td>' +
+                '<td class="sc-from-shift">' + displayText(reqShift) + '</td>' +
+                '<td class="sc-to" data-caption="' + i18n.swap_to + '">' + displayText(target) + '</td>' +
+                '<td class="sc-to-day">' + tgtDate + '</td>' +
+                '<td class="sc-to-shift">' + displayText(tgtShift) + '</td>' +
+                '<td class="sc-state">' + statusPill(statusInfo) + '</td>' +
+                '<td class="sc-actions">' + actions + '</td></tr>'
             );
         }).join('');
 
-        var swapCards = swaps.map(function (swap) {
-            var requester = swap.requester ? swap.requester.nickname : '-';
-            var target = swap.target ? swap.target.nickname : '-';
-            var reqDate = swap.requester_assignment ? swap.requester_assignment.date : '-';
-            var reqShift = swap.requester_assignment && swap.requester_assignment.shift
-                ? swap.requester_assignment.shift.display_name : '-';
-            var tgtDate = swap.target_assignment ? swap.target_assignment.date : '-';
-            var tgtShift = swap.target_assignment && swap.target_assignment.shift
-                ? swap.target_assignment.shift.display_name : '-';
-            var statusInfo = swapStatusMap[swap.status] || { text: '-', css: '' };
-
-            var actions = '';
-            if (swap.status === 0 && swap.target_id === currentUserId) {
-                actions =
-                    '<div class="shift-card__actions">' +
-                    '<button class="btn btn-primary btn-sm js-respond-swap" data-id="' + swap.id + '" data-status="1">' + i18n.action_approve + '</button>' +
-                    '<button class="btn btn-secondary btn-sm js-respond-swap" data-id="' + swap.id + '" data-status="2">' + i18n.action_reject + '</button>' +
-                    '</div>';
-            }
-
-            return (
-                '<div class="shift-card">' +
-                '<div class="shift-card__header">' +
-                '<span class="shift-card__title">' + requester + ' ↔ ' + target + '</span>' +
-                '<span class="badge ' + statusInfo.css + '">' + statusInfo.text + '</span>' +
-                '</div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_user + '（發起）</span><span>' + requester + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label"></span><span>' + reqDate + ' ' + reqShift + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + i18n.field_user + '（對方）</span><span>' + target + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label"></span><span>' + tgtDate + ' ' + tgtShift + '</span></div>' +
-                actions +
-                '</div>'
-            );
-        }).join('');
-
-        var html =
-            '<div class="d-none d-md-block"><div class="table-responsive"><table class="table table-hover table-striped align-middle mb-0"><thead class="thead-gold"><tr>' +
-            '<th>' + i18n.field_user + '（發起方）</th><th>' + (i18n.field_date || '日期') + '</th><th>' + i18n.field_shift + '</th>' +
-            '<th>' + i18n.field_user + '（對方）</th><th>' + (i18n.field_date || '日期') + '</th><th>' + i18n.field_shift + '</th>' +
-            '<th>狀態</th><th></th>' +
-            '</tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
-            '<div class="d-md-none">' + swapCards + '</div>';
-
-        getShiftTabPane().innerHTML = html;
+        var labels = [i18n.swap_from, i18n.field_date, i18n.field_shift, i18n.swap_to,
+            i18n.field_date, i18n.field_shift, leaveI18n.field_status, ''];
+        getShiftTabPane().innerHTML = '<section class="sc-panel">' + scheduleHeading(i18n.tab_swaps, swaps.length) +
+            (rows ? requestList(labels, rows) : emptySchedule(i18n.empty_swaps, 'exchange-alt')) + '</section>';
 
         root.querySelectorAll('.js-respond-swap').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var swapId = parseInt(btn.dataset.id, 10);
                 var status = parseInt(btn.dataset.status, 10);
                 // 從表格行取得詳細資訊
-                var row = btn.closest('tr') || btn.closest('.shift-card');
+                var row = btn.closest('tr');
                 var cells = row ? row.querySelectorAll('td') : [];
-                var requester = cells[0] ? cells[0].textContent.trim() : '-';
-                var reqDate = cells[1] ? cells[1].textContent.trim() : '-';
-                var reqShift = cells[2] ? cells[2].textContent.trim() : '-';
-                var target = cells[3] ? cells[3].textContent.trim() : '-';
-                var tgtDate = cells[4] ? cells[4].textContent.trim() : '-';
-                var tgtShift = cells[5] ? cells[5].textContent.trim() : '-';
+                var requester = cells[0] ? displayText(cells[0].textContent.trim()) : '-';
+                var reqDate = cells[1] ? displayText(cells[1].textContent.trim()) : '-';
+                var reqShift = cells[2] ? displayText(cells[2].textContent.trim()) : '-';
+                var target = cells[3] ? displayText(cells[3].textContent.trim()) : '-';
+                var tgtDate = cells[4] ? displayText(cells[4].textContent.trim()) : '-';
+                var tgtShift = cells[5] ? displayText(cells[5].textContent.trim()) : '-';
 
                 var actionWord = status === 1 ? '同意' : '拒絕';
                 var confirmHtml =
@@ -961,24 +933,50 @@
     // ---------------------------------------------------------------
 
     function populateAssignShiftSelect() {
-        var select = document.getElementById('assign-shift');
         var activeShifts = shiftsData.filter(function (s) { return s.is_active; });
 
-        if (activeShifts.length === 0) {
-            apiFetch('/admin/shifts/ajax-shift-list').then(function (body) {
-                shiftsData = body.data;
-                fillSelect(select, shiftsData.filter(function (s) { return s.is_active; }));
-            });
-        } else {
-            fillSelect(select, activeShifts);
+        if (activeShifts.length > 0) {
+            fillAssignShifts(activeShifts);
+            return;
         }
+
+        apiFetch('/admin/shifts/ajax-shift-list').then(function (body) {
+            shiftsData = body.data;
+            fillAssignShifts(shiftsData.filter(function (s) { return s.is_active; }));
+        });
     }
 
-    function fillSelect(select, shifts) {
-        select.innerHTML = shifts.map(function (s) {
-            return '<option value="' + s.id + '">' + s.display_name + '（' + s.start_time + ' - ' + s.end_time + '）</option>';
+    // 手機直接列出班別，送出與確認明細仍讀取原本的 shift_id。
+    var assignOptions = document.getElementById('assign-shift-options');
+    var assignSelect = document.getElementById('assign-shift');
+
+    /**
+     * @param {Array<{id: number, display_name: string, start_time: string, end_time: string}>} shifts 啟用中的班別
+     * @returns {void}
+     */
+    function fillAssignShifts(shifts) {
+        assignSelect.options.length = 0;
+        assignOptions.innerHTML = shifts.map(function (shift, index) {
+            var range = shift.start_time + ' - ' + shift.end_time;
+            assignSelect.add(new Option(shift.display_name + '（' + range + '）', shift.id));
+
+            var start = shift.start_time.replace(/^(\d{2}:\d{2}):00$/, '$1');
+            var end = shift.end_time.replace(/^(\d{2}:\d{2}):00$/, '$1');
+            return '<label><input type="radio" name="assign_choice" value="' + index + '"' +
+                (index === 0 ? ' checked' : '') + '><span>' + displayText(shift.display_name) +
+                '</span><small>' + displayText(start + ' – ' + end) + '</small></label>';
         }).join('');
     }
+
+    assignOptions.addEventListener('change', function (event) {
+        assignSelect.selectedIndex = Number(event.target.value);
+    });
+
+    // 旋轉螢幕或調整視窗寬度時，兩種版面要維持相同選取項目。
+    assignSelect.addEventListener('change', function () {
+        var choice = assignOptions.querySelectorAll('input')[assignSelect.selectedIndex];
+        if (choice) { choice.checked = true; }
+    });
 
     /** 填充 Admin 排班 Modal 的客服 checkbox 列表 */
     function populateAssignUserSelect() {
@@ -1006,10 +1004,10 @@
     function fillUserCheckboxes(container, users) {
         container.innerHTML = users.map(function (u) {
             var label = u.nickname + '（' + u.account + '）';
-            var lockTag = u.status === 2 ? ' <span style="color:#dc2626">— 鎖定</span>' : '';
+            var lockTag = u.status === 2 ? ' <span class="text-danger">— 鎖定</span>' : '';
             return '<label class="assign-user-cb">' +
                 '<input type="checkbox" name="user_ids[]" value="' + u.id + '">' +
-                '<span>' + label + lockTag + '</span>' +
+                '<span>' + displayText(label) + lockTag + '</span>' +
                 '</label>';
         }).join('');
     }
@@ -1058,11 +1056,11 @@
 
         // 顯示排班資訊
         var infoHtml =
-            '<div class="assignment-info">' +
-            '<p><strong>' + (i18n.field_user || '員工') + '：</strong>' + userName + '</p>' +
-            '<p><strong>' + (i18n.field_shift || '班別') + '：</strong>' + shiftName + '</p>' +
-            '<p><strong>' + (i18n.field_date || '日期') + '：</strong>' + date + '</p>' +
-            '</div>';
+            '<table class="table"><tbody>' +
+            '<tr><th>' + i18n.field_user + '</th><td>' + displayText(userName) + '</td></tr>' +
+            '<tr><th>' + i18n.field_shift + '</th><td>' + displayText(shiftName) + '</td></tr>' +
+            '<tr><th>' + i18n.field_date + '</th><td>' + date + '</td></tr>' +
+            '</tbody></table>';
 
         document.getElementById('modal-assignment-action-body').innerHTML = infoHtml;
         document.getElementById('modal-assignment-action-id').value = assignmentId;
@@ -1115,12 +1113,12 @@
         var shiftName = isAllday ? (i18n.allday_shift || '全天班') : (form.querySelector('[name="shift_id"] option:checked').textContent || '-');
         var confirmHtml = '<p><strong>確定要報班？</strong></p>' +
             '<table class="table table-sm mt-2 text-center"><tbody>' +
-            '<tr><th style="width:80px">日期</th><td>' + dates.join('<br>') + '</td></tr>' +
-            '<tr><th>班別</th><td>' + shiftName + '</td></tr>';
+            '<tr><th>日期</th><td>' + dates.join('<br>') + '</td></tr>' +
+            '<tr><th>班別</th><td>' + displayText(shiftName) + '</td></tr>';
         if (userIds.length > 0) {
             var names = [];
             checkboxes.forEach(function (cb) { names.push(cb.parentElement.textContent.trim()); });
-            confirmHtml += '<tr><th>員工</th><td>' + names.join('、') + '</td></tr>';
+            confirmHtml += '<tr><th>員工</th><td>' + displayText(names.join('、')) + '</td></tr>';
         }
         confirmHtml += '</tbody></table>';
 
@@ -1365,77 +1363,21 @@
 
             return (
                 '<tr>' +
-                '<td>' + shiftDate + '</td>' +
-                '<td>' + shiftName + '</td>' +
-                '<td>' + requester + '</td>' +
-                '<td>' + coverUser + '</td>' +
-                '<td>' + coverTime + '</td>' +
-                '<td>' + reason + '</td>' +
-                '<td><span class="badge ' + coverStatus.css + '">' + coverStatus.text + '</span></td>' +
-                '<td><span class="badge ' + aStatus.css + '">' + aStatus.text + '</span></td>' +
-                '<td>' + actions + '</td>' +
-                '</tr>'
+                '<td class="sc-cover-date">' + shiftDate + '</td>' +
+                '<td class="sc-cover-shift">' + displayText(shiftName) + '</td>' +
+                '<td class="sc-from" data-caption="' + coverI18n.field_requester + '">' + displayText(requester) + '</td>' +
+                '<td class="sc-to" data-caption="' + coverI18n.field_cover_user + '">' + displayText(coverUser) + '</td>' +
+                '<td class="sc-cover-time">' + coverTime + '</td>' +
+                '<td class="sc-reason" data-caption="' + coverI18n.field_reason + '">' + displayText(reason) + '</td>' +
+                '<td class="sc-response" data-caption="' + coverI18n.field_cover_status + '">' + statusPill(coverStatus) + '</td>' +
+                '<td class="sc-approval" data-caption="' + coverI18n.field_admin_status + '">' + statusPill(aStatus) + '</td>' +
+                '<td class="sc-actions">' + actions + '</td></tr>'
             );
         }).join('');
-
-        var coverCards = covers.map(function (c) {
-            var requester = c.requester ? c.requester.nickname : '-';
-            var coverUser = c.cover_user ? c.cover_user.nickname : '-';
-            var shiftName = c.assignment && c.assignment.shift ? c.assignment.shift.display_name : '-';
-            var shiftDate = c.assignment ? c.assignment.date : '-';
-            var coverTime = c.cover_start + ' - ' + c.cover_end;
-            var coverStatus = coverStatusMap[c.cover_user_status] || { text: '-', css: '' };
-            var aStatus = adminStatusMap[c.admin_status] || { text: '-', css: '' };
-
-            var actions = '';
-            if (c.cover_user_status === 0 && c.cover_user_id === currentUserId) {
-                actions =
-                    '<div class="shift-card__actions">' +
-                    '<button class="btn btn-primary btn-sm js-cover-respond" data-id="' + c.id + '" data-status="1">' + (coverI18n.action_approve || '同意') + '</button>' +
-                    '<button class="btn btn-secondary btn-sm js-cover-respond" data-id="' + c.id + '" data-status="2">' + (coverI18n.action_reject || '拒絕') + '</button>' +
-                    '</div>';
-            }
-            if (isAdmin && c.cover_user_status === 1 && c.admin_status === 0) {
-                actions =
-                    '<div class="shift-card__actions">' +
-                    '<button class="btn btn-primary btn-sm js-cover-admin" data-id="' + c.id + '" data-status="1">' + (coverI18n.action_admin_approve || '核准') + '</button>' +
-                    '<button class="btn btn-secondary btn-sm js-cover-admin" data-id="' + c.id + '" data-status="2">' + (coverI18n.action_admin_reject || '駁回') + '</button>' +
-                    '</div>';
-            }
-
-            return (
-                '<div class="shift-card">' +
-                '<div class="shift-card__header">' +
-                '<span class="shift-card__title">' + shiftDate + ' ' + shiftName + '</span>' +
-                '</div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + (coverI18n.field_requester || '原班人') + '</span><span>' + requester + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + (coverI18n.field_cover_user || '代班人') + '</span><span>' + coverUser + '</span></div>' +
-                '<div class="shift-card__row"><span class="shift-card__label">' + (coverI18n.field_cover_time || '代班時段') + '</span><span>' + coverTime + '</span></div>' +
-                (c.reason ? '<div class="shift-card__row"><span class="shift-card__label">' + (coverI18n.field_reason || '原因') + '</span><span>' + c.reason + '</span></div>' : '') +
-                '<div class="shift-card__badges">' +
-                '<span class="badge ' + coverStatus.css + '">' + (coverI18n.field_cover_status || '代班人') + '：' + coverStatus.text + '</span>' +
-                '<span class="badge ' + aStatus.css + '">' + (coverI18n.field_admin_status || '管理者') + '：' + aStatus.text + '</span>' +
-                '</div>' +
-                actions +
-                '</div>'
-            );
-        }).join('');
-
-        var html =
-            '<div class="d-none d-md-block"><div class="table-responsive"><table class="table table-hover table-striped align-middle mb-0"><thead class="thead-gold"><tr>' +
-            '<th>' + (coverI18n.field_date || '日期') + '</th>' +
-            '<th>' + (coverI18n.field_shift || '班別') + '</th>' +
-            '<th>' + (coverI18n.field_requester || '原班人') + '</th>' +
-            '<th>' + (coverI18n.field_cover_user || '代班人') + '</th>' +
-            '<th>' + (coverI18n.field_cover_time || '代班時段') + '</th>' +
-            '<th>' + (coverI18n.field_reason || '原因') + '</th>' +
-            '<th>' + (coverI18n.field_cover_status || '代班人') + '</th>' +
-            '<th>' + (coverI18n.field_admin_status || '管理者') + '</th>' +
-            '<th></th>' +
-            '</tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
-            '<div class="d-md-none">' + coverCards + '</div>';
-
-        getShiftTabPane().innerHTML = html;
+        var labels = [coverI18n.field_date, coverI18n.field_shift, coverI18n.field_requester, coverI18n.field_cover_user,
+            coverI18n.field_cover_time, coverI18n.field_reason, coverI18n.field_cover_status, coverI18n.field_admin_status, ''];
+        getShiftTabPane().innerHTML = '<section class="sc-panel">' + scheduleHeading(coverI18n.nav_label, covers.length) +
+            (rows ? requestList(labels, rows) : emptySchedule(i18n.empty_covers, 'user-clock')) + '</section>';
 
         // 從表格行取得代班詳細資訊
         function getCoverDetailFromRow(btn) {
@@ -1443,12 +1385,12 @@
             if (!row) { return {}; }
             var cells = row.querySelectorAll('td');
             return {
-                date: cells[0] ? cells[0].textContent.trim() : '-',
-                shift: cells[1] ? cells[1].textContent.trim() : '-',
-                requester: cells[2] ? cells[2].textContent.trim() : '-',
-                coverUser: cells[3] ? cells[3].textContent.trim() : '-',
-                time: cells[4] ? cells[4].textContent.trim() : '-',
-                reason: cells[5] ? cells[5].textContent.trim() : '-'
+                date: cells[0] ? displayText(cells[0].textContent.trim()) : '-',
+                shift: cells[1] ? displayText(cells[1].textContent.trim()) : '-',
+                requester: cells[2] ? displayText(cells[2].textContent.trim()) : '-',
+                coverUser: cells[3] ? displayText(cells[3].textContent.trim()) : '-',
+                time: cells[4] ? displayText(cells[4].textContent.trim()) : '-',
+                reason: cells[5] ? displayText(cells[5].textContent.trim()) : '-'
             };
         }
 
@@ -1733,16 +1675,16 @@
 
         // 申請按鈕
         if (hasPerm('leave_request.apply')) {
-            html += '<div class="mb-3"><button class="btn btn-primary" id="btn-open-leave-apply"><i class="fas fa-plus me-1"></i>' + (leaveI18n.action_apply || '申請請假') + '</button></div>';
+            html += '<button class="btn btn-primary" id="btn-open-leave-apply"><i class="fas fa-plus"></i>' + leaveI18n.action_apply + '</button>';
         }
 
         // 我的請假（非管理者才顯示）+ 審核列表
         if (!isAdmin) {
-            html += '<h6 class="mb-2"><i class="fas fa-user me-1"></i>' + (leaveI18n.tab_my_leave || '我的請假') + '</h6>';
+            html += '<h6 class="sc-subhead"><i class="fas fa-user me-1"></i>' + (leaveI18n.tab_my_leave || '我的請假') + '</h6>';
             html += '<div id="leave-my-list"><p class="text-muted">Loading...</p></div>';
         }
         if (hasPerm('leave_request.review')) {
-            html += '<h6 class="mt-4 mb-2"><i class="fas fa-clipboard-check me-1"></i>' + (leaveI18n.tab_review || '請假審核') + '</h6>';
+            html += '<h6 class="sc-subhead"><i class="fas fa-clipboard-check me-1"></i>' + (leaveI18n.tab_review || '請假審核') + '</h6>';
             html += '<div id="leave-review-list"><p class="text-muted">Loading...</p></div>';
         }
 
@@ -1753,7 +1695,7 @@
         if (applyBtn) {
             applyBtn.addEventListener('click', function () {
                 document.getElementById('form-leave-apply').reset();
-                document.getElementById('leave-time-fields').style.display = 'none';
+                document.getElementById('leave-time-fields').hidden = true;
                 var endDateInput = document.getElementById('leave-end-date');
                 var dateSeparator = document.getElementById('leave-date-separator');
                 if (endDateInput) { endDateInput.style.display = 'block'; }
@@ -1782,11 +1724,11 @@
             var endDateInput = document.getElementById('leave-end-date');
             var dateSeparator = document.getElementById('leave-date-separator');
             if (e.target.checked) {
-                if (timeFields) { timeFields.style.display = 'none'; }
+                if (timeFields) { timeFields.hidden = true; }
                 if (endDateInput) { endDateInput.style.display = 'block'; }
                 if (dateSeparator) { dateSeparator.style.display = 'flex'; }
             } else {
-                if (timeFields) { timeFields.style.display = 'block'; }
+                if (timeFields) { timeFields.hidden = false; }
                 if (endDateInput) { endDateInput.value = document.getElementById('leave-start-date').value; endDateInput.style.display = 'none'; }
                 if (dateSeparator) { dateSeparator.style.display = 'none'; }
             }
@@ -1805,6 +1747,7 @@
     function calcLeaveDuration() {
         var hint = document.getElementById('leave-duration-hint');
         if (!hint) { return; }
+        hint.classList.remove('is-invalid');
         var fullDay = document.getElementById('leave-full-day');
         if (fullDay && fullDay.checked) {
             var s = document.getElementById('leave-start-date').value;
@@ -1812,12 +1755,8 @@
             if (s && e) {
                 var days = Math.round((new Date(e) - new Date(s)) / 86400000) + 1;
                 hint.textContent = days > 0 ? '共 ' + days + ' 天' : '';
-                hint.style.color = '#a67c00';
-                hint.style.background = days > 0 ? 'rgba(212,175,55,0.15)' : '';
             } else if (s) {
                 hint.textContent = '共 1 天';
-                hint.style.color = '#a67c00';
-                hint.style.background = 'rgba(212,175,55,0.15)';
             } else {
                 hint.textContent = '';
             }
@@ -1829,9 +1768,11 @@
         var sp = st.split(':');
         var ep = et.split(':');
         var mins = (parseInt(ep[0], 10) * 60 + parseInt(ep[1], 10)) - (parseInt(sp[0], 10) * 60 + parseInt(sp[1], 10));
-        if (mins <= 0) { hint.textContent = '結束時間需晚於開始時間'; hint.style.color = '#dc3545'; hint.style.background = 'rgba(220,53,69,0.1)'; return; }
-        hint.style.color = '#a67c00';
-        hint.style.background = 'rgba(212,175,55,0.15)';
+        if (mins <= 0) {
+            hint.classList.add('is-invalid');
+            hint.textContent = '結束時間需晚於開始時間';
+            return;
+        }
         var h = Math.floor(mins / 60);
         var m = mins % 60;
         var text = '共 ';
@@ -2197,7 +2138,7 @@
                 document.getElementById('leave-confirm-body').innerHTML =
                     '<p>確定要取消這筆請假申請嗎？</p>' +
                     '<table class="table table-sm text-start mt-2"><tbody>' +
-                    '<tr><th style="width:80px">' + (leaveI18n.field_date || '日期') + '</th><td><strong>' + leaveDateText(item) + '</strong></td></tr>' +
+                    '<tr><th>' + (leaveI18n.field_date || '日期') + '</th><td><strong>' + leaveDateText(item) + '</strong></td></tr>' +
                     '<tr><th>' + (leaveI18n.field_leave_type || '假別') + '</th><td>' + leaveTypeText(item.type) + '</td></tr>' +
                     '</tbody></table>';
                 showBsModal('modal-leave-confirm');
@@ -2259,20 +2200,23 @@
 
         document.getElementById('leave-cancel-review-body').innerHTML =
             '<table class="table table-sm text-start mt-2"><tbody>' +
-            '<tr><th style="width:80px">' + (leaveI18n.field_user || '申請人') + '</th><td><strong>' + item.user + '</strong></td></tr>' +
+            '<tr><th>' + (leaveI18n.field_user || '申請人') + '</th><td><strong>' + displayText(item.user) + '</strong></td></tr>' +
             '<tr><th>' + (leaveI18n.field_date || '日期') + '</th><td>' + leaveDateText(item) + '</td></tr>' +
             '<tr><th>' + (leaveI18n.field_leave_type || '假別') + '</th><td><strong>' + leaveTypeText(item.type) + '</strong></td></tr>' +
             '</tbody></table>' +
             '<div class="d-flex justify-content-center gap-2 mt-2">' +
-            '<button type="button" class="btn btn-success btn-sm js-cancel-review-pick" data-status="1">通過撤銷</button>' +
-            '<button type="button" class="btn btn-danger btn-sm js-cancel-review-pick" data-status="2">拒絕撤銷</button>' +
+            '<button type="button" class="btn btn-success btn-sm js-cancel-review-pick" aria-pressed="false" data-status="1">通過撤銷</button>' +
+            '<button type="button" class="btn btn-danger btn-sm js-cancel-review-pick" aria-pressed="false" data-status="2">拒絕撤銷</button>' +
             '</div>' +
-            '<div class="text-muted mt-2" style="font-size:0.8125rem" id="leave-cancel-review-picked"></div>';
+            '<div class="text-muted mt-2" aria-live="polite" id="leave-cancel-review-picked"></div>';
 
         // 選了「拒絕」就把勾選框藏起來 —— 假單根本沒動，額度無從談起
         document.querySelectorAll('.js-cancel-review-pick').forEach(function (b) {
             b.addEventListener('click', function () {
                 var status = b.dataset.status;
+                document.querySelectorAll('.js-cancel-review-pick').forEach(function (choice) {
+                    choice.setAttribute('aria-pressed', choice === b ? 'true' : 'false');
+                });
                 document.getElementById('leave-cancel-review-status').value = status;
                 document.getElementById('leave-cancel-review-picked').textContent =
                     status === '1' ? '已選擇：通過撤銷' : '已選擇：拒絕撤銷';
@@ -2301,7 +2245,7 @@
         if (!container) { return; }
 
         if (!list.length) {
-            container.innerHTML = '<p class="text-muted">暫無資料</p>';
+            container.innerHTML = emptySchedule(i18n.empty_leave, 'calendar-check');
             return;
         }
 
@@ -2319,79 +2263,18 @@
             };
         });
 
-        // 桌面版表格
-        var html = '<div class="d-none d-md-block"><div class="table-responsive"><table class="table table-hover table-striped align-middle mb-0"><thead class="table-light"><tr>';
-        html += '<th>#</th><th>' + (leaveI18n.field_user || '申請人') + '</th>';
-        html += '<th>' + (leaveI18n.field_date || '日期') + '</th>';
-        // 假別排在「類型」前面：先看「請什麼假」，再看「請多久」
-        html += '<th>' + (leaveI18n.field_leave_type || '假別') + '</th>';
-        html += '<th>' + (leaveI18n.field_type || '類型') + '</th>';
-        html += '<th>' + (leaveI18n.field_time || '時段') + '</th>';
-        html += '<th>' + (leaveI18n.field_reason || '原因') + '</th>';
-        html += '<th>' + (leaveI18n.field_status || '狀態') + '</th>';
-        /*
-         * ⚠ 「我的請假」那一側（`showActions=false`）**現在也要有操作欄** ——
-         * 取消／申請撤銷都是申請人自己按的（需求方 2026-11-24）。
-         * 原本那一側完全沒有操作欄，所以兩邊都要加。
-         */
-        html += '<th>操作</th>';
-        html += '</tr></thead><tbody>';
-
-        items.forEach(function (d) {
+        container.innerHTML = '<ol class="sc-leaves">' + items.map(function (d) {
             var item = d.item;
-            html += '<tr>';
-            html += '<td>' + (d.idx + 1) + '</td>';
-            html += '<td><strong>' + item.user + '</strong></td>';
-            html += '<td>' + d.dateText + '</td>';
-            html += '<td>' + d.leaveTypeText + '</td>';
-            html += '<td>' + d.typeText + '</td>';
-            html += '<td>' + d.timeText + '</td>';
-            html += '<td>' + (item.reason || '-') + '</td>';
-            // 審核紀錄跟著狀態走 —— 兩個清單都看得到，不是只有審核那一份
-            html += '<td><span class="badge ' + d.st.css + '">' + d.st.text + '</span>';
-            if (d.reviewText) {
-                html += '<div class="text-muted" style="font-size:0.75rem;margin-top:0.25rem">' + d.reviewText + '</div>';
-            }
-            html += '</td>';
-
-            html += '<td>' + (showActions ? reviewActions(item) : myLeaveActions(item)) + '</td>';
-
-            html += '</tr>';
-        });
-
-        html += '</tbody></table></div></div>';
-
-        // 手機版卡片
-        html += '<div class="d-md-none">';
-        items.forEach(function (d) {
-            var item = d.item;
-            html += '<div class="card mb-2 shadow-sm"><div class="card-body py-3">';
-            html += '<div class="d-flex justify-content-between align-items-start mb-2">';
-            html += '<div><strong style="font-size:1.0625rem">' + item.user + '</strong>';
-            html += '<div class="text-muted" style="font-size:0.8125rem">' + d.dateText + '</div></div>';
-            html += '<span class="badge ' + d.st.css + '">' + d.st.text + '</span></div>';
-            html += '<div class="d-flex justify-content-between mb-1" style="font-size:0.875rem"><span class="text-muted">' + (leaveI18n.field_leave_type || '假別') + '</span><span>' + d.leaveTypeText + '</span></div>';
-            html += '<div class="d-flex justify-content-between mb-1" style="font-size:0.875rem"><span class="text-muted">' + (leaveI18n.field_type || '類型') + '</span><span>' + d.typeText + '</span></div>';
-            if (item.is_full_day !== 1) {
-                html += '<div class="d-flex justify-content-between mb-1" style="font-size:0.875rem"><span class="text-muted">時段</span><span>' + d.timeText + '</span></div>';
-            }
-            if (item.reason) {
-                html += '<div class="d-flex justify-content-between mb-2" style="font-size:0.875rem"><span class="text-muted">原因</span><span>' + item.reason + '</span></div>';
-            }
-            // 審核紀錄：通過與拒絕都顯示，待審核時 reviewText 是空字串
-            if (d.reviewText) {
-                html += '<div class="text-muted" style="font-size:0.75rem">' + d.reviewText + '</div>';
-            }
-            // 手機卡片的操作：跟桌機表格用同一組函式，兩邊才不會分岔
             var actions = showActions ? reviewActions(item) : myLeaveActions(item);
-
-            if (actions && actions !== '-') {
-                html += '<div class="d-flex gap-1 flex-wrap mt-2">' + actions + '</div>';
-            }
-            html += '</div></div>';
-        });
-        html += '</div>';
-        container.innerHTML = html;
+            var review = d.reviewText ? '<small>' + displayText(d.reviewText) + '</small>' : '';
+            var time = item.is_full_day === 1 ? '' : '<small>' + d.timeText + '</small>';
+            return '<li><div class="sc-owner"><span>' + (d.idx + 1) + '</span><b>' + displayText(item.user) + '</b></div>' +
+                '<div class="sc-period"><b>' + d.dateText + '</b>' + time + '</div>' +
+                '<div class="sc-kind"><b>' + displayText(d.leaveTypeText) + '</b> · ' + d.typeText + '</div>' +
+                '<div class="sc-reason" data-caption="' + leaveI18n.field_reason + '">' + displayText(item.reason || '—') + '</div>' +
+                '<div class="sc-state">' + statusPill(d.st) + review + '</div>' +
+                '<div class="sc-actions">' + (actions && actions !== '-' ? actions : '') + '</div></li>';
+        }).join('') + '</ol>';
 
         bindLeaveCancelButtons(container, list);
 
@@ -2425,7 +2308,7 @@
 
                 var html = '<p>確定要' + actionWord + '此請假申請？</p>';
                 html += '<table class="table table-sm text-start mt-2"><tbody>';
-                html += '<tr><th style="width:80px">申請人</th><td><strong>' + item.user + '</strong></td></tr>';
+                html += '<tr><th>申請人</th><td><strong>' + displayText(item.user) + '</strong></td></tr>';
                 html += '<tr><th>日期</th><td>' + dateText + '</td></tr>';
                 /*
                  * ⚠ 假別要出現在審核視窗裡：主管按「通過」之前，
@@ -2435,7 +2318,7 @@
                 html += '<tr><th>' + (leaveI18n.field_leave_type || '假別') + '</th><td><strong>' + leaveTypeText(item.type) + '</strong></td></tr>';
                 html += '<tr><th>類型</th><td>' + (item.is_full_day === 1 ? (leaveI18n.type_full_day || '整天') : item.start_time + ' ~ ' + item.end_time) + '</td></tr>';
                 html += '<tr><th>時長</th><td><strong>' + durationText + '</strong></td></tr>';
-                if (item.reason) { html += '<tr><th>原因</th><td>' + item.reason + '</td></tr>'; }
+                if (item.reason) { html += '<tr><th>原因</th><td>' + displayText(item.reason) + '</td></tr>'; }
                 html += '</tbody></table>';
 
                 document.getElementById('leave-confirm-body').innerHTML = html;

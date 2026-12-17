@@ -1,6 +1,29 @@
 <?php
 
 return [
+    'close' => '關閉',
+    'action_title' => '確認操作',
+    'message_title' => '系統訊息',
+    'review_title' => '請假審核確認',
+    'compact_tabs' => [
+        'timetable' => '排班紀錄',
+        'shifts' => '班別設定',
+        'swaps' => '換班請求',
+        'covers' => '代班管理',
+        'leave' => '請假管理',
+    ],
+    'week_previous'     => '上一週',
+    'week_next'         => '下一週',
+    'week_current'      => '本週',
+    'reply_hours'       => '回訊時間',
+    'create_label'      => '新增班別',
+    'swap_from'         => '發起方',
+    'swap_to'           => '對方',
+    'empty_shifts'      => '尚無班別',
+    'empty_swaps'       => '尚無換班請求',
+    'empty_covers'      => '尚無代班紀錄',
+    'empty_leave'       => '尚無請假紀錄',
+
     'nav_label' => '排班管理',
     'page_title' => '排班管理',
     'subtitle'   => '班別設定與排班指派',

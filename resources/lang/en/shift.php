@@ -1,6 +1,29 @@
 <?php
 
 return [
+    'close' => 'Close',
+    'action_title' => 'Confirm action',
+    'message_title' => 'Message',
+    'review_title' => 'Review leave request',
+    'compact_tabs' => [
+        'timetable' => 'Roster',
+        'shifts' => 'Shifts',
+        'swaps' => 'Swaps',
+        'covers' => 'Covers',
+        'leave' => 'Leave',
+    ],
+    'week_previous'     => 'Previous week',
+    'week_next'         => 'Next week',
+    'week_current'      => 'This week',
+    'reply_hours'       => 'Reply hours',
+    'create_label'      => 'Add shift',
+    'swap_from'         => 'Requested by',
+    'swap_to'           => 'Swap with',
+    'empty_shifts'      => 'No shifts yet',
+    'empty_swaps'       => 'No swap requests',
+    'empty_covers'      => 'No cover requests',
+    'empty_leave'       => 'No leave requests',
+
     'nav_label' => 'Shifts',
     'page_title' => 'Shift Management',
     'subtitle'   => 'Shift settings and scheduling',

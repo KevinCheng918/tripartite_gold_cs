@@ -1,6 +1,29 @@
 <?php
 
 return [
+    'close' => '关闭',
+    'action_title' => '确认操作',
+    'message_title' => '系统消息',
+    'review_title' => '请假审核确认',
+    'compact_tabs' => [
+        'timetable' => '排班记录',
+        'shifts' => '班别设定',
+        'swaps' => '换班请求',
+        'covers' => '代班管理',
+        'leave' => '请假管理',
+    ],
+    'week_previous'     => '上一周',
+    'week_next'         => '下一周',
+    'week_current'      => '本周',
+    'reply_hours'       => '回复时间',
+    'create_label'      => '新增班别',
+    'swap_from'         => '发起方',
+    'swap_to'           => '对方',
+    'empty_shifts'      => '暂无班别',
+    'empty_swaps'       => '暂无换班请求',
+    'empty_covers'      => '暂无代班记录',
+    'empty_leave'       => '暂无请假记录',
+
     'nav_label' => '排班管理',
     'page_title' => '排班管理',
     'subtitle'   => '班别设定与排班指派',
