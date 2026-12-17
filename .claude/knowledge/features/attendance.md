@@ -2,6 +2,14 @@
 
 ## 現況
 
+### 出勤彈窗（v4.40，2026-12-18）
+
+- 出勤首頁的 Blade、attendance.css、attendance.js 和三語 attendance.php 維護這組彈窗。共用 showBsModal 會把節點移至 body，因此樣式以 .at-dialog 及視窗 id 限定。桌機置中，手機確認與申請視窗靠下，內容可捲動，操作列保持可見。
+- 上下班確認沿用出勤頁計時器。時間僅供預覽，實際打卡由後端處理。審核確認顯示人員、日期、補卡類型、原始時間、申請時間和原因，拒絕使用警示色。
+- 補卡類型由單選鈕提供，送出仍使用數字 1 或 2。保留原生日期與共用 TimeSelect 的 24 小時時分下拉、跨日說明、本月次數及 500 字限制。送出期間按鈕停用，驗證失敗留在表單內顯示，保留輸入。
+- 驗證訊息可接收 Laravel 欄位錯誤陣列或單一字串，無可用訊息時使用三語 action_failed。
+- 成功與失敗提示共用 modal-attendance-message，等上一個彈窗關閉後顯示，避免遮罩重疊。未變更後端、路由或權限。
+
 ### 三個分頁的桌機與手機版（v4.39，2026-12-17）
 
 - resources/views/admin/attendance/index.blade.php 載入 public/css/attendance.css、public/js/attendance.js，語系使用 resources/lang/{tw,cn,en}/attendance.php。沿用權限、API、Bootstrap 分頁記憶及二次確認。僅變更出勤首頁，出勤明細和團隊統計維持原樣。

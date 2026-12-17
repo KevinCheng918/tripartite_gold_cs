@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'close'              => 'Close',
+    'hour'               => 'HH',
+    'minute'             => 'MM',
+    'overnight_example'  => 'Overnight shift example',
+    'action_failed'      => 'Unable to complete this action. Please try again.',
     'filter_all'         => 'All',
     'records_empty'      => 'No attendance records this month',
     'submit_request'     => 'Submit request',

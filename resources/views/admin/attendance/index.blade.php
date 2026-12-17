@@ -24,92 +24,100 @@
         <p>Loading…</p>
     </div>
 
-    {{-- 打卡二次確認 Modal --}}
-    @component('components.modal', ['id' => 'modal-attendance-confirm', 'title' => ''])
-        <div id="modal-attendance-confirm-body"></div>
-        <div class="text-end mt-3">
-            <button type="button" data-bs-dismiss="modal" class="btn btn-secondary">{{ trans('attendance.action_cancel') }}</button>
-            <button type="button" id="btn-confirm-clock" class="btn btn-primary">{{ trans('attendance.action_confirm') }}</button>
-        </div>
-    @endcomponent
-
-    {{-- 補打卡申請 Modal --}}
-    @if(in_array('attendance.amend', $attendancePermissions, true))
-    <div class="modal fade" id="modal-amend" tabindex="-1">
-        <div class="modal-dialog">
+    {{-- 打卡與審核共用確認視窗，操作名稱依本次動作更新 --}}
+    <div class="modal fade at-dialog" id="modal-attendance-confirm" tabindex="-1" aria-labelledby="at-confirm-title">
+        <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">{{ trans('attendance.amend_title') }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <form id="form-amend">
-                        <div class="mb-3">
-                            <label class="form-label" for="amend-date">{{ trans('attendance.amend_field_date') }}</label>
-                            {{-- 原生 date/time：手機上會跳出系統的滾輪選擇器，好按得多，
-                                 而且桌機可以直接打字。值的格式固定是 YYYY-MM-DD / HH:mm，
-                                 正好是後端 date_format:H:i 要的，不必再轉。 --}}
-                            <input id="amend-date" type="date" class="form-control" required autocomplete="off">
-                            {{-- 晚班下班是隔天凌晨，選哪一天不直覺。後端會自己往前找到
-                                 對應的班次（見 ClockAmendmentService::applyAmendment()），
-                                 但先講清楚可以少一次來回。
-                                 直接舉晚班的例子 —— 那是唯一會搞混的情況 --}}
-                            <div class="form-text">
-                                {{ trans('attendance.amend_date_hint') }}
-                                <div class="mt-1 ps-2 border-start">
-                                    {{ trans('attendance.amend_date_example_title') }}<br>
-                                    {{ trans('attendance.amend_date_example_in') }}<br>
-                                    {{ trans('attendance.amend_date_example_out') }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="amend-type">{{ trans('attendance.amend_field_type') }}</label>
-                            <select id="amend-type" class="form-select" required>
-                                <option value="1">{{ trans('attendance.amend_type_in') }}</option>
-                                <option value="2">{{ trans('attendance.amend_type_out') }}</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="amend-time">{{ trans('attendance.amend_field_time') }}</label>
-                            {{-- js-time-select：由 public/js/common.js 轉成「時」「分」兩個下拉。
-                                 原生 <input type="time"> 顯示 12 還是 24 小時制是看瀏覽器／系統的
-                                 locale，網頁端控制不了（掛 lang="en-GB" 也沒用，Chromium 不吃），
-                                 客服會看到「下午 01:05」而跟系統其他地方的 13:05 對不起來。
-                                 這個 input 會變成 hidden，id 與 value（HH:mm）都維持原樣。 --}}
-                            <input id="amend-time" type="text" class="js-time-select" required autocomplete="off">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="amend-reason">{{ trans('attendance.amend_field_reason') }}</label>
-                            {{-- 必填：補打卡等於事後修改出勤紀錄，主管要據此核准 --}}
-                            <textarea id="amend-reason" class="form-control" rows="2" required
-                                      maxlength="500"
-                                      placeholder="{{ trans('attendance.amend_reason_placeholder') }}"></textarea>
-                        </div>
-
-                        {{-- 本月已補幾次。資料來自「我的補打卡申請」那支 ajax（已經載好了），
-                             不必為了這個數字再打一次後端。都是 0 就不顯示 --}}
-                        <div id="amend-month-hint" class="alert alert-warning py-2 px-3 mb-3"
-                             hidden></div>
-                        <div class="text-end">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ trans('attendance.action_cancel') }}</button>
-                            <button type="submit" class="btn btn-primary">{{ trans('attendance.submit_request') }}</button>
-                        </div>
-                    </form>
-                </div>
+                <header>
+                    <i id="at-confirm-icon" aria-hidden="true"></i>
+                    <h2 id="at-confirm-title"></h2>
+                    <button class="at-close" type="button" data-bs-dismiss="modal" aria-label="{{ trans('attendance.close') }}">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </header>
+                <div class="at-body" id="modal-attendance-confirm-body"></div>
+                <footer>
+                    <button type="button" data-bs-dismiss="modal" class="at-cancel">{{ trans('attendance.action_cancel') }}</button>
+                    <button type="button" id="btn-confirm-clock" class="at-accept"></button>
+                </footer>
             </div>
         </div>
     </div>
+
+    @if(in_array('attendance.amend', $attendancePermissions, true))
+        <div class="modal fade at-dialog" id="modal-amend" tabindex="-1" aria-labelledby="at-amend-title">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <header>
+                        <i class="fas fa-pen-nib" aria-hidden="true"></i>
+                        <h2 id="at-amend-title">{{ trans('attendance.amend_title') }}</h2>
+                        <button class="at-close" type="button" data-bs-dismiss="modal" aria-label="{{ trans('attendance.close') }}">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </header>
+                    <form class="at-body" id="form-amend">
+                        <fieldset class="at-types">
+                            <legend class="visually-hidden">{{ trans('attendance.amend_field_type') }}</legend>
+                            <label>
+                                <input type="radio" name="amend-type" value="1" checked required>
+                                <span><i class="fas fa-sign-in-alt"></i>{{ trans('attendance.amend_type_in') }}</span>
+                            </label>
+                            <label>
+                                <input type="radio" name="amend-type" value="2">
+                                <span><i class="fas fa-sign-out-alt"></i>{{ trans('attendance.amend_type_out') }}</span>
+                            </label>
+                        </fieldset>
+                        <div class="at-when">
+                            <div>
+                                <label for="amend-date">{{ trans('attendance.amend_field_date') }}</label>
+                                <input id="amend-date" type="date" required autocomplete="off" aria-describedby="at-date-hint">
+                            </div>
+                            <div role="group" aria-labelledby="at-time-label">
+                                <span id="at-time-label">{{ trans('attendance.amend_field_time') }}</span>
+                                {{-- common.js 提供 24 小時制的時、分下拉，提交 HH:mm --}}
+                                <input id="amend-time" type="text" class="js-time-select" required autocomplete="off"
+                                       data-hour-label="{{ trans('attendance.hour') }}" data-minute-label="{{ trans('attendance.minute') }}">
+                            </div>
+                        </div>
+                        <div class="at-tip">
+                            <div id="at-date-hint">{{ trans('attendance.amend_date_hint') }}</div>
+                            <details>
+                                <summary>{{ trans('attendance.overnight_example') }}</summary>
+                                {{ trans('attendance.amend_date_example_title') }}<br>
+                                {{ trans('attendance.amend_date_example_in') }}<br>
+                                {{ trans('attendance.amend_date_example_out') }}
+                            </details>
+                        </div>
+                        <div>
+                            <label for="amend-reason">{{ trans('attendance.amend_field_reason') }}</label>
+                            <textarea id="amend-reason" rows="3" required maxlength="500"
+                                      placeholder="{{ trans('attendance.amend_reason_placeholder') }}"></textarea>
+                        </div>
+                        <div id="amend-month-hint" hidden></div>
+                        <div id="at-form-error" role="alert" hidden></div>
+                    </form>
+                    <footer>
+                        <button type="button" class="at-cancel" data-bs-dismiss="modal">{{ trans('attendance.action_cancel') }}</button>
+                        <button type="submit" form="form-amend" class="at-accept">{{ trans('attendance.submit_request') }}</button>
+                    </footer>
+                </div>
+            </div>
+        </div>
     @endif
 
-    {{-- 訊息提示 Modal --}}
-    @component('components.modal', ['id' => 'modal-attendance-message', 'title' => ''])
-        <p id="modal-attendance-message-text"></p>
-        <div class="text-end mt-3">
-            <button type="button" data-bs-dismiss="modal" class="btn-primary">OK</button>
+    <div class="modal fade at-dialog" id="modal-attendance-message" tabindex="-1" aria-labelledby="modal-attendance-message-text">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="at-body" role="status">
+                    <i id="at-result-icon" aria-hidden="true"></i>
+                    <h2 id="modal-attendance-message-text"></h2>
+                </div>
+                <footer>
+                    <button type="button" data-bs-dismiss="modal" class="at-accept">{{ trans('attendance.action_confirm') }}</button>
+                </footer>
+            </div>
         </div>
-    @endcomponent
-
+    </div>
 @endsection
 
 @section('scripts')

@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'close'              => '关闭',
+    'hour'               => '时',
+    'minute'             => '分',
+    'overnight_example'  => '查看跨日班示例',
+    'action_failed'      => '操作未完成，请重试。',
     'filter_all'         => '全部',
     'records_empty'      => '本月暂无出勤记录',
     'submit_request'     => '提交申请',

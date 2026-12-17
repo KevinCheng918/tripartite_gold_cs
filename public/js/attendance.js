@@ -42,25 +42,33 @@
         if (el) { showBsModal(el); }
     }
 
-    function showMessage(message) {
-        var el = document.getElementById('modal-attendance-message-text');
-        if (el) { el.textContent = message; }
-        var hasBackdrop = document.querySelectorAll('.modal-backdrop').length > 0;
-        if (hasBackdrop) {
-            setTimeout(function () { openModal('modal-attendance-message'); }, 400);
-        } else {
-            openModal('modal-attendance-message');
+    // 等待上一個視窗關閉，避免 Bootstrap 的 backdrop 或焦點互相干擾。
+    function showMessage(message, failed) {
+        var previous = document.querySelector('.at-dialog[aria-modal="true"]');
+        if (previous) {
+            previous.addEventListener('hidden.bs.modal', function () {
+                showMessage(message, failed);
+            }, {once: true});
+            return;
         }
+
+        document.getElementById('modal-attendance-message-text').textContent = message;
+        document.getElementById('at-result-icon').className = failed ? 'fas fa-exclamation' : 'fas fa-check';
+        document.getElementById('modal-attendance-message').classList.toggle('at-danger', !!failed);
+        openModal('modal-attendance-message');
     }
 
+    /**
+     * @param {Error|Object} error 網路錯誤或 Laravel 驗證回應
+     * @returns {string}
+     */
     function getErrorMessage(error) {
-        if (error.errors) {
-            var keys = Object.keys(error.errors);
-            return error.errors[keys[0]][0];
-        }
-        return error.message || 'Failed';
-    }
+        var fallback = (error && error.message) || i18n.action_failed;
+        if (!error || !error.errors) { return fallback; }
 
+        var first = error.errors[Object.keys(error.errors)[0]];
+        return (Array.isArray(first) ? first[0] : first) || fallback;
+    }
 
     /**
      * 計算早上班分鐘數（clock_in 早於 shift start_time）
@@ -317,6 +325,8 @@
 
                 if (dateInput) { dateInput.max = todayString(); }
 
+                document.getElementById('at-form-error').hidden = true;
+                formAmend.querySelector('details').open = false;
                 renderMonthHint();
                 showBsModal('modal-amend');
             });
@@ -364,6 +374,11 @@
             String(now.getMinutes()).padStart(2, '0') + ':' +
             String(now.getSeconds()).padStart(2, '0');
         el.textContent = timeStr;
+        var preview = document.getElementById('at-preview-time');
+        if (preview) {
+            preview.textContent = timeStr;
+            document.getElementById('at-preview-date').textContent = withWeekday(dateStr);
+        }
         document.getElementById('at-today').textContent = withWeekday(dateStr);
         var minute = now.getMinutes() + now.getSeconds() / 60;
         document.getElementById('at-hour').setAttribute('transform', 'rotate(' + (now.getHours() * 30 + minute / 2) + ')');
@@ -376,49 +391,51 @@
     // ---------------------------------------------------------------
 
     var pendingClockAction = null;
+    document.getElementById('modal-attendance-confirm').addEventListener('hidden.bs.modal', function () {
+        pendingClockAction = null;
+    });
+
+    /**
+     * @param {string} title
+     * @param {string} label 確認按鈕的動作名稱
+     * @param {string} icon
+     * @param {string} content 已轉義使用者資料的 HTML
+     * @param {Function} action 只在確認後執行一次
+     * @param {boolean} [danger] 拒絕申請時標示警示色
+     */
+    function openConfirmation(title, label, icon, content, action, danger) {
+        var modal = document.getElementById('modal-attendance-confirm');
+        modal.classList.toggle('at-danger', !!danger);
+        document.getElementById('at-confirm-title').textContent = title;
+        document.getElementById('at-confirm-icon').className = 'fas fa-' + icon;
+        document.getElementById('modal-attendance-confirm-body').innerHTML = content;
+        confirmBtn.textContent = label;
+        pendingClockAction = action;
+        openModal(modal.id);
+    }
 
     function showClockConfirm(action) {
-        var now = new Date();
-        var dateStr = todayString();
-        var timeStr = String(now.getHours()).padStart(2, '0') + ':' +
-            String(now.getMinutes()).padStart(2, '0') + ':' +
-            String(now.getSeconds()).padStart(2, '0');
-
         var isIn = action === 'in';
-        var actionLabel = isIn ? i18n.btn_clock_in : i18n.btn_clock_out;
-        var statusLabel = isIn ? (i18n.not_clocked || '尚未打卡') : (i18n.clocked_in || '已上班打卡');
-        var statusCss = isIn ? 'att-confirm-status--none' : 'att-confirm-status--in';
-
-        var body = document.getElementById('modal-attendance-confirm-body');
-        body.innerHTML =
-            '<div class="att-confirm-content">' +
-            '<div class="att-confirm-action ' + (isIn ? 'att-confirm-action--in' : 'att-confirm-action--out') + '">' + actionLabel + '</div>' +
-            '<div class="att-confirm-info">' +
-            '<div class="att-confirm-row"><span class="att-confirm-label">' + (i18n.current_status || '目前狀態') + '</span><span class="att-confirm-value ' + statusCss + '">' + statusLabel + '</span></div>' +
-            '<div class="att-confirm-row"><span class="att-confirm-label">' + (i18n.field_date || '日期') + '</span><span class="att-confirm-value">' + withWeekday(dateStr) + '</span></div>' +
-            '<div class="att-confirm-row"><span class="att-confirm-label">' + (i18n.msg.clock_time || '打卡時間') + '</span><span class="att-confirm-value">' + timeStr + '</span></div>' +
-            '</div>' +
-            '<p class="att-confirm-hint">' + (i18n.msg.confirm_hint || '確認後將無法修改，請確認資訊正確') + '</p>' +
-            '</div>';
-
-        pendingClockAction = action;
-        openModal('modal-attendance-confirm');
+        var content = '<div class="at-ticket"><div>' +
+            '<span>' + i18n.msg.clock_time + '</span><time id="at-preview-time"></time>' +
+            '<time id="at-preview-date"></time></div><i class="far fa-clock" aria-hidden="true"></i>' +
+            '</div><div class="at-current">' + i18n.current_status + '<b>' +
+            (isIn ? i18n.not_clocked : i18n.clocked_in) + '</b></div>' +
+            '<div class="at-tip">' + i18n.msg.confirm_hint + '</div>';
+        openConfirmation(i18n.msg.confirm, isIn ? i18n.btn_clock_in : i18n.btn_clock_out,
+            'fingerprint', content, isIn ? clockIn : clockOut);
+        updateLiveClock();
     }
 
     // 綁定確認按鈕
     var confirmBtn = document.getElementById('btn-confirm-clock');
     if (confirmBtn) {
         confirmBtn.addEventListener('click', function () {
-            hideBsModal('modal-attendance-confirm');
-
-            if (typeof pendingClockAction === 'function') {
-                pendingClockAction();
-            } else if (pendingClockAction === 'in') {
-                clockIn();
-            } else if (pendingClockAction === 'out') {
-                clockOut();
-            }
+            if (!pendingClockAction) { return; }
+            var action = pendingClockAction;
             pendingClockAction = null;
+            hideBsModal('modal-attendance-confirm');
+            action();
         });
     }
 
@@ -444,7 +461,7 @@
         apiFetch('/admin/attendance/ajax-clock-in', { method: 'POST' })
             .then(function (body) {
                 if (!isSaved(body)) {
-                    showMessage(i18n.msg.clock_in_failed);
+                    showMessage(i18n.msg.clock_in_failed, true);
                     loadClockStatus();
 
                     return;
@@ -453,14 +470,14 @@
                 showMessage(i18n.msg.clock_in_success);
                 loadClockStatus();
             })
-            .catch(function (error) { showMessage(getErrorMessage(error)); });
+            .catch(function (error) { showMessage(getErrorMessage(error), true); });
     }
 
     function clockOut() {
         apiFetch('/admin/attendance/ajax-clock-out', { method: 'POST' })
             .then(function (body) {
                 if (!isSaved(body)) {
-                    showMessage(i18n.msg.clock_out_failed);
+                    showMessage(i18n.msg.clock_out_failed, true);
                     loadClockStatus();
 
                     return;
@@ -469,7 +486,7 @@
                 showMessage(i18n.msg.clock_out_success);
                 loadClockStatus();
             })
-            .catch(function (error) { showMessage(getErrorMessage(error)); });
+            .catch(function (error) { showMessage(getErrorMessage(error), true); });
     }
 
     // ---------------------------------------------------------------
@@ -783,29 +800,25 @@
      */
     function confirmReview(item, status) {
         var action = status === 1 ? i18n.amend_approve : i18n.amend_reject;
-        var fields = [
-            [i18n.amend_field_user, escapeText(item.user)],
-            [i18n.amend_field_date, escapeText(withWeekday(item.date))],
-            [i18n.amend_field_type, amendTypeMap[item.type]],
-            [i18n.amend_field_original, originalTimeCell(item)],
-            [i18n.requested_time, escapeText(item.clock_time)]
-        ];
-        document.getElementById('modal-attendance-confirm-body').innerHTML =
-            '<div class="att-confirm-content"><h5>' + i18n.amend_confirm.replace(':action', action) +
-            '</h5><div class="att-confirm-info">' + fields.map(function (field) {
-                return '<div class="att-confirm-row"><span class="att-confirm-label">' + field[0] +
-                    '</span><b>' + field[1] + '</b></div>';
-            }).join('') + '</div></div>';
-        pendingClockAction = function () {
+        // 申請以分鐘為單位，與原始打卡的 HH:mm 並排顯示。
+        var requestedTime = String(item.clock_time || '').replace(/^(\d{2}:\d{2}):00$/, '$1');
+        var content = '<div class="at-applicant"><b>' + escapeText(item.user) + '</b><span>' +
+            escapeText(withWeekday(item.date)) + '</span></div><div class="at-change"><b>' + amendTypeMap[item.type] +
+            '</b><div>' + i18n.amend_field_original + '<strong>' + originalTimeCell(item) + '</strong></div>' +
+            '<i class="fas fa-long-arrow-alt-right"></i><div>' + i18n.requested_time +
+            '<strong>' + escapeText(requestedTime) + '</strong></div></div>' +
+            '<div class="at-explanation">' + i18n.amend_field_reason + '<p>' + escapeText(item.reason || '—') + '</p></div>';
+        function respond() {
             apiFetch('/admin/attendance/ajax-respond-amend/' + item.id, {
                 method: 'PUT',
                 body: JSON.stringify({ status: status })
             }).then(function () {
                 showMessage(status === 1 ? i18n.amend_approved : i18n.amend_rejected);
                 loadAmendments();
-            }).catch(function (error) { showMessage(getErrorMessage(error)); });
-        };
-        openModal('modal-attendance-confirm');
+            }).catch(function (error) { showMessage(getErrorMessage(error), true); });
+        }
+        openConfirmation(i18n.amend_confirm.replace(':action', action), action,
+            status === 1 ? 'check' : 'times', content, respond, status === 2);
     }
 
     /**
@@ -889,42 +902,49 @@
     // 補打卡申請表單
     var formAmend = document.getElementById('form-amend');
     if (formAmend) {
-        /*
-         * 日期與時間用原生 input，不套 flatpickr。
-         *
-         * 原本是 flatpickr 加 disableMobile: true，等於強制手機也用它自繪的 UI ——
-         * 時間選擇器在手機上是一組很小的數字配上下箭頭，手指幾乎按不準，
-         * 而且 flatpickr 預設把 input 設成 readonly，連直接打字都不行。
-         *
-         * 原生 date/time 在手機上是系統的滾輪選擇器，桌機也能直接輸入，
-         * 而且值的格式固定（YYYY-MM-DD / HH:mm），正是後端要的。
-         *
-         * 彙總報表搬到「內務管理 → 報表」後，這一頁已經沒有任何 flatpickr，
-         * 「我的紀錄」用的是一排月份按鈕（見 renderMyRecords）。
-         */
+        var submitAmend = document.querySelector('button[form="form-amend"]');
+        var formError = document.getElementById('at-form-error');
+        window.TimeSelect.init(formAmend);
+        formAmend.querySelectorAll('.ts-select').forEach(function (select) {
+            select.setAttribute('aria-label', select.options[0].text);
+        });
         document.getElementById('amend-date').max = todayString();
 
         formAmend.addEventListener('submit', function (e) {
             e.preventDefault();
+            if (submitAmend.disabled) { return; }
+            formError.hidden = true;
             var data = {
                 date: document.getElementById('amend-date').value,
-                type: parseInt(document.getElementById('amend-type').value, 10),
+                type: parseInt(formAmend.elements['amend-type'].value, 10),
                 clock_time: document.getElementById('amend-time').value,
                 // trim 過再送：只打幾個空白的話 HTML5 的 required 會放行
                 // （它只看有沒有內容），後端擋下來反而是一次白跑的來回
                 reason: document.getElementById('amend-reason').value.trim(),
             };
 
+            if (!data.reason) {
+                formError.textContent = i18n.msg.amend_reason_required;
+                formError.hidden = false;
+                document.getElementById('amend-reason').focus();
+                return;
+            }
+            submitAmend.disabled = true;
             apiFetch('/admin/attendance/ajax-request-amend', {
                 method: 'POST',
                 body: JSON.stringify(data)
             })
                 .then(function () {
                     hideBsModal(document.getElementById('modal-amend'));
-                    showMessage(i18n.amend_submitted || '補打卡申請已送出');
+                    showMessage(i18n.amend_submitted);
                     loadMyAmendments();
                 })
-                .catch(function (error) { showMessage(getErrorMessage(error)); });
+                .catch(function (error) {
+                    formError.textContent = getErrorMessage(error);
+                    formError.hidden = false;
+                    formError.scrollIntoView({block: 'nearest'});
+                })
+                .finally(function () { submitAmend.disabled = false; });
         });
     }
 
