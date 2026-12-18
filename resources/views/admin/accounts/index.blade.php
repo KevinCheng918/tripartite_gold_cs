@@ -6,71 +6,68 @@
 
 @section('content')
 
-    {{--
-        人員管理（需求方 2026-12-16 把「帳號管理」與「內勤管理」合併）
+    {{-- 舊帳號連結也開啟總覽。僅能看帳號者仍使用原有分頁。 --}}
+    @php
+        if ($canViewStaff && $activeTab === 'account') {
+            $activeTab = 'staff';
+        }
+    @endphp
 
-        > 「帳號管理跟內勤管理我覺得太相似了，都是管人員，一般來說只要有內勤
-        > 就會有帳號，我覺得這兩者可以合併」
+    @foreach (['admin-library', 'staff-directory', 'staff-modals'] as $stylesheet)
+        <link rel="stylesheet" href="{{ asset("css/{$stylesheet}.css") }}?v={{ filemtime(public_path("css/{$stylesheet}.css")) }}">
+    @endforeach
 
-        ⚠⚠ **它們本來就是同一張表的兩個視圖**：`hired_at`／`resigned_at`／
-        `equipments` 全都是 **`user` 表上的欄位**，兩頁列的是同一批列，
-        而且 `account`／`nickname`／`level`／`status` 四個欄位完全重複。
-        `UserRepository::LIST_COLUMNS`（帳號那一側用的）**本來就已經撈了
-        `hired_at` 與 `equipments`**。
+    @php
+        // 帳號與員工資料共用身份標記，同一身份在兩個分頁保持一致。
+        $levelIcons = [
+            config('constants.USER.LEVEL.BOSS') => 'crown',
+            config('constants.USER.LEVEL.LEADER') => 'user-tie',
+            config('constants.USER.LEVEL.ENGINEER') => 'code',
+            config('constants.USER.LEVEL.CS') => 'headset',
+        ];
+    @endphp
+    <div id="staff-directory" class="library-page">
+        <ul class="nav personnel-tabs">
+            @if($canViewAccount && !$canViewStaff)
+            <li class="nav-item">
+                <button class="nav-link {{ $activeTab === 'account' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-account">
+                    <i class="fas fa-user-shield me-1"></i>{{ trans('staff.tab_account') }}
+                </button>
+            </li>
+            @endif
+            @if($canViewStaff)
+            <li class="nav-item">
+                <button class="nav-link {{ $activeTab === 'staff' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-staff">
+                    <i class="fas fa-users me-1"></i>{{ trans('staff.tab_staff') }}
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link {{ $activeTab === 'equipment' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-equipment">
+                    <i class="fas fa-laptop me-1"></i>{{ trans('staff.tab_equipment') }}
+                </button>
+            </li>
+            @endif
+            <li class="nav-item">
+                {{-- fa-boxes 而不是 fa-boxes-stacked：專案是 Font Awesome 5.15，後者是 FA6 才有的 --}}
+                <button class="nav-link {{ $activeTab === 'consumable' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-consumable" id="tab-btn-consumable">
+                    <i class="fas fa-boxes me-1"></i>{{ trans('staff.tab_consumable') }}
+                </button>
+            </li>
+        </ul>
 
-        ⚠⚠ **「設備」沒有併進「員工資料」**：設備那一張表的每一列是**一件設備**
-        （品名／型號／序號／持有人／領用日／歸還日），員工資料的每一列是**一個人**
-        —— 不是同一張表，硬併會丟掉其中一邊。所以是四個分頁。
+        <div class="tab-content">
+            @if($canViewAccount && !$canViewStaff)
+            <div class="tab-pane fade {{ $activeTab === 'account' ? 'show active' : '' }}" id="tab-account">
+                @include('admin.accounts.partials.tab-account')
+            </div>
+            @endif
 
-        ⚠⚠ **Modal 一定要放在 `.tab-content` 外面。** 非 active 的 pane 是
-        `display:none`，裡面的 modal 按了不會跳出來 —— 而且不會報錯。
-
-        ⚠ 兩邊的 DOM id 與 `js-*` class **實測零撞名**（51 ＋ 65 個 id 完全不重疊），
-        兩支 JS 也各自包在自己的 `$(function () { ... })` 裡，變數不會互相蓋掉。
-        加新東西時要維持這一點。
-
-        詳見 .claude/knowledge/features/navigation-reorg.md
-    --}}
-
-    <ul class="nav nav-tabs mb-3">
-        @if($canViewAccount)
-        <li class="nav-item">
-            <button class="nav-link {{ $activeTab === 'account' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-account">
-                <i class="fas fa-id-badge me-1"></i>{{ trans('staff.tab_account') }}
-            </button>
-        </li>
-        @endif
-        @if($canViewStaff)
-        <li class="nav-item">
-            <button class="nav-link {{ $activeTab === 'staff' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-staff">
-                <i class="fas fa-users me-1"></i>{{ trans('staff.tab_staff') }}
-            </button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link {{ $activeTab === 'equipment' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-equipment">
-                <i class="fas fa-laptop me-1"></i>{{ trans('staff.tab_equipment') }}
-            </button>
-        </li>
-        @endif
-        <li class="nav-item">
-            {{-- fa-boxes 而不是 fa-boxes-stacked：專案是 Font Awesome 5.15，後者是 FA6 才有的 --}}
-            <button class="nav-link {{ $activeTab === 'consumable' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-consumable" id="tab-btn-consumable">
-                <i class="fas fa-boxes me-1"></i>{{ trans('staff.tab_consumable') }}
-            </button>
-        </li>
-    </ul>
-
-    <div class="tab-content">
-        @if($canViewAccount)
-        <div class="tab-pane fade {{ $activeTab === 'account' ? 'show active' : '' }}" id="tab-account">
-            @include('admin.accounts.partials.tab-account')
+            @include('admin.accounts.partials.tab-staff-panes')
         </div>
-        @endif
 
-        @include('admin.accounts.partials.tab-staff-panes')
     </div>
 
-    {{-- ⚠⚠ 以下 Modal 刻意在 `.tab-content` 之外，理由見上面 --}}
+    {{-- ⚠⚠ 以下 Modal 刻意在 `.tab-content` 之外，避免非作用中的分頁隱藏彈窗 --}}
     @if($canViewAccount)
         @include('admin.accounts.partials.modals-account')
     @endif
@@ -93,8 +90,6 @@
          data-work-mode-shift="{{ (int) config('constants.USER.WORK_MODE.SHIFT') }}"
          data-notice-labels="{{ json_encode(trans('account.notice_labels'), JSON_UNESCAPED_UNICODE) }}"
          data-i18n="{{ json_encode([
-             'action_collapse'        => trans('account.action_collapse'),
-             'action_expand'          => trans('account.action_expand'),
              'telegram_code_failed'   => trans('account.msg.telegram_code_failed'),
              'telegram_unbind_failed' => trans('account.msg.telegram_unbind_failed'),
              'kick_confirm'           => trans('account.kick_confirm'),
@@ -125,8 +120,11 @@
     --}}
     <div id="sm-config" class="d-none"
          data-can-edit="{{ Auth::user()->hasPermission('staff_manage.edit') ? 1 : 0 }}"
+         data-dialogs="{{ json_encode(trans('staff.dialogs'), JSON_UNESCAPED_UNICODE) }}"
+         data-directory="{{ json_encode(trans('staff.directory'), JSON_UNESCAPED_UNICODE) }}"
          data-can-view-staff="{{ $canViewStaff ? 1 : 0 }}"
          data-i18n="{{ json_encode(trans('staff_manage'), JSON_UNESCAPED_UNICODE) }}"
+         data-level-icons="{{ json_encode($levelIcons) }}"
          data-level-map="{{ json_encode(collect(config('constants.USER.LEVEL'))->mapWithKeys(function ($v, $k) { return [$v => trans('account.level_' . strtolower($k))]; })->except([config('constants.USER.LEVEL.ADMIN')]), JSON_UNESCAPED_UNICODE) }}"></div>
 
 

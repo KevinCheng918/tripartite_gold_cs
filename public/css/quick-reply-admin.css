@@ -58,14 +58,7 @@
     align-items: start;
     gap: 18px;
 }
-#qr-directory {
-    position: sticky;
-    top: 84px;
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100dvh - 104px);
-    padding: 12px;
-}
+#qr-directory { padding: 12px; }
 .qr-tools #btn-add-category { flex-basis: 100%; }
 .qr-tools {
     display: flex;
@@ -86,8 +79,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
-    overflow-y: auto;
-    scrollbar-width: thin;
 }
 #qr-category-list > :only-child { grid-column: 1 / -1; }
 .qr-entry { min-width: 0; }
@@ -211,8 +202,8 @@
     .qr-search { flex: auto; max-width: none; gap: 8px; padding-left: 12px; }
     .qr-search input { font-size: 16px; }
     .qr-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    #qr-directory { position: static; max-height: none; padding: 8px 12px 12px; }
-    #qr-category-list { overflow: visible; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #qr-directory { padding: 8px 12px 12px; }
+    #qr-category-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #quick-reply-app .qr-entry button.qr-pick { padding: 9px 8px; gap: 7px; font-size: .9rem; }
     .qr-tools { gap: 4px; margin-bottom: 4px; }
     .qr-heading { padding: 12px 14px; gap: 6px; justify-content: space-between; }

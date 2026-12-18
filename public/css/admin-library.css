@@ -117,3 +117,40 @@
 @media (max-width: 600px) {
     :is(.library-page[id], .library-modal[id]) :is(.form-control,.form-select) { font-size: 16px; }
 }
+
+/* 支援原生自訂選單的瀏覽器保留 select 的鍵盤、驗證和自動定位。 */
+@supports (appearance: base-select) {
+    :is(#staff-directory, .staff-modal, #shared-file-app) select.form-select,
+    :is(#staff-directory, .staff-modal, #shared-file-app) select.form-select::picker(select) {
+        appearance: base-select;
+    }
+    :is(#staff-directory, .staff-modal, #shared-file-app) select.form-select::picker-icon { display: none; }
+    :is(#staff-directory, .staff-modal, #shared-file-app) select.form-select::picker(select) {
+        box-sizing: border-box;
+        min-width: anchor-size(width);
+        max-width: calc(100vw - 24px);
+        max-height: min(38dvh, 320px);
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding: 5px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        color: var(--ink);
+        background: var(--paper);
+        box-shadow: 0 8px 28px #17110926;
+    }
+    :is(#staff-directory, .staff-modal, #shared-file-app) select.form-select option {
+        min-height: 38px;
+        padding: 8px;
+        border-radius: 8px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: .93rem;
+    }
+    :is(#staff-directory, .staff-modal, #shared-file-app) select.form-select option:hover { background: var(--mist); }
+    :is(#staff-directory, .staff-modal, #shared-file-app) select.form-select option:checked {
+        color: var(--gold);
+        background: var(--wash);
+        font-weight: 600;
+    }
+}

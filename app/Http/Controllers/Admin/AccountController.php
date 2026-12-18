@@ -12,9 +12,7 @@ use App\Http\Requests\Account\UpdateProfileRequest;
 use App\Http\Resources\AccountResource;
 use App\Http\Resources\LoginLogResource;
 use App\Models\User;
-use App\Repositories\ProjectRepository;
 use App\Services\AccountService;
-use Illuminate\Pagination\LengthAwarePaginator;
 use App\Services\LoginLogService;
 use App\Services\PermissionMapService;
 use App\Services\TelegramBindService;
@@ -34,20 +32,17 @@ class AccountController extends Controller
 {
     private $accountService;
     private $permissionMapService;
-    private $projectRepository;
     private $loginLogService;
     private $bindService;
 
     public function __construct(
         AccountService $accountService,
         PermissionMapService $permissionMapService,
-        ProjectRepository $projectRepository,
         LoginLogService $loginLogService,
         TelegramBindService $bindService
     ) {
         $this->accountService = $accountService;
         $this->permissionMapService = $permissionMapService;
-        $this->projectRepository = $projectRepository;
         $this->loginLogService = $loginLogService;
         $this->bindService = $bindService;
     }
@@ -82,50 +77,10 @@ class AccountController extends Controller
             abort(403);
         }
 
-        /*
-         * 帳號那一側沒權限就整個不查 —— 短路在查詢之前（`PROMPTS.md` 第 2 節）。
-         *
-         * ⚠ `$accounts` 的預設值給**空的分頁物件**而不是 `collect()`：
-         * 有權限時它是 `LengthAwarePaginator`，沒權限時給個 `Collection`
-         * 等於同一個變數有兩種型別，而那正是 partial 裡那一行
-         * `@if($accounts instanceof LengthAwarePaginator && ...)` 存在的原因。
-         *
-         * ⚠ **這不是在修 bug** —— 那個 `instanceof` 本來就擋住了，
-         * `collect()` 不會炸（實測過）。只是型別一致之後，
-         * 讀的人不必回頭確認「這裡到底會是哪一種」。
-         */
-        $accounts = new LengthAwarePaginator([], 0, (int) config('constants.PAGINATION.DEFAULT', 10));
-        $accountStats = [];
-        $projects = collect();
+        $data = $this->accountService->directoryData($operator, $params, $canViewAccount, $canViewStaff);
+        $data['activeTab'] = $this->resolveTab(Arr::get($params, 'tab'), $canViewAccount, $canViewStaff);
 
-        if ($canViewAccount) {
-            $params['exclude_id'] = $operator->id;
-
-            if (!$operator->isAdmin()) {
-                $params['min_level'] = $operator->level + 1;
-            }
-
-            $accounts = $this->accountService->list($params);
-            $accountStats = $this->accountService->getStatusStats();
-            $projects = $this->projectRepository->getActive();
-        }
-
-        return view('admin.accounts.index', [
-            'accounts'          => $accounts,
-            'filters'           => $params,
-            'accountStats'      => $accountStats,
-            'projects'          => $projects,
-            // 員工資料／設備分頁要的人員清單（沒權限就不查）
-            'staffList'      => $canViewStaff ? $this->accountService->staffListWithDetail() : collect(),
-            'canViewAccount' => $canViewAccount,
-            'canViewStaff'   => $canViewStaff,
-            /*
-             * ⚠ 刻意**沒有** `canViewConsumable` —— 合併前 `StaffManageController`
-             * 一直在傳 `true`，但**那個 blade 從來沒有用過它**（查過 git 歷史）。
-             * 消耗品分頁對「進得來的人」一律顯示，條件就是 `index()` 開頭那一道。
-             */
-            'activeTab'      => $this->resolveTab(Arr::get($params, 'tab'), $canViewAccount, $canViewStaff),
-        ]);
+        return view('admin.accounts.index', $data);
     }
 
     /**

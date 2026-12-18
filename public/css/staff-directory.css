@@ -1,0 +1,667 @@
+/* 人員管理沿用 admin-library 的深淺色票。 */
+#staff-directory {
+    --pad: clamp(16px, 2.4cqi, 30px);
+    --accent: #b6801c;
+    --lead: #70459c;
+    --lead-bg: #f2ecfa;
+    --tech: #345e90;
+    --tech-bg: #e9f1fc;
+    font-size: .92rem;
+    font-variant-numeric: tabular-nums;
+}
+[data-theme="dark"] #staff-directory {
+    --accent: #edc16b;
+    --lead: #dbbaff;
+    --lead-bg: #3b304b;
+    --tech: #acd1ff;
+    --tech-bg: #283a50;
+}
+#staff-directory .personnel-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: clamp(8px, 3cqi, 38px);
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+}
+#staff-directory .personnel-tabs button {
+    height: 100%;
+    border: 0;
+    padding: 10px 6px 16px;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: .98rem;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: normal;
+}
+#staff-directory .personnel-tabs button:is(.active,:hover) { color: var(--gold); }
+#staff-directory .personnel-tabs button.active { box-shadow: inset 0 -3px var(--accent); }
+#staff-directory .personnel-tabs button i { margin-right: 8px !important; }
+
+#staff-directory .tab-pane {
+    background: var(--paper);
+    border-radius: 22px;
+    box-shadow: 0 8px 26px #34230e08, 0 0 0 1px var(--line);
+}
+.personnel-head, .personnel-tools, .personnel-filter, .personnel-summary,
+.personnel-levels, .personnel-name, .personnel-telegram, .personnel-device {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.personnel-head {
+    padding: 22px var(--pad) 12px;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    justify-content: space-between;
+    border-radius: 22px 22px 0 0;
+    background: linear-gradient(104deg, var(--mist), var(--paper));
+}
+.personnel-head::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: repeating-radial-gradient(ellipse 300px 220px at 58% 305px, transparent 0 12px, var(--accent) 13px, transparent 14px 18px);
+    mask-image: linear-gradient(95deg, transparent 12%, #000 38%, transparent 74%);
+    opacity: .27;
+}
+.personnel-head h2 {
+    margin: 0;
+    font-size: clamp(1.15rem, 2.2cqi, 1.48rem);
+    letter-spacing: .02em;
+    font-weight: 700;
+    color: var(--ink);
+}
+.personnel-tools { gap: 18px; }
+.personnel-filter, .personnel-trigger {
+    font-size: .875rem;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 0 9px;
+    min-height: 38px;
+    white-space: nowrap;
+}
+.personnel-trigger { display: inline-flex; align-items: center; gap: 8px; }
+.personnel-trigger i, .personnel-filter .fa-chevron-down { font-size: .68rem; }
+#staff-directory :is(.personnel-filter,.personnel-trigger):is(:hover,[aria-expanded="true"]) {
+    background: var(--wash);
+    color: var(--gold);
+}
+#staff-directory [aria-expanded="true"] .fa-chevron-down { transform: rotate(180deg); }
+#staff-directory .personnel-head .btn-primary {
+    font-size: .875rem;
+    color: var(--gold) !important;
+    border: 1px solid var(--line) !important;
+    background: var(--paper) !important;
+    box-shadow: none;
+}
+#staff-directory .personnel-head .btn-primary:hover { background: var(--wash) !important; }
+.personnel-fields {
+    padding: 14px var(--pad);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 14px;
+    align-items: end;
+}
+.personnel-fields .row { display: contents; }
+.personnel-fields .row > div { width: auto; min-width: 0; margin: 0; padding: 0; }
+.personnel-fields .form-label { font-size: .81rem; color: var(--muted); margin-bottom: 5px; }
+.personnel-fields .row > div:has(.input-group) { grid-column: span 2; }
+#staff-directory .personnel-fields .input-group > * {
+    flex: 1 1 0;
+    padding-inline: 8px;
+    border-radius: 0;
+}
+#staff-directory .personnel-fields .input-group select { flex: 1.5 1 0; padding-right: 28px; border-radius: 11px 0 0 11px; }
+#staff-directory .personnel-fields .input-group .input-group-text { flex: 0 0 auto; }
+#staff-directory .personnel-fields .input-group span:last-child { border-radius: 0 11px 11px 0; }
+.personnel-fields .justify-content-end { grid-column: -3 / -1; flex-wrap: wrap; }
+#tab-account .personnel-fields { grid-template-columns: repeat(4, minmax(0,1fr)) auto; }
+#tab-account .personnel-fields .justify-content-end { grid-column: auto; }
+.personnel-summary {
+    padding: 6px var(--pad) 20px;
+    gap: 8px 20px;
+    background: linear-gradient(104deg, var(--mist), var(--paper));
+    color: var(--muted);
+    font-size: .86rem;
+    border-bottom: 1px solid var(--line);
+}
+.personnel-summary b { margin-left: 4px; color: var(--ink); font-size: 1rem; }
+.personnel-summary strong { font-weight: 500; padding-right: 20px; border-right: 1px solid var(--line); }
+.personnel-summary strong b { color: var(--gold); font-size: 1.48rem; line-height: 1.15; }
+.personnel-levels { margin-left: auto; gap: 6px 18px; }
+.personnel-empty { color: var(--muted); padding: 36px 12px; text-align: center; margin: 0; }
+.personnel-name { flex-wrap: nowrap; gap: 13px; min-width: 0; }
+.personnel-name strong, .personnel-device strong { font-size: 1rem; font-weight: 700; color: var(--ink); }
+.personnel-name small, .personnel-device small, .personnel-asset small, .personnel-telegram small {
+    display: block;
+    color: var(--muted);
+    font-weight: 400;
+    font-size: .84rem;
+}
+.personnel-avatar, .personnel-device > i {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    font-weight: 600;
+    flex: none;
+    color: var(--gold);
+    background: linear-gradient(140deg, var(--wash), var(--mist));
+    border: 1px solid var(--line);
+}
+.personnel-identity { display: flex; align-items: center; gap: 8px; }
+.personnel-identity small, #staff-directory dt { font-size: .8rem; font-weight: 500; color: var(--muted); }
+.personnel-role, .personnel-state {
+    width: fit-content;
+    padding: 5px 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border-radius: 8px;
+    background: var(--mist);
+    color: var(--ink);
+    font-size: .85rem;
+    font-weight: 600;
+}
+.personnel-role i { font-size: .79rem; }
+.personnel-role.role-1 { background: var(--wash); color: var(--gold); }
+.personnel-role.role-2 { background: var(--lead-bg); color: var(--lead); }
+.personnel-role.role-3 { background: var(--tech-bg); color: var(--tech); }
+.personnel-state { background: transparent; padding: 0; font-weight: 500; }
+.personnel-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+#staff-directory .is-pending { color: var(--gold); }
+#staff-directory .is-pending::before { background: transparent; border: 1.5px solid currentColor; }
+#staff-directory .is-off { color: var(--danger); }
+#staff-directory .is-off::before { background: currentColor; }
+#staff-directory .personnel-asset .is-off { color: var(--muted); }
+.personnel-account, .personnel-asset, .personnel-profile, .personnel-columns { padding: 18px var(--pad); }
+.personnel-account, .personnel-asset + .personnel-asset, .personnel-profile { border-top: 1px solid var(--line); }
+#staff-directory article:last-child { border-radius: 0 0 22px 22px; }
+#staff-directory article:hover { background: color-mix(in srgb, var(--mist) 58%, var(--paper)); }
+
+/* 帳號身份、登入狀態與 Telegram 綁定各自對齊。 */
+.personnel-account, .personnel-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0,.82fr) minmax(0,.76fr) minmax(0,1.05fr) 260px;
+    gap: 14px;
+    align-items: center;
+}
+.personnel-columns { color: var(--muted); font-size: .81rem; font-weight: 600; padding-block: 15px; }
+.personnel-columns span:last-child { justify-self: end; padding-right: 10px; }
+.personnel-access { display: contents; }
+.personnel-access .personnel-identity small, .personnel-mobile-label { display: none; }
+.personnel-telegram { font-size: .88rem; gap: 6px; }
+.personnel-telegram i { color: var(--muted); }
+.personnel-telegram small { width: 100%; padding-left: 20px; }
+
+/* 任職與特休。 */
+.personnel-asset dl { display: grid; gap: 14px; margin: 0; grid-template-columns: repeat(4, minmax(0,1fr)); }
+#staff-directory dd { margin: 3px 0 0; font-weight: 600; color: var(--ink); }
+.personnel-profile progress {
+    display: block;
+    appearance: none;
+    width: min(100%, 140px);
+    height: 3px;
+    margin-top: 6px;
+    border: 0;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--line);
+}
+.personnel-profile progress::-webkit-progress-bar { background: var(--line); }
+.personnel-profile progress::-webkit-progress-value { background: var(--accent); }
+.personnel-profile progress::-moz-progress-bar { background: var(--accent); }
+
+/* 領用紀錄。 */
+.personnel-asset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 155px; gap: 18px; align-items: center; }
+.personnel-device { gap: 4px 10px; position: relative; padding-left: 55px; }
+.personnel-device > i { position: absolute; left: 0; top: 0; border-radius: 13px; }
+.personnel-device small { width: 100%; }
+
+/* 常用操作保留在列上，其他帳號功能集中到「更多」。 */
+.personnel-actions, .supply-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+#staff-directory .personnel-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 500;
+    font-size: .87rem;
+    min-height: 38px;
+    padding: 4px 8px;
+    border-radius: 9px;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    text-decoration: none;
+}
+#staff-directory .personnel-link i { font-size: .8rem; }
+#staff-directory .personnel-link:hover, #staff-directory .personnel-link:focus-visible {
+    color: var(--gold);
+    background: var(--wash);
+}
+/* 覆寫 Architect 手機版固定置中的定位，保留 Bootstrap 的開關與鍵盤操作。 */
+.personnel-menu { justify-self: end; }
+#staff-directory .personnel-menu .dropdown-menu {
+    position: absolute !important;
+    inset: calc(100% + 4px) 0 auto auto !important;
+    width: min(212px, 82vw) !important;
+    min-width: 0 !important;
+    margin: 0;
+    transform: none !important;
+    animation: none;
+    max-height: var(--menu-room, 45dvh);
+    overflow-y: auto;
+    border: 1px solid var(--line) !important;
+    background: var(--paper) !important;
+    border-radius: 15px;
+    padding: 6px;
+    box-shadow: 0 12px 36px #17100324, 0 2px 8px #1710030a;
+}
+#staff-directory .personnel-menu.opens-up .dropdown-menu { inset: auto 0 calc(100% + 4px) auto !important; }
+.personnel-menu-title {
+    color: var(--muted);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 4px;
+    font-size: .82rem;
+    font-weight: 600;
+}
+#staff-directory .personnel-menu .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 12px;
+    white-space: normal;
+    border: 0;
+    background: transparent;
+    border-radius: 9px;
+    color: var(--ink);
+    font-size: .88rem;
+}
+#staff-directory .personnel-menu .dropdown-item:is(:hover,:focus) { background: var(--wash); color: var(--gold); }
+.personnel-menu .dropdown-item i { text-align: center; width: 16px; color: var(--muted); }
+#staff-directory .personnel-menu :is(.js-kick,.js-telegram-unbind) { color: var(--danger); }
+
+@container (max-width: 970px) {
+    #tab-account .personnel-fields { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    #tab-account .personnel-fields .justify-content-end { grid-column: -3 / -1; }
+    .personnel-asset { grid-template-columns: minmax(0,1fr) auto; gap: 14px; }
+    .personnel-asset dl { grid-area: 2 / 1 / 3 / -1; }
+    .personnel-account, .personnel-columns { grid-template-columns: 1.2fr .75fr .7fr 1fr 219px; gap: 8px; }
+    #staff-directory .personnel-link, .personnel-trigger { padding-inline: 5px; }
+    .personnel-levels { gap: 6px 12px; }
+}
+@container (max-width: 710px) {
+    #staff-directory .personnel-tabs { gap: 4px; margin-bottom: 12px; }
+    .personnel-tabs .nav-item { flex: 1; min-width: 0; }
+    #staff-directory .personnel-tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .82rem; padding: 8px 1px 12px; width: 100%; }
+    #staff-directory .personnel-tabs button i { display: block; margin: 0 auto 6px !important; }
+    .personnel-head { padding: 16px var(--pad) 10px; }
+    .personnel-tools { gap: 6px; width: 100%; justify-content: space-between; }
+    .personnel-filter { padding-left: 0; font-size: .84rem; }
+    .personnel-fields, #tab-account .personnel-fields { grid-template-columns: repeat(2,minmax(0, 1fr)); gap: 10px; }
+    #staff-search-collapse .row > div:has(#staff-sort), #staff-search-collapse .row > div:has(#staff-search-level) { grid-column: span 2; }
+    #staff-directory .personnel-fields .input-group .input-group-text { font-size: .78rem; padding-inline: 4px; }
+    .personnel-fields input[type="number"] { appearance: textfield; }
+    .personnel-fields input::-webkit-inner-spin-button { appearance: none; }
+    .personnel-summary { gap: 8px 14px; padding-bottom: 15px; }
+    .personnel-summary strong { padding-right: 10px; }
+    .personnel-summary b { font-size: .88rem; }
+    .personnel-levels { width: 100%; }
+    #staff-directory .personnel-columns { display: none; }
+    .personnel-account { grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+    .personnel-account .personnel-identity { grid-area: 1 / 2; justify-self: end; }
+    .personnel-account .personnel-state { grid-area: 2 / 1; justify-self: start; }
+    .personnel-account .personnel-telegram { grid-area: 2 / 2; justify-content: flex-end; }
+    .personnel-actions { grid-column: 1 / -1; justify-content: flex-start; }
+    .personnel-actions .personnel-menu { margin-left: auto; }
+    .personnel-asset { grid-template-columns: minmax(0,1fr); }
+    .personnel-profile, .personnel-account, .personnel-asset { padding-block: 16px; }
+    .personnel-access .personnel-identity small, .personnel-mobile-label { display: inline; }
+    .personnel-state { justify-self: end; }
+    .personnel-account .personnel-telegram { max-width: 42cqi; }
+    .personnel-telegram small { width: auto; padding-left: 0; }
+    .personnel-asset dl { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .personnel-identity { flex-wrap: wrap; gap: 4px 8px; }
+    .personnel-trigger { padding: 0 4px; }
+    .personnel-head::before { mask-image: linear-gradient(90deg, transparent 35%, #000); }
+    .personnel-device { padding-left: 0; }
+    .personnel-device > i { display: none; }
+}
+
+/* 消耗品：依人員選品項，明細與餘額使用同一份選取資料。 */
+#consumable-toolbar { gap: 8px; }
+#consumable-toolbar .form-select { width: clamp(130px, 17cqi, 210px); }
+.supply-hint {
+    padding: 2px var(--pad) 20px;
+    color: var(--muted);
+    font-size: .85rem;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(104deg, var(--mist), var(--paper));
+}
+.supply-layout { display: grid; grid-template-columns: minmax(240px, 30%) minmax(0,1fr); }
+.supply-index { padding: 18px 14px; border-right: 1px solid var(--line); }
+.supply-group + .supply-group { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+.supply-group h3, .supply-choice {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    color: var(--ink);
+    font-size: .93rem;
+}
+.supply-group h3 { margin: 0 0 4px; font-weight: 700; }
+.supply-group h3 i { color: var(--gold); }
+.supply-group h3 small { margin-left: auto; margin-right: 12px; font-size: .77rem; font-weight: 500; color: var(--muted); flex: none; }
+.supply-choice {
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-radius: 11px;
+    background: transparent;
+    text-align: start;
+    scroll-margin-top: 76px;
+    overflow-wrap: anywhere;
+}
+.supply-choice span { min-width: 0; }
+.supply-choice b { flex: none; white-space: nowrap; margin-left: auto; font-size: 1rem; }
+.supply-choice .is-empty { color: var(--danger); }
+.supply-choice i { font-size: .66rem; color: var(--muted); }
+.supply-choice:hover { background: var(--mist); }
+.supply-choice[aria-expanded="true"] { background: var(--wash); color: var(--gold); font-weight: 600; }
+.supply-panel { padding: var(--pad); scroll-margin-top: 76px; min-width: 0; align-self: start; }
+@container (min-width: 711px) {
+    .supply-panel { position: sticky; top: 72px; }
+}
+.supply-overview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: clamp(16px, 2.6cqi, 32px);
+    border-radius: 18px;
+    background: linear-gradient(115deg, var(--mist) 25%, var(--wash) 135%);
+    border: 1px solid var(--line);
+}
+.supply-description small, .supply-totals span { color: var(--muted); font-size: .86rem; }
+.supply-description h3 { margin: 6px 0 18px; color: var(--ink); font-weight: 700; font-size: clamp(1.12rem, 2cqi, 1.55rem); }
+.supply-totals { display: flex; gap: 18px; flex-wrap: wrap; }
+.supply-totals span + span { padding-left: 18px; border-left: 1px solid var(--line); }
+.supply-totals b { display: block; font-size: 1.14rem; color: var(--ink); }
+.supply-meter {
+    position: relative;
+    flex: none;
+    width: clamp(104px, 13cqi, 152px);
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--gold);
+}
+.supply-meter svg { position: absolute; inset: 0; fill: none; stroke: var(--line); stroke-width: 5; transform: rotate(-90deg); }
+.supply-meter circle + circle { stroke: var(--accent); stroke-linecap: round; }
+.supply-meter.is-empty { color: var(--danger); }
+.supply-meter.is-empty circle + circle { display: none; }
+.supply-meter strong { font-size: clamp(1.4rem, 3cqi, 2.2rem); line-height: 1.3; }
+.supply-meter.large-number strong { font-size: 1rem; white-space: nowrap; }
+.supply-meter span { font-size: .82rem; color: var(--muted); }
+.supply-panel h4 { font-size: 1rem; color: var(--ink); margin: 24px 0 10px; font-weight: 700; }
+.supply-event {
+    display: grid;
+    grid-template-columns: 92px minmax(92px, auto) minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    border-top: 1px solid var(--line);
+    padding: 12px 0;
+}
+.supply-event time, .supply-note small { color: var(--muted); font-size: .82rem; }
+.supply-note small { display: block; }
+.supply-delta { color: var(--muted); font-size: .86rem; }
+.supply-delta b { color: var(--ink); margin-left: 6px; font-size: 1rem; }
+.supply-delta.is-issue b { color: var(--gold); }
+#staff-directory .supply-actions .personnel-link { width: 36px; }
+#staff-directory .supply-actions .js-consumable-del:hover { color: var(--danger); background: var(--rose); }
+@container (max-width: 920px) {
+    .supply-event { grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; }
+    .supply-delta { text-align: end; }
+}
+@container (max-width: 710px) {
+    .supply-layout { display: block; }
+    .supply-index { border: 0; padding: 10px; }
+    #consumable-toolbar .form-select { flex: 1 1 38%; width: 0; }
+    #consumable-toolbar { justify-content: flex-end; }
+    .supply-choice[aria-expanded="true"] i { transform: rotate(90deg); }
+    .supply-panel { padding: 8px 4px 16px; }
+    .supply-overview { padding: 14px; gap: 8px; }
+    .supply-description h3 { display: none; }
+    .supply-description > small { display: block; margin-bottom: 10px; }
+    .supply-totals { gap: 10px; }
+    .supply-totals span + span { padding-left: 10px; }
+    .supply-panel h4 { margin: 16px 0 8px; }
+    .supply-event { margin-inline: 6px; }
+}
+
+@container (max-width: 380px) {
+    .personnel-account .personnel-avatar { display: none; }
+    .personnel-account .personnel-mobile-label { display: none; }
+    .personnel-account .personnel-identity small { display: none; }
+    .personnel-account .personnel-telegram { max-width: 44cqi; }
+    .personnel-account .personnel-name strong { font-size: .94rem; }
+    .personnel-profile .personnel-role { padding: 4px 6px; gap: 4px; font-size: .8rem; }
+    .personnel-profile .personnel-role i { font-size: .72rem; }
+    .supply-meter { width: 94px; }
+    .supply-overview { padding: 12px; }
+    #staff-directory:lang(en) .personnel-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #staff-directory:lang(en) .personnel-tabs button { flex-direction: row; gap: 6px; }
+    #staff-directory:lang(en) .personnel-tabs button i { margin: 0 !important; }
+}
+
+/* 人員總覽：身份列與常用操作共用首行，任職和領用分區。 */
+.personnel-profile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px 16px;
+    padding: 10px var(--pad);
+    overflow-wrap: anywhere;
+}
+.personnel-profile:first-child { border-top: 0; }
+.personnel-profile .personnel-name { grid-area: 1 / 1; gap: 10px; }
+.roster-id, .roster-status { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
+.roster-id small { width: 100%; }
+.personnel-profile .roster-id { min-width: 0; width: clamp(100px, 12cqi, 165px); }
+.personnel-profile .personnel-name .personnel-role {
+    flex: none;
+    font-size: .95rem;
+    line-height: 1.35;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-left: 3px solid currentColor;
+    border-radius: 2px 6px 6px 2px;
+    gap: 7px;
+}
+.personnel-profile .personnel-role.role-4 { color: var(--gold); background: var(--wash); }
+.personnel-profile .personnel-role.role-1 { background: var(--gold); color: var(--paper); border-left-color: var(--accent); }
+.personnel-profile .personnel-name .personnel-role i { font-size: .9rem; }
+.personnel-profile .personnel-state { font-size: .82rem; flex: none; }
+.roster-controls { display: contents; }
+.roster-status { grid-area: 1 / 2; color: var(--muted); }
+.roster-status .personnel-telegram { font-size: .81rem; }
+.roster-status .personnel-telegram small { width: auto; padding: 0; }
+.roster-controls .personnel-actions { grid-area: 1 / 3; justify-self: end; }
+#staff-directory .roster-controls .personnel-link, .roster-controls .personnel-trigger {
+    font-size: .82rem;
+    padding-inline: 10px;
+    gap: 5px;
+}
+.roster-sections {
+    display: grid;
+    grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
+    grid-area: 2 / 1 / 3 / -1;
+    background: var(--mist);
+    border-radius: 12px;
+}
+.roster-sections section { padding: 7px 14px 10px; }
+.roster-stock { border-left: 1px solid var(--line); }
+#staff-directory .roster-work .js-staff-edit {
+    margin-left: auto;
+    font-size: .8rem;
+    min-height: 30px;
+    padding: 3px 9px;
+}
+.personnel-group + .personnel-group { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.personnel-group > span { display: block; font-size: .78rem; color: var(--gold); font-weight: 600; padding: 4px 12px 0; }
+.personnel-profile h3 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 6px;
+    min-height: 30px;
+    font-size: .84rem;
+    font-weight: 650;
+    color: var(--gold);
+}
+.personnel-profile h3 i { font-size: .78rem; }
+.personnel-profile dl { display: grid; gap: 4px; margin: 0; }
+.personnel-profile dl > div {
+    display: grid;
+    grid-template-columns: 5.4rem minmax(0,1fr);
+    align-items: baseline;
+    gap: 6px;
+}
+.roster-work dl > div { grid-template-columns: 4.3rem minmax(0,1fr); }
+.personnel-profile:lang(en) dl > div { grid-template-columns: 7rem minmax(0,1fr); }
+#staff-directory .personnel-profile dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    margin: 0;
+    font-size: .9rem;
+    line-height: 1.55;
+}
+.personnel-profile dd small { font-size: .8rem; color: var(--muted); font-weight: 400; }
+.personnel-profile dd strong { color: var(--gold); font-size: .94rem; }
+.personnel-profile progress { margin: 0; width: 58px; align-self: center; }
+.roster-stock dd > div:not([data-supplies]) small { margin-left: 6px; }
+.personnel-profile [data-supplies] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 14px;
+    max-width: 100%;
+}
+.personnel-profile [data-supplies] > div {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    font-weight: 500;
+}
+.personnel-profile [data-supplies] b { flex: none; white-space: nowrap; color: var(--gold); font-weight: 700; }
+.personnel-profile [data-supplies] .is-empty { color: var(--muted); }
+@container (max-width: 920px) {
+    .personnel-profile { grid-template-columns: minmax(0,1fr) auto; gap: 7px 12px; }
+    .roster-status { grid-area: 2 / 1 / 3 / -1; }
+    .roster-controls .personnel-actions { grid-area: 1 / 2; }
+    .roster-sections { grid-row: 3; }
+}
+@container (max-width: 710px) {
+    .personnel-profile { grid-template-columns: minmax(0,1fr); gap: 0; padding: 13px var(--pad) 7px; }
+    .personnel-profile .personnel-name { gap: 8px; margin-bottom: 7px; }
+    .personnel-profile .personnel-avatar { width: 36px; height: 36px; }
+    .personnel-profile .roster-id { flex: 1; width: auto; }
+    .personnel-profile .personnel-name .personnel-role { font-size: .9rem; padding: 4px 7px; gap: 5px; }
+    .personnel-profile .personnel-name:lang(en) { flex-wrap: wrap; }
+    .personnel-profile .personnel-name:lang(en) .roster-id { min-width: 90px; }
+    .roster-status { margin-bottom: 2px; }
+    .roster-sections { grid-template-columns: minmax(0, 1fr); grid-row: 4; }
+    .roster-sections section { padding: 6px 10px 10px; }
+    .roster-stock { border-left: none; border-top: 1px solid var(--line); }
+    .personnel-profile dl > div { grid-template-columns: 4.6rem minmax(0,1fr); }
+    .personnel-profile:lang(en) dl > div { grid-template-columns: 5.5rem minmax(0,1fr); }
+    .personnel-profile progress { display: none; }
+    .personnel-profile .roster-stock h3 { min-height: 24px; }
+    .roster-controls .personnel-actions {
+        grid-area: 3 / 1;
+        margin: 6px 0 10px;
+        width: 100%;
+        gap: 6px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    }
+    .personnel-profile + .personnel-profile { border-top: 6px solid var(--line); }
+    #staff-directory .roster-controls .personnel-link, .roster-controls .personnel-trigger { font-size: .8rem; gap: 4px; }
+}
+@container (max-width: 370px) {
+    #staff-directory .roster-controls .personnel-link, .roster-controls .personnel-trigger { padding-inline: 3px; }
+}
+@container (max-width: 440px) {
+    #staff-directory .roster-controls:lang(en) .personnel-link i { display: none; }
+    .roster-controls:lang(en) .personnel-actions { align-items: stretch; }
+    #staff-directory .roster-controls:lang(en) .personnel-link { line-height: 1.2; }
+}
+
+/* 操作元件有明確邊界，身份和狀態只顯示圖示與文字。 */
+#tab-staff .personnel-actions { gap: 7px; }
+#tab-staff :is(.personnel-filter, .personnel-link, .personnel-trigger) {
+    border: 1px solid color-mix(in srgb, var(--muted) 36%, var(--paper));
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 550;
+    border-radius: 9px;
+    box-shadow: 0 1px 2px #23170512;
+}
+#tab-staff .personnel-filter { padding-inline: 11px; }
+#tab-staff .personnel-actions :is(.personnel-link, .personnel-trigger) { min-height: 34px; }
+#tab-staff .personnel-actions .js-edit {
+    color: var(--gold);
+    background: color-mix(in srgb, var(--wash) 64%, var(--paper));
+    border-color: color-mix(in srgb, var(--accent) 48%, var(--paper));
+}
+#staff-directory #tab-staff .personnel-head .btn-primary {
+    background: var(--gold) !important;
+    color: var(--paper) !important;
+    border-color: var(--gold) !important;
+    border-radius: 10px;
+    min-height: 38px;
+}
+#staff-directory #tab-staff .personnel-head .btn-primary:hover { filter: brightness(1.12); }
+#tab-staff :is(.personnel-filter, .personnel-link, .personnel-trigger):is(:hover, [aria-expanded="true"]) {
+    background: var(--wash);
+    color: var(--gold);
+    border-color: var(--accent);
+}
+#tab-staff :is(.personnel-filter, .personnel-link, .personnel-trigger, .btn-primary):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+#tab-staff :is(.personnel-filter, .personnel-link, .personnel-trigger, .btn-primary):active {
+    transform: translateY(1px);
+    box-shadow: inset 0 2px 4px #1b140921;
+}
+@container (max-width: 710px) {
+    #tab-staff .personnel-actions :is(.personnel-link, .personnel-trigger) { min-height: 38px; height: 100%; }
+    #tab-staff .roster-controls .personnel-trigger { padding-inline: 10px; }
+    #staff-directory .roster-work .js-staff-edit { min-height: 34px; }
+}
+@container (max-width: 355px) {
+    #tab-staff .personnel-actions .personnel-link i { display: none; }
+    #tab-staff .personnel-tools > * { padding-inline: 7px; gap: 5px; }
+}

@@ -1,20 +1,46 @@
 <?php
 
-/**
- * 人员管理（帐号管理 ＋ 内勤管理 合并后的那一页）
- *
- * ⚠ 这个档只放页面层级的字（标题、四个分页名），分页里面的栏位与讯息
- * 仍然用 `account.php`／`staff_manage.php`。
- *
- * 详见 .claude/knowledge/features/navigation-reorg.md
- */
-
 return [
+    'dialogs' => [
+        'profile' => '基本资料',
+        'access' => '身份与项目',
+        'message' => '操作提示',
+        'close' => '关闭',
+        'remove' => '移除',
+        'record' => '登记消耗品',
+        'edit' => '编辑消耗品记录',
+        'confirm' => '删除消耗品记录',
+        'delete' => '删除',
+        'empty' => '暂无项目',
+    ],
+    'directory' => [
+        'access' => '登录与状态',
+        'messaging' => '通知与绑定',
+        'work' => '任职与特休',
+        'stock' => '领用与余额',
+        'employment' => '编辑任职',
+        'edit_account' => '编辑账号',
+        'leave' => '特休剩余',
+        'equipment' => '使用中设备',
+        'supplies' => '消耗品剩余',
+        'none' => '未领用',
+        'restricted' => '无查看权限',
+        'no_leave' => '暂无额度',
+        'status' => '账号状态',
+    ],
     'page_title' => '人员管理',
     'subtitle'   => '帐号、员工资料、设备与消耗品',
 
     'tab_account'    => '帐号',
-    'tab_staff'      => '员工资料',
+    'tab_staff'      => '人员总览',
     'tab_equipment'  => '设备',
     'tab_consumable' => '消耗品',
+
+    'access_title'      => '登录状态与权限',
+    'profile_title'     => '人员名册',
+    'assets_title'      => '设备领用与归还',
+    'filters'           => '搜索与筛选',
+    'more'              => '更多',
+    'activity'          => '变动明细',
+    'delete'            => '删除',
 ];

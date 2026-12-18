@@ -18,6 +18,7 @@
     if (!root) { return; }
 
     var I18N = JSON.parse(root.dataset.i18n || '{}');
+    var dialogs = JSON.parse(document.getElementById('sm-config').dataset.dialogs);
     var MSG = I18N.msg || {};
     var ME = parseInt(root.dataset.me, 10) || 0;
     var CAN_EDIT = root.dataset.canEdit === '1';
@@ -28,7 +29,9 @@
 
     var csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
 
+    var bodyEl = document.getElementById('consumable-body');
     var state = {
+        prefetching: false,
         loaded: false,
         balances: [],
         itemNames: [],   // 已經用過的品項名稱，當輸入建議
@@ -58,19 +61,73 @@
     //  載入
     // ---------------------------------------------------------------
 
-    function load() {
+    // 名冊只取餘額，首次開啟消耗品分頁才預取流水。
+    var overview;
+    var roster = document.getElementById('staff-card-list');
+
+    function getOverview() {
+        if (!overview) {
+            overview = apiGet('/admin/staff-manage/ajax-consumable-overview').catch(function (error) {
+                overview = null;
+                throw error;
+            });
+        }
+
+        return overview;
+    }
+
+    function renderBalances(body) {
+        if (!roster) { return; }
+
+        var labels = JSON.parse(document.getElementById('sm-config').dataset.directory);
+        var groups = {};
+        (body.balances || []).forEach(function (item) {
+            var id = Number(item.user_id);
+            if (!groups[id]) { groups[id] = []; }
+            groups[id].push(item);
+        });
+        roster.querySelectorAll('[data-supplies]').forEach(function (cell) {
+            var id = Number(cell.dataset.supplies);
+            if (!body.can_view_all && id !== ME) {
+                cell.innerHTML = '<small>' + esc(labels.restricted) + '</small>';
+                return;
+            }
+
+            cell.innerHTML = (groups[id] || []).map(function (item) {
+                return '<div><span>' + esc(item.item_name) + '</span><b class="' +
+                    balanceClass(item.balance) + '">' + esc(item.balance) + '</b></div>';
+            }).join('') || '<small>' + esc(labels.none) + '</small>';
+        });
+    }
+
+    function balanceError() {
+        if (!roster) { return; }
+
+        roster.querySelectorAll('[data-supplies]').forEach(function (cell) {
+            cell.textContent = MSG.action_failed;
+        });
+    }
+
+    function load(refresh) {
+        if (refresh) {
+            overview = null;
+            state.loaded = false;
+        }
+
         setBody('<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin"></i></div>');
 
         // 重撈總覽代表資料變了，舊的明細快取一律作廢
         state.details = {};
 
-        apiGet('/admin/staff-manage/ajax-consumable-overview')
+        getOverview()
             .then(function (body) {
+                renderBalances(body);
                 state.balances = body.balances || [];
                 state.itemNames = body.item_names || [];
                 state.users = body.users || [];
                 state.canViewAll = !!body.can_view_all;
                 state.loaded = true;
+                state.prefetching = true;
                 renderToolbar();
                 render();
                 /*
@@ -80,6 +137,7 @@
                 prefetchDetails();
             })
             .catch(function () {
+                balanceError();
                 setBody('<div class="text-center text-danger py-4">' + esc(MSG.action_failed) + '</div>');
             });
     }
@@ -94,8 +152,11 @@
      * 退回成原本的行為而已。
      */
     function prefetchDetails() {
+        var cache = state.details;
         apiGet('/admin/staff-manage/ajax-consumable-records')
             .then(function (body) {
+                if (cache !== state.details) { return; }
+                state.prefetching = false;
                 var records = (body && body.data) || [];
 
                 // 後端已按日期與 id 倒序，分組時保持原順序就是對的順序
@@ -123,7 +184,10 @@
                 });
             })
             .catch(function () {
-                // 預取失敗不打擾使用者，展開時會各自重打
+                if (cache !== state.details) { return; }
+                state.prefetching = false;
+                var idx = state.visible.findIndex(isExpanded);
+                if (idx >= 0) { loadDetail(idx); }
             });
     }
 
@@ -151,7 +215,7 @@
         var html = '';
 
         if (state.canViewAll) {
-            html += '<select class="form-select form-select-sm w-auto" id="consumable-filter-user">' +
+            html += '<select class="form-select form-select-sm" id="consumable-filter-user">' +
                 '<option value="">' + esc(I18N.consumable_all_users) + '</option>' +
                 state.users.map(function (u) {
                     return '<option value="' + u.id + '">' + esc(u.nickname) + '</option>';
@@ -159,23 +223,29 @@
                 '</select>';
         }
 
-        html += '<select class="form-select form-select-sm w-auto" id="consumable-filter-item">' +
+        html += '<select class="form-select form-select-sm" id="consumable-filter-item">' +
             '<option value="">' + esc(I18N.consumable_all_items) + '</option>' +
             state.itemNames.map(function (name) {
                 return '<option value="' + esc(name) + '">' + esc(name) + '</option>';
             }).join('') +
             '</select>';
 
-        html += '<div class="ms-auto">';
-
         if (CAN_LOG) {
             html += '<button class="btn btn-sm btn-primary" id="consumable-btn-add">' +
                 '<i class="fas fa-plus me-1"></i>' + esc(I18N.consumable_action_log) + '</button>';
         }
 
-        html += '</div>';
-
         document.getElementById('consumable-toolbar').innerHTML = html;
+        var item = document.getElementById('consumable-filter-item');
+        var user = document.getElementById('consumable-filter-user');
+        if (state.itemNames.indexOf(state.filterItem) === -1) { state.filterItem = ''; }
+        if (!state.canViewAll || !state.users.some(function (u) { return String(u.id) === state.filterUser; })) {
+            state.filterUser = '';
+        }
+        setValue('consumable-filter-user', state.filterUser);
+        setValue('consumable-filter-item', state.filterItem);
+        item.setAttribute('aria-label', I18N.consumable_item);
+        if (user) { user.setAttribute('aria-label', I18N.consumable_user); }
         bindToolbar();
     }
 
@@ -192,6 +262,7 @@
         });
 
         if (!state.visible.length) {
+            state.expanded = null;
             setBody('<div class="text-center text-muted py-4">' + esc(I18N.consumable_empty) + '</div>');
 
             return;
@@ -210,51 +281,92 @@
             grouped[b.user_id].rows.push({ data: b, idx: idx });
         });
 
-        var html = '';
+        var selected = state.visible.findIndex(isExpanded);
+        if (selected < 0 && !isNarrow()) { selected = 0; }
+        state.expanded = selected < 0 ? null : selection(state.visible[selected]);
 
-        order.forEach(function (userId) {
+        var groups = order.map(function (userId) {
             var group = grouped[userId];
-
-            html += '<div class="mb-3">' +
-                '<div class="fw-bold mb-2" style="font-size:0.9375rem">' +
-                '<i class="fas fa-user me-1 text-muted"></i>' + esc(group.name) + '</div>' +
-                '<div class="list-group">';
-
-            group.rows.forEach(function (row) {
+            var items = group.rows.map(function (row) {
                 var b = row.data;
-                var open = isExpanded(b);
+                return '<button type="button" class="supply-choice js-consumable-row" data-idx="' + row.idx +
+                    '" aria-expanded="' + (selected === row.idx) + '">' +
+                    '<span>' + esc(b.item_name) + '</span><b class="' + balanceClass(b.balance) + '">' +
+                    esc(b.balance) + '</b><i class="fas fa-chevron-right"></i></button>';
+            }).join('');
 
-                /*
-                 * data-idx 而不是把品項名稱塞進 data-key —— 名稱是使用者自己
-                 * 打的字串，裡面可能有引號或 CSS 選擇器的特殊字元，
-                 * 當成選擇器用會直接壞掉。索引對照 state.visible 就沒這問題。
-                 */
-                html += '<div class="list-group-item js-consumable-row" data-idx="' + row.idx + '" style="cursor:pointer">' +
-                    '<div class="d-flex align-items-center justify-content-between flex-wrap gap-2">' +
-                    '<span style="font-size:0.875rem">' +
-                    '<i class="fas fa-chevron-' + (open ? 'down' : 'right') + ' me-2 text-muted"></i>' +
-                    esc(b.item_name) + '</span>' +
-                    '<span class="d-flex gap-3" style="font-size:0.8125rem">' +
-                    '<span class="text-muted">' + esc(I18N.consumable_issued) + ' ' + b.issued + '</span>' +
-                    '<span class="text-muted">' + esc(I18N.consumable_used) + ' ' + b.used + '</span>' +
-                    '<span class="' + balanceClass(b.balance) + '">' +
-                    esc(I18N.consumable_balance) + ' <strong>' + b.balance + '</strong></span>' +
-                    '</span></div>' +
-                    '<div class="mt-2 js-consumable-detail" data-idx="' + row.idx + '"' +
-                    (open ? '' : ' style="display:none"') + '></div>' +
-                    '</div>';
-            });
+            return '<section class="supply-group"><h3><i class="far fa-user"></i>' +
+                esc(group.name || I18N.consumable_deleted_user) + '<small>' + esc(I18N.consumable_balance) +
+                '</small></h3>' + items + '</section>';
+        }).join('');
 
-            html += '</div></div>';
-        });
-
-        setBody(html);
+        setBody('<div class="supply-layout"><div class="supply-index">' + groups + '</div></div>');
         bindRows();
+        if (selected >= 0) { showSelection(selected); }
+    }
 
-        // 重新整理後把原本展開的那組再打開，不然每次登記完都會收合
-        state.visible.forEach(function (b, idx) {
-            if (isExpanded(b)) { loadDetail(idx); }
+    /** @param {Object} row 人員和品項的餘額資料 */
+    function selection(row) {
+        return { userId: row.user_id, itemName: row.item_name };
+    }
+
+    function isNarrow() {
+        return root.clientWidth <= 710;
+    }
+
+    // 同一份明細，桌機置於右欄，手機移至所選品項下方。
+    function positionPanel() {
+        var panel = bodyEl.querySelector('.supply-panel');
+        var button = bodyEl.querySelector('.supply-choice[aria-expanded="true"]');
+        if (!panel || !button) { return; }
+        if (isNarrow()) {
+            if (panel.previousElementSibling !== button) { button.after(panel); }
+            return;
+        }
+
+        var layout = bodyEl.querySelector('.supply-layout');
+        if (panel.parentElement !== layout) { layout.appendChild(panel); }
+    }
+
+    if (window.ResizeObserver) {
+        new ResizeObserver(function () {
+            if (!root.clientWidth || !state.visible.length) { return; }
+            if (!isNarrow() && !state.expanded) {
+                showSelection(0);
+                return;
+            }
+            positionPanel();
+        }).observe(root);
+    } else {
+        window.addEventListener('resize', positionPanel);
+    }
+
+    function showSelection(idx) {
+        var b = state.visible[idx];
+        var layout = bodyEl.querySelector('.supply-layout');
+        if (!layout || !b) { return; }
+        state.expanded = selection(b);
+        bodyEl.querySelectorAll('.supply-choice').forEach(function (btn) {
+            btn.setAttribute('aria-expanded', String(Number(btn.dataset.idx) === idx));
         });
+
+        var panel = bodyEl.querySelector('.supply-panel') || document.createElement('section');
+        panel.className = 'supply-panel';
+        var ratio = b.issued > 0 ? Math.min(100, Math.max(0, b.balance / b.issued * 100)) : 0;
+        panel.innerHTML = '<div class="supply-overview"><div class="supply-description">' +
+            '<small><i class="far fa-user me-1"></i>' + esc(b.user_name || I18N.consumable_deleted_user) + '</small>' +
+            '<h3>' + esc(b.item_name) + '</h3><div class="supply-totals">' +
+            '<span>' + esc(I18N.consumable_issued) + '<b>' + esc(b.issued) + '</b></span>' +
+            '<span>' + esc(I18N.consumable_used) + '<b>' + esc(b.used) + '</b></span></div></div>' +
+            '<div class="supply-meter ' + balanceClass(b.balance) + '">' +
+            '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/>' +
+            '<circle cx="50" cy="50" r="46" pathLength="100" stroke-dasharray="' + ratio + ' 100"/></svg>' +
+            '<strong>' + esc(b.balance) + '</strong><span>' + esc(I18N.consumable_balance) + '</span></div></div>' +
+            '<h4>' + esc(bodyEl.dataset.activity) + '</h4><div class="js-consumable-detail" data-idx="' + idx + '"></div>';
+        panel.querySelector('.supply-meter').classList.toggle('large-number', String(b.balance).length > 4);
+        if (!panel.parentElement) { layout.appendChild(panel); }
+        positionPanel();
+        loadDetail(idx);
     }
 
     function isExpanded(row) {
@@ -270,9 +382,9 @@
      * 標紅讓人看得見而不是默默算下去。
      */
     function balanceClass(balance) {
-        if (balance < 0) { return 'text-danger fw-bold'; }
+        if (balance < 0) { return 'text-danger'; }
 
-        return balance === 0 ? 'text-warning' : 'text-success';
+        return Number(balance) === 0 ? 'is-empty' : 'has-stock';
     }
 
     // ---------------------------------------------------------------
@@ -300,20 +412,22 @@
             return;
         }
 
-        box.innerHTML = '<div class="text-muted py-2" style="font-size:0.8125rem">' +
+        box.innerHTML = '<div class="text-muted py-2">' +
             '<i class="fas fa-spinner fa-spin me-1"></i></div>';
 
+        if (state.prefetching) { return; }
+        var cache = state.details;
         apiGet('/admin/staff-manage/ajax-consumable-records?user_id=' + encodeURIComponent(row.user_id) +
             '&item_name=' + encodeURIComponent(row.item_name))
             .then(function (body) {
                 var records = (body && body.data) || [];
 
-                // 收合再展開就不必再打一次
+                if (cache !== state.details) { return; }
                 state.details[key] = records;
                 paintDetail(box, records);
             })
             .catch(function () {
-                box.innerHTML = '<div class="text-danger py-2" style="font-size:0.8125rem">' +
+                box.innerHTML = '<div class="text-danger py-2">' +
                     esc(MSG.action_failed) + '</div>';
             });
     }
@@ -339,37 +453,25 @@
 
     function buildDetail(records) {
         if (!records.length) {
-            return '<div class="text-muted py-2" style="font-size:0.8125rem">' +
+            return '<div class="text-muted py-2">' +
                 esc(I18N.consumable_no_records) + '</div>';
         }
 
-        return '<div class="border-top pt-2">' + records.map(function (r) {
-            var badge = r.is_issue
-                ? '<span class="badge bg-success">' + esc(I18N.consumable_type_issue) + '</span>'
-                : '<span class="badge bg-secondary">' + esc(I18N.consumable_type_use) + '</span>';
-
-            // 自己的隨時能改；別人的要有管理權限
+        return records.map(function (r) {
             var canTouch = CAN_LOG && (r.user_id === ME || CAN_EDIT);
+            var actions = canTouch ?
+                '<div class="supply-actions"><button class="personnel-link js-consumable-edit" data-id="' + r.id +
+                '" aria-label="' + esc(I18N.action_edit) + '"><i class="fas fa-pen"></i></button>' +
+                '<button class="personnel-link js-consumable-del" data-id="' + r.id +
+                '" aria-label="' + esc(bodyEl.dataset.delete) + '"><i class="far fa-trash-alt"></i></button></div>' : '';
 
-            var actions = canTouch
-                ? '<button class="btn btn-sm btn-link text-muted p-0 ms-2 js-consumable-edit" data-id="' + r.id + '">' +
-                  '<i class="fas fa-pen"></i></button>' +
-                  '<button class="btn btn-sm btn-link text-danger p-0 ms-2 js-consumable-del" data-id="' + r.id + '">' +
-                  '<i class="fas fa-trash"></i></button>'
-                : '';
-
-            return '<div class="d-flex align-items-start justify-content-between py-1" style="font-size:0.8125rem">' +
-                '<div>' +
-                '<span class="text-muted me-2">' + esc(r.happened_at) + '</span>' +
-                badge +
-                ' <strong class="ms-1">' + r.quantity + '</strong>' +
-                (r.note ? '<span class="ms-2">' + esc(r.note) + '</span>' : '') +
-                '</div>' +
-                '<div class="text-nowrap">' +
-                '<span class="text-muted">' + esc(r.created_by) + ' ' + esc(I18N.consumable_recorded_by) + '</span>' +
-                actions +
-                '</div></div>';
-        }).join('') + '</div>';
+            return '<div class="supply-event"><time>' + esc(r.happened_at) + '</time>' +
+                '<span class="supply-delta ' + (r.is_issue ? 'is-issue' : '') + '">' +
+                esc(r.is_issue ? I18N.consumable_type_issue : I18N.consumable_type_use) +
+                '<b>' + (r.is_issue ? '+' : '−') + esc(r.quantity) + '</b></span>' +
+                '<div class="supply-note">' + esc(r.note) + '<small>' + esc(r.created_by) + ' ' +
+                esc(I18N.consumable_recorded_by) + '</small></div>' + actions + '</div>';
+        }).join('');
     }
 
     // ---------------------------------------------------------------
@@ -385,10 +487,10 @@
 
         var html =
             '<div class="mb-3">' +
-            '<label class="form-label">' + esc(I18N.consumable_user) + '</label>' +
+            '<label class="form-label" for="consumable-f-user">' + esc(I18N.consumable_user) + '</label>' +
             (CAN_EDIT
                 ? '<select class="form-select" id="consumable-f-user">' + userOptions + '</select>'
-                : '<input class="form-control" value="' + esc(myName()) + '" disabled>') +
+                : '<input id="consumable-f-user" class="form-control" value="' + esc(myName()) + '" disabled>') +
             '</div>' +
 
             /*
@@ -396,7 +498,7 @@
              * 打新的就是新的品項。
              */
             '<div class="mb-3">' +
-            '<label class="form-label">' + esc(I18N.consumable_item) + '</label>' +
+            '<label class="form-label" for="consumable-f-item">' + esc(I18N.consumable_item) + '</label>' +
             '<input class="form-control" id="consumable-f-item" list="consumable-item-options" maxlength="50" autocomplete="off">' +
             '<datalist id="consumable-item-options">' +
             state.itemNames.map(function (name) {
@@ -405,24 +507,24 @@
             '</datalist></div>' +
 
             '<div class="row g-2 mb-3">' +
-            '<div class="col-6"><label class="form-label">' + esc(I18N.consumable_type) + '</label>' +
+            '<div class="col-6"><label class="form-label" for="consumable-f-type">' + esc(I18N.consumable_type) + '</label>' +
             '<select class="form-select" id="consumable-f-type">' +
             '<option value="' + TYPE_ISSUE + '">' + esc(I18N.consumable_type_issue) + '</option>' +
             '<option value="' + TYPE_USE + '">' + esc(I18N.consumable_type_use) + '</option>' +
             '</select></div>' +
-            '<div class="col-6"><label class="form-label">' + esc(I18N.consumable_quantity) + '</label>' +
+            '<div class="col-6"><label class="form-label" for="consumable-f-qty">' + esc(I18N.consumable_quantity) + '</label>' +
             '<input type="number" min="1" class="form-control" id="consumable-f-qty" value="1"></div>' +
             '</div>' +
 
-            '<div class="mb-3"><label class="form-label">' + esc(I18N.consumable_date) + '</label>' +
+            '<div class="mb-3"><label class="form-label" for="consumable-f-date">' + esc(I18N.consumable_date) + '</label>' +
             '<input type="date" class="form-control" id="consumable-f-date"></div>' +
 
-            '<div class="mb-3"><label class="form-label">' + esc(I18N.consumable_note) + '</label>' +
+            '<div class="mb-3"><label class="form-label" for="consumable-f-note">' + esc(I18N.consumable_note) + '</label>' +
             '<input type="text" class="form-control" id="consumable-f-note" maxlength="255"></div>' +
 
             '<div id="consumable-form-msg"></div>';
 
-        showModal(esc(I18N.consumable_action_log), html, function () {
+        showModal(record ? dialogs.edit : dialogs.record, html, function () {
             submitRecord(record);
         });
 
@@ -461,7 +563,7 @@
             .then(function (body) {
                 hideModal();
                 toast(body.message || MSG.consumable_saved);
-                load();
+                load(true);
             })
             .catch(function (body) {
                 formError(pickError(body));
@@ -474,7 +576,7 @@
                 .then(function (body) {
                     hideModal();
                     toast(body.message || MSG.consumable_deleted);
-                    load();
+                    load(true);
                 })
                 .catch(function (body) {
                     // 刪不掉的理由（會讓餘額變負）要留在畫面上給人看
@@ -512,20 +614,20 @@
     }
 
     function bindRows() {
-        document.querySelectorAll('.js-consumable-row').forEach(function (el) {
-            el.addEventListener('click', function (e) {
-                // 點到明細裡的按鈕時不要收合整列
-                if (e.target.closest('.js-consumable-detail')) { return; }
-
-                var row = state.visible[parseInt(el.dataset.idx, 10)];
-
-                if (!row) { return; }
-
-                state.expanded = isExpanded(row)
-                    ? null
-                    : { userId: row.user_id, itemName: row.item_name };
-
-                render();
+        bodyEl.querySelectorAll('.js-consumable-row').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var idx = Number(button.dataset.idx);
+                if (isNarrow() && isExpanded(state.visible[idx])) {
+                    state.expanded = null;
+                    button.setAttribute('aria-expanded', 'false');
+                    bodyEl.querySelector('.supply-panel').remove();
+                    return;
+                }
+                showSelection(idx);
+                var target = isNarrow() ? button : bodyEl.querySelector('.supply-panel');
+                if (target.getBoundingClientRect().top < 70 || target.getBoundingClientRect().top > window.innerHeight - 160) {
+                    target.scrollIntoView({ block: 'start' });
+                }
             });
         });
     }
@@ -570,7 +672,7 @@
         var div = document.createElement('div');
         div.textContent = text === undefined || text === null ? '' : text;
 
-        return div.innerHTML;
+        return div.innerHTML.replace(/"/g, '&quot;');
     }
 
     function today() {
@@ -599,7 +701,7 @@
         if (!box) { return; }
 
         box.innerHTML = message
-            ? '<div class="alert alert-danger py-2 mb-0" style="font-size:0.8125rem">' + esc(message) + '</div>'
+            ? '<div class="alert alert-danger py-2 mb-0">' + esc(message) + '</div>'
             : '';
     }
 
@@ -652,14 +754,15 @@
         if (el) { return el; }
 
         el = document.createElement('div');
-        el.className = 'modal fade';
+        el.className = 'modal fade library-modal staff-modal';
+        el.setAttribute('aria-labelledby', 'consumable-dialog-title');
         el.id = 'modal-consumable';
         el.tabIndex = -1;
         el.innerHTML =
-            '<div class="modal-dialog modal-dialog-scrollable">' +
+            '<div class="modal-dialog">' +
             '<div class="modal-content">' +
-            '<div class="modal-header"><h5 class="modal-title"></h5>' +
-            '<button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>' +
+            '<div class="modal-header"><i class="dialog-symbol" aria-hidden="true"></i><h5 class="modal-title" id="consumable-dialog-title"></h5>' +
+            '<button type="button" class="btn-close" aria-label="' + esc(dialogs.close) + '" data-bs-dismiss="modal"></button></div>' +
             '<div class="modal-body"></div>' +
             '<div class="modal-footer"></div>' +
             '</div></div>';
@@ -668,20 +771,23 @@
         return el;
     }
 
-    function showModal(title, html, onConfirm) {
+    function showModal(title, html, onConfirm, deleting) {
         var el = ensureModal();
 
-        el.querySelector('.modal-title').innerHTML = title;
+        el.classList.toggle('is-record', !!onConfirm && !deleting);
+        el.querySelector('.dialog-symbol').className = 'dialog-symbol fas ' +
+            (deleting ? 'fa-trash-alt' : (onConfirm ? 'fa-boxes' : 'fa-info-circle'));
+        el.querySelector('.modal-title').textContent = title || dialogs.message;
         el.querySelector('.modal-body').innerHTML = html;
 
         var footer = el.querySelector('.modal-footer');
         footer.innerHTML = onConfirm
             ? '<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">' +
               esc(I18N.action_cancel || 'Cancel') + '</button>' +
-              '<button type="button" class="btn btn-primary" id="consumable-modal-ok">' +
-              esc(I18N.action_save || 'OK') + '</button>'
+              '<button type="button" class="btn ' + (deleting ? 'btn-danger' : 'btn-primary') + '" id="consumable-modal-ok">' +
+              esc(deleting ? dialogs.delete : I18N.action_save) + '</button>'
             : '<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">' +
-              esc(I18N.action_cancel || 'Close') + '</button>';
+              esc(dialogs.close) + '</button>';
 
         if (onConfirm) {
             footer.querySelector('#consumable-modal-ok').addEventListener('click', onConfirm);
@@ -701,7 +807,7 @@
     }
 
     function confirmModal(text, onYes) {
-        showModal('', '<p class="mb-0">' + esc(text) + '</p><div id="consumable-form-msg" class="mt-2"></div>', onYes);
+        showModal(dialogs.confirm, '<p class="mb-0">' + esc(text) + '</p><div id="consumable-form-msg" class="mt-2"></div>', onYes, true);
     }
 
     function toast(message) {
@@ -727,6 +833,14 @@
     // ---------------------------------------------------------------
     //  啟動：切到這個分頁才載入
     // ---------------------------------------------------------------
+
+    if (roster) {
+        var updateRoster = function () {
+            getOverview().then(renderBalances).catch(balanceError);
+        };
+        document.addEventListener('staff:rendered', updateRoster);
+        if (roster.querySelector('[data-supplies]')) { updateRoster(); }
+    }
 
     var tabBtn = document.getElementById('tab-btn-consumable');
 

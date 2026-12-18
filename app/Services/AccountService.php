@@ -3,9 +3,10 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Repositories\ProjectRepository;
 use App\Repositories\UserNoticeMuteRepository;
 use App\Repositories\UserRepository;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -18,20 +19,70 @@ use Illuminate\Support\Facades\Log;
  */
 class AccountService
 {
+    private $projectRepository;
     private $userRepository;
     private $staffIgnoreService;
     private $noticeMuteRepository;
 
     public function __construct(
+        ProjectRepository $projectRepository,
         UserRepository $userRepository,
         StaffIgnoreService $staffIgnoreService,
         UserNoticeMuteRepository $noticeMuteRepository
     ) {
+        $this->projectRepository = $projectRepository;
         $this->userRepository = $userRepository;
         // 帳號的 Telegram 身分與狀態一變，「後台帳號不自動回覆」的名單要跟著變
         $this->staffIgnoreService = $staffIgnoreService;
         // 哪幾種個人版私訊被關掉（黑名單：有列＝關掉）
         $this->noticeMuteRepository = $noticeMuteRepository;
+    }
+
+    /**
+     * 人員總覽以員工清單為主，帳號操作只提供給可管理的對象。
+     *
+     * @param User $operator
+     * @param array $params 帳號、暱稱、身份、狀態及分頁選項
+     * @param bool $canViewAccount
+     * @param bool $canViewStaff
+     * @return array 人員名單、帳號操作資料或分頁結果、專案、篩選條件及檢視權限
+     */
+    public function directoryData(User $operator, array $params, $canViewAccount, $canViewStaff)
+    {
+        $data = [
+            'canViewAccount'    => $canViewAccount,
+            'canViewStaff'      => $canViewStaff,
+            'filters'           => $params,
+            'staffList'         => $canViewStaff ? $this->staffListWithDetail() : collect(),
+            'directoryAccounts' => collect(),
+            'accounts'          => new LengthAwarePaginator([], 0, (int) config('constants.PAGINATION.DEFAULT', 10)),
+            'accountStats'      => [],
+            'projects'          => collect(),
+        ];
+
+        if (!$canViewAccount) {
+            return $data;
+        }
+
+        $scope = ['exclude_id' => $operator->id];
+
+        if (!$operator->isAdmin()) {
+            $scope['min_level'] = $operator->level + 1;
+        }
+
+        $data['projects'] = $this->projectRepository->getActive();
+
+        if ($canViewStaff) {
+            // 總覽的搜尋與排序在前端完成，篩選時仍須保留每位員工的操作。
+            $data['directoryAccounts'] = $this->userRepository->directoryAccounts($scope);
+
+            return $data;
+        }
+
+        $data['accounts'] = $this->list($scope + $params);
+        $data['accountStats'] = $this->getStatusStats();
+
+        return $data;
     }
 
     /**

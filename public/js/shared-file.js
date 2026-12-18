@@ -220,7 +220,7 @@ $(function () {
             });
         });
 
-        $panel.find('.sf-files').prop('hidden', !folder);
+        $panel.find('.sf-files').prop('hidden', !folder || groups.size > 0);
         var $actions = $panel.find('.sf-actions').empty();
         if (folder) {
             renderFileActions(type, id);
@@ -267,7 +267,8 @@ $(function () {
                 if (currentFolderId(type) === folderId) { renderFiles(type, res.files || []); }
             })
             .fail(function (xhr, status) {
-                if (status === 'abort') { return; }
+                if (status === 'abort' || currentFolderId(type) !== folderId) { return; }
+                $body.closest('.sf-files').prop('hidden', false);
                 $message.text(i18n.load_failed);
                 $('<button class="btn btn-secondary ms-2">').text(i18n.retry)
                     .on('click', function () { loadFiles(type, folderId); }).appendTo($message);
@@ -277,9 +278,17 @@ $(function () {
     function renderFiles(type, files) {
         var $body = $('#' + type + '-file-body');
 
-        $('#tab-' + type + ' .sf-files .sf-count').text(files.length);
+        // 只在本層已有可見子資料夾且沒有檔案時省略檔案區。
+        var $section = $body.closest('.sf-files');
+        var foldersOnly = !files.length && $section.siblings('.sf-folders').find('.sf-open').length > 0;
+        $section.prop('hidden', foldersOnly);
+        $section.find('.sf-count').text(files.length);
+        if (foldersOnly) {
+            $body.empty();
+            return;
+        }
 
-        if (!files || files.length === 0) {
+        if (!files.length) {
             $body.html('<tr><td colspan="5" class="table-empty"><i class="fas fa-folder-open"></i>' +
                 escapeHtml(i18n.no_files) + '</td></tr>');
             return;

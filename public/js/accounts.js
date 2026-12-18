@@ -22,11 +22,26 @@ $(function () {
     var WORK_MODE_FIXED = parseInt($config.data('work-mode-fixed'), 10);
     var WORK_MODE_SHIFT = parseInt($config.data('work-mode-shift'), 10);
 
-    // 折疊文字切換
-    var $acCollapse = $('#account-search-collapse');
-    var $acToggle = $('[data-bs-target="#account-search-collapse"]');
-    $acCollapse.on('show.bs.collapse', function () { $acToggle.text(I18N.action_collapse); });
-    $acCollapse.on('hide.bs.collapse', function () { $acToggle.text(I18N.action_expand); });
+    // 共用佈景會把手機下拉選單固定在畫面中央。依觸發列與頁首之間的空間決定開啟方向。
+    var directory = document.getElementById('staff-directory');
+    if (directory) {
+        directory.addEventListener('show.bs.dropdown', function (event) {
+            var trigger = event.target.closest('.personnel-trigger');
+            if (!trigger) { return; }
+
+            var menu = trigger.closest('.personnel-menu');
+            var header = document.querySelector('.app-header');
+            var bounds = trigger.getBoundingClientRect();
+            var above = bounds.top - (header ? Math.max(0, header.getBoundingClientRect().bottom) : 0) - 12;
+            var below = window.innerHeight - bounds.bottom - 12;
+            var openUp = above > below && below < (menu.querySelectorAll('.dropdown-item').length + 1) * 44;
+
+            menu.classList.toggle('opens-up', openUp);
+            menu.style.setProperty('--menu-room', (openUp ? above : below) + 'px');
+        });
+    }
+
+    $('#bind-code-value').on('click', function () { this.select(); });
 
     function showMessage(msg) {
         $('#modal-account-message-text').text(msg);
@@ -301,7 +316,7 @@ $(function () {
      * 不知道那是什麼，對「這是不是我的裝置」毫無幫助。
      */
     function renderLoginDevice(log) {
-        return '<div style="line-height:1.6">'
+        return '<div class="login-device">'
             + '<div><strong>' + I18N.log_os + '：</strong>' + escapeHtml(log.os) + '</div>'
             + '<div><strong>' + I18N.log_browser + '：</strong>' + escapeHtml(log.browser) + '</div>'
             + '<div><strong>' + I18N.log_device + '：</strong>' + escapeHtml(log.device_type) + '</div>'
@@ -341,11 +356,11 @@ $(function () {
                          * 會讓長訊息把表格撐到橫向捲動。
                          */
                         rows += '<tr>'
-                            + '<td class="col-tight">' + log.created_at + '</td>'
-                            + '<td class="col-tight"><code>' + log.ip + '</code></td>'
+                            + '<td class="col-tight">' + escapeHtml(log.created_at) + '</td>'
+                            + '<td class="col-tight"><code>' + escapeHtml(log.ip) + '</code></td>'
                             + '<td class="col-tight text-center">' + badge + '</td>'
-                            + '<td class="col-login-device" style="font-size:0.8125rem">' + renderLoginDevice(log) + '</td>'
-                            + '<td class="col-login-reason">' + escapeHtml(log.fail_reason || '-') + '</td>'
+                            + '<td class="col-login-device">' + renderLoginDevice(log) + '</td>'
+                            + '<td class="col-login-reason' + (log.fail_reason ? '' : ' is-empty') + '">' + escapeHtml(log.fail_reason || '-') + '</td>'
                             + '</tr>';
                     }
                 }
@@ -421,7 +436,7 @@ $(function () {
             headers: { 'X-CSRF-TOKEN': csrfToken },
             success: function (body) { renderNoticeOptions(body.all, body.enabled); },
             error: function (xhr) {
-                $('#notice-options').html('<p class="text-danger mb-0">' + getErrorMsg(xhr) + '</p>');
+                $('#notice-options').html('<p class="text-danger mb-0">' + escapeHtml(getErrorMsg(xhr)) + '</p>');
             }
         });
     });

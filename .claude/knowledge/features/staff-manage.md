@@ -1,9 +1,23 @@
-# 內勤管理
+# 人員管理
 
-> 文件待補完 —— 目前只記錄名單排序與身份定義，人員/設備管理的其他細節尚未整理。
+## 人員管理彈窗（v4.53，2026-12-19）
 
-`resources/views/admin/staff-manage/index.blade.php`（內勤管理），分兩個區塊：
-人員名單與設備領用。搜尋與排序**都在前端做**，後端 `ajaxList()` 一次給完整清單。
+- 設備歸還的確認畫面與送出日期都由 `DateRange.today().from` 取得裝置本地日期，避免 UTC 換日時間不同而記到前一天。
+
+- `modals-account`、`modals-staff` 及動態消耗品彈窗共用 `library-modal staff-modal` 與 `public/css/staff-modals.css`。彈窗掛到 body，深淺色及置中均不依賴名冊的外層。長表單把送出按鈕以 form 屬性連回原表單，捲動內容時保留頁尾操作。
+- 編輯帳號按基本資料、Telegram、身份與專案、出勤模式分組。設備按件保留欄名及移除按鈕。手機的登入紀錄逐筆顯示。共用選單樣式見 `admin-library.css`，支援自訂原生選單的瀏覽器使用 base-select，其他環境沿用原生選單。
+- 名冊在姓名旁獨立標出身份，職稱及圖示搭配左側色條，按鈕有完整外框。
+
+## 人員總覽（2026-12-19）
+
+入口為 `resources/views/admin/accounts/index.blade.php`，共用樣式在 `public/css/staff-directory.css`。彈窗留在分頁之外。
+
+- 每位員工分為身份列、任職與特休、領用與餘額。桌機兩區並排，手機依序縱向排列。消耗品數量與品名成組，數字不拆行。
+- 編輯任職放在任職區。帳號列保留編輯帳號、設定權限與更多，選單分為登入與狀態、通知與綁定，強制登出獨立。可按的控制項有底色、邊框和焦點提示，身份與狀態以文字及圖示標示。
+- 有 `staff_manage.view` 時，帳號及員工資料合為人員總覽。舊的 `?tab=account` 和 `?tab=staff` 都能開啟。只有帳號檢視權限時仍使用伺服器分頁的帳號清單。僅有消耗品登記權限時照舊只開消耗品。
+- `ajax-list` 提供完整員工名單，前端依帳號、暱稱、身份、帳號狀態和年資篩選。任職狀態與帳號狀態分開。年資沿用 UserPresenter，特休顯示剩餘小時與總額，未取得額度與零小時分開呈現。
+- `AccountService::directoryData` 依權限組合頁面資料，有 `account.view` 才查詢帳號。總覽與帳號分頁透過 `AccountListCriteria` 排除本人並限制可管理階層。依 ID 將帳號狀態、Telegram 綁定及操作放入對應員工列。篩選時先 detach，保留 accounts.js 綁定的事件。任職編輯另依 `staff_manage.edit` 判斷。
+- 設備摘要只列已領用且未歸還的品名及型號，設備分頁保留完整紀錄。消耗品依使用者及品項列出餘額，詳見 [消耗品管理](consumable.md)。
 
 ## 身份（`user.level`）
 

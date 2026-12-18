@@ -1,20 +1,46 @@
 <?php
 
-/**
- * Personnel (the merged "Accounts" + "Staff Management" page)
- *
- * ⚠ Page-level copy only (title and the four tab labels). Field labels and
- * messages inside each tab still come from `account.php` / `staff_manage.php`.
- *
- * See .claude/knowledge/features/navigation-reorg.md
- */
-
 return [
+    'dialogs' => [
+        'profile' => 'Profile',
+        'access' => 'Role & projects',
+        'message' => 'Message',
+        'close' => 'Close',
+        'remove' => 'Remove',
+        'record' => 'Record supplies',
+        'edit' => 'Edit supply record',
+        'confirm' => 'Delete supply record',
+        'delete' => 'Delete',
+        'empty' => 'No projects',
+    ],
+    'directory' => [
+        'access' => 'Login & status',
+        'messaging' => 'Notifications & linking',
+        'work' => 'Employment & leave',
+        'stock' => 'Equipment & supplies',
+        'employment' => 'Employment',
+        'edit_account' => 'Edit account',
+        'leave' => 'Leave left',
+        'equipment' => 'Equipment in use',
+        'supplies' => 'Supplies left',
+        'none' => 'None issued',
+        'restricted' => 'Restricted',
+        'no_leave' => 'No allowance',
+        'status' => 'Account status',
+    ],
     'page_title' => 'Personnel',
     'subtitle'   => 'Accounts, staff records, equipment and consumables',
 
     'tab_account'    => 'Accounts',
-    'tab_staff'      => 'Staff Records',
+    'tab_staff'      => 'People',
     'tab_equipment'  => 'Equipment',
     'tab_consumable' => 'Consumables',
+
+    'access_title'      => 'Access & permissions',
+    'profile_title'     => 'Staff directory',
+    'assets_title'      => 'Equipment loans & returns',
+    'filters'           => 'Search & filters',
+    'more'              => 'More',
+    'activity'          => 'Activity',
+    'delete'            => 'Delete',
 ];

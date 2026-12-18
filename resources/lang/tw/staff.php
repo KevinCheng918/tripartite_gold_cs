@@ -1,27 +1,46 @@
 <?php
 
-/**
- * 人員管理（帳號管理 ＋ 內勤管理 合併後的那一頁）
- *
- * 需求方 2026-12-16：「帳號管理跟內勤管理我覺得太相似了，都是管人員，
- * 一般來說只要有內勤就會有帳號，我覺得這兩者可以合併」
- *
- * ⚠ 這個檔只放**頁面層級**的字（標題、四個分頁名）。分頁裡面的欄位與訊息
- * 仍然用它們原本的語系檔（`account.php`／`staff_manage.php`）——
- * 全部搬過來的話，那兩個檔裡的鍵會散成兩處。
- *
- * ⚠⚠ **「設備」沒有併進「員工資料」**：設備那一張表的每一列是**一件設備**，
- * 員工資料的每一列是**一個人** —— 不是同一張表，所以是四個分頁不是三個。
- *
- * 詳見 .claude/knowledge/features/navigation-reorg.md
- */
-
 return [
+    'dialogs' => [
+        'profile' => '基本資料',
+        'access' => '身份與專案',
+        'message' => '操作提示',
+        'close' => '關閉',
+        'remove' => '移除',
+        'record' => '登記消耗品',
+        'edit' => '編輯消耗品紀錄',
+        'confirm' => '刪除消耗品紀錄',
+        'delete' => '刪除',
+        'empty' => '尚無專案',
+    ],
+    'directory' => [
+        'access' => '登入與狀態',
+        'messaging' => '通知與綁定',
+        'work' => '任職與特休',
+        'stock' => '領用與餘額',
+        'employment' => '編輯任職',
+        'edit_account' => '編輯帳號',
+        'leave' => '特休剩餘',
+        'equipment' => '使用中設備',
+        'supplies' => '消耗品剩餘',
+        'none' => '未領用',
+        'restricted' => '無檢視權限',
+        'no_leave' => '尚無額度',
+        'status' => '帳號狀態',
+    ],
     'page_title' => '人員管理',
     'subtitle'   => '帳號、員工資料、設備與消耗品',
 
     'tab_account'    => '帳號',
-    'tab_staff'      => '員工資料',
+    'tab_staff'      => '人員總覽',
     'tab_equipment'  => '設備',
     'tab_consumable' => '消耗品',
+
+    'access_title'      => '登入狀態與權限',
+    'profile_title'     => '人員名冊',
+    'assets_title'      => '設備領用與歸還',
+    'filters'           => '搜尋與篩選',
+    'more'              => '更多',
+    'activity'          => '異動明細',
+    'delete'            => '刪除',
 ];

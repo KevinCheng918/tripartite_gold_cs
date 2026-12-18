@@ -2,12 +2,11 @@
 
 namespace App\Repositories;
 
-use App\Criteria\CriteriaInterface;
+use App\Criteria\User\AccountListCriteria;
 use App\Models\User;
 use App\Models\UserPermission;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -69,57 +68,28 @@ class UserRepository
      */
     public function paginate($filters = [], $perPage = 20)
     {
-        $query = User::query()->select(self::LIST_COLUMNS)->with('permissions');
+        return $this->accountQuery($filters)->with('permissions')->paginate($perPage);
+    }
 
-        $account = Arr::get($filters, 'account');
+    /**
+     * 人員總覽與帳號分頁共用相同的管理範圍。
+     *
+     * @param array $filters
+     * @return Collection
+     */
+    public function directoryAccounts($filters)
+    {
+        return $this->accountQuery($filters)->get();
+    }
 
-        if (filled($account)) {
-            $query->where('account', 'like', "%{$account}%");
-        }
-
-        $nickname = Arr::get($filters, 'nickname');
-
-        if (filled($nickname)) {
-            $query->where('nickname', 'like', "%{$nickname}%");
-        }
-
-        /*
-         * ⚠ `status` 與 `level` **一定要用 `filled()` 判斷，不能用 `empty()`
-         * 或真值判斷**：兩者的合法值都包含 **0**（`status` 的停用、`level` 的
-         * 管理者）。`empty(0)` 是 true，會讓「只看管理者」「只看停用帳號」
-         * 這兩個篩選**安靜地變成不篩選**，列出全部人。
-         *
-         * `filled(0)` 在 Laravel 是 true —— `blank()` 對 `is_numeric` 一律
-         * 回 false，數字永遠不算空。
-         */
-        $status = Arr::get($filters, 'status');
-
-        if (filled($status)) {
-            $query->where('status', (int) $status);
-        }
-
-        $level = Arr::get($filters, 'level');
-
-        if (filled($level)) {
-            $query->where('level', (int) $level);
-        }
-
-        $excludeId = Arr::get($filters, 'exclude_id');
-
-        if (filled($excludeId)) {
-            $query->where('id', '!=', (int) $excludeId);
-        }
-
-        /*
-         * ⚠ `min_level` 是「操作者只能看比自己低階的人」，由
-         * `AccountController` 傳 `$operator->level + 1` ——
-         * 管理者（0）不會帶這個條件，所以這裡不必處理 0。
-         */
-        $minLevel = Arr::get($filters, 'min_level');
-
-        if (filled($minLevel)) {
-            $query->where('level', '>=', (int) $minLevel);
-        }
+    /**
+     * @param array $filters
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
+    private function accountQuery($filters)
+    {
+        $criteria = new AccountListCriteria($filters);
+        $query = $criteria->apply(User::query()->select(self::LIST_COLUMNS));
 
         /*
          * ⚠ **先照階層排**（需求方 2026-10-30）：階層小的在前（管理者 0 →
@@ -131,7 +101,7 @@ class UserRepository
          * 第二順位換成 nickname 的話，新建的帳號會掉到名字排序的中間，
          * 開完帳號的人要自己找。
          */
-        return $query->orderBy('level')->orderByDesc('id')->paginate($perPage);
+        return $query->orderBy('level')->orderByDesc('id');
     }
 
     /**

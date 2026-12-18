@@ -16,6 +16,13 @@ $(function () {
         return;
     }
 
+    // 展開選單時，Escape 只關閉選項，避免同時關掉正在編輯的彈窗。
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || !CSS.supports('selector(select:open)')) { return; }
+
+        if (event.target.closest('.staff-modal select:open')) { event.stopPropagation(); }
+    }, true);
+
     var csrfToken = $('meta[name="csrf-token"]').attr('content');
 
     /*
@@ -25,13 +32,37 @@ $(function () {
      * 一個一個列成 data 屬性只會變成另一種散落。
      */
     var I18N = JSON.parse($config.attr('data-i18n'));
+    var dialogs = JSON.parse($config.attr('data-dialogs'));
+    var labels = JSON.parse($config.attr('data-directory'));
+    var accountTools = {};
+    $('[data-account-tools]').each(function () {
+        accountTools[this.dataset.accountTools] = this;
+    });
     var canEdit = $config.data('can-edit') === 1;
+    var levelIcons = JSON.parse($config.attr('data-level-icons'));
     var levelMap = JSON.parse($config.attr('data-level-map'));
-    var levelColorMap = { 0: 'bg-danger', 1: 'bg-dark', 2: 'bg-primary', 3: 'bg-info', 4: 'bg-secondary' };
+
+    // 同一份資料同時用於文字與按鈕屬性，保留原始值供搜尋與編輯。
+    function escapeValue(value) {
+        if (value === null || value === undefined) { return ''; }
+
+        return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function roleLabel(level) {
+        return '<span class="personnel-role role-' + Number(level) + '"><span class="visually-hidden">' +
+            I18N.field_level + ' </span><i aria-hidden="true" class="fas fa-' + (levelIcons[level] || 'user') + '"></i>' + escapeValue(levelMap[level]) + '</span>';
+    }
+
+    function detail(label, value) {
+        return '<div><dt>' + label + '</dt><dd>' + (value || '—') + '</dd></div>';
+    }
+
     /**
      * 人員列表的「本年度特休」那一格
      *
-     * ⚠ **「還沒有特休」與「有特休但用完了」要分得開**：前者該寫「—」，
+     * ⚠ **「還沒有特休」與「有特休但用完了」要分得開**：前者該寫「尚無額度」，
      * 後者該寫「剩 0」。都印 0 的話，主管會以為新人把特休請光了。
      * 判準是 `period_start` 是不是 null（後端刻意不把它夾成 0）。
      *
@@ -39,13 +70,14 @@ $(function () {
      * @returns {string}
      */
     function annualLeaveCell(q) {
-        if (!q || !q.period_start) { return '<span class="text-muted">—</span>'; }
+        if (!q || !q.period_start) { return '<small>' + labels.no_leave + '</small>'; }
 
-        return '<span class="cell-stack__main">' + q.remaining_hours + ' / ' + q.available_hours + ' ' + I18N.unit_hours + '</span>'
-            + '<div class="cell-stack__sub">' + q.entitled_days + ' ' + I18N.unit_days + '</div>';
+        var meter = q.available_hours > 0 ? '<progress aria-hidden="true" value="' +
+            Math.max(0, q.remaining_hours) + '" max="' + Number(q.available_hours) + '"></progress>' : '';
+        return '<strong>' + escapeValue(q.remaining_hours) + ' ' + I18N.unit_hours + '</strong>' + meter +
+            '<small>' + I18N.total + ' ' + escapeValue(q.available_hours) + ' ' + I18N.unit_hours + ' · ' +
+            escapeValue(q.entitled_days) + ' ' + I18N.unit_days + '</small>';
     }
-
-    function levelBadge(lv) { return '<span class="badge ' + (levelColorMap[lv] || 'bg-secondary') + '">' + (levelMap[lv] || '-') + '</span>'; }
 
     function showMsg(msg) {
         $('#modal-staff-msg-text').text(msg);
@@ -62,10 +94,11 @@ $(function () {
                 staffData = body.data || body;
                 renderStaffStats(staffData);
                 renderEqStats(staffData);
-                renderStaffTable(staffData);
                 renderStaffCards(staffData);
-                renderEqTable(staffData);
                 renderEqCards(staffData);
+            },
+            error: function () {
+                $('#staff-card-list, #eq-card-list').text(I18N.msg.action_failed);
             }
         });
     }
@@ -79,35 +112,29 @@ $(function () {
         var total = list.length;
         var byLevel = {};
         list.forEach(function (s) { byLevel[s.level] = (byLevel[s.level] || 0) + 1; });
+        $('#staff-search-status option[value!=""]').each(function () {
+            var status = this.value;
+            var count = list.filter(function (s) { return String(s.status) === status; }).length;
+            this.dataset.label = this.dataset.label || this.textContent;
+            this.textContent = this.dataset.label + ' (' + count + ')';
+        });
         var onJob = list.filter(function (s) { return !s.resigned_at; }).length;
         var resigned = total - onJob;
 
-        // 身份卡片
-        var levelItems = '';
-        Object.keys(levelMap).forEach(function (lv) {
-            levelItems += '<div class="flex-fill text-center"><div class="mb-1">' + levelBadge(parseInt(lv, 10)) + '</div><div class="stat-card__value">' + (byLevel[lv] || 0) + '</div></div>';
-        });
+        var levels = Object.keys(levelMap).map(function (level) {
+            return metric(levelMap[level], byLevel[level] || 0);
+        }).join('');
+        $('#staff-stats').html(totalMetric(total, I18N.unit_person) +
+            metric(I18N.status_on_job, onJob) + metric(I18N.status_resigned, resigned) +
+            '<div class="personnel-levels">' + levels + '</div>');
+    }
 
-        var html = '<div class="col"><div class="card shadow-sm">';
-        html += '<div class="card-header py-2 d-flex justify-content-center stat-card-header"><strong class="stat-card__title"><i class="fas fa-users me-2 text-gold"></i>' + I18N.field_level + '</strong></div>';
-        html += '<div class="card-body py-2"><div class="d-flex flex-wrap">' + levelItems + '</div></div>';
-        html += '</div></div>';
+    function metric(label, count) {
+        return '<span>' + label + ' <b>' + count + '</b></span>';
+    }
 
-        // 狀態卡片
-        html += '<div class="col"><div class="card shadow-sm">';
-        html += '<div class="card-header py-2 d-flex justify-content-center stat-card-header"><strong class="stat-card__title"><i class="fas fa-toggle-on me-2 text-success"></i>' + I18N.field_status + '</strong></div>';
-        html += '<div class="card-body py-2"><div class="d-flex flex-wrap text-center">';
-        html += '<div class="flex-fill"><div class="mb-1"><span class="badge bg-success">' + I18N.status_on_job + '</span></div><div class="stat-card__value">' + onJob + '</div></div>';
-        html += '<div class="flex-fill"><div class="mb-1"><span class="badge bg-secondary">' + I18N.status_resigned + '</span></div><div class="stat-card__value">' + resigned + '</div></div>';
-        html += '</div></div></div></div>';
-
-        // 總計
-        html += '<div class="col-auto d-flex"><div class="card shadow-sm d-flex justify-content-center stat-card--narrow">';
-        html += '<div class="card-header py-2 d-flex justify-content-center stat-card-header"><strong class="stat-card__title"><i class="fas fa-chart-bar me-2 text-info"></i>' + I18N.total + '</strong></div>';
-        html += '<div class="card-body py-2 text-center"><div class="stat-card__value">' + total + '</div><small class="text-muted">' + I18N.unit_person + '</small></div>';
-        html += '</div></div>';
-
-        $('#staff-stats').html(html);
+    function totalMetric(count, unit) {
+        return '<strong>' + I18N.total + ' <b>' + count + '</b> ' + unit + '</strong>';
     }
 
     // 設備統計
@@ -123,20 +150,8 @@ $(function () {
             });
         });
 
-        var html = '<div class="col"><div class="card shadow-sm">';
-        html += '<div class="card-header py-2 d-flex justify-content-center stat-card-header"><strong class="stat-card__title"><i class="fas fa-laptop me-2 text-info"></i>' + I18N.eq_status + '</strong></div>';
-        html += '<div class="card-body py-2"><div class="d-flex flex-wrap text-center">';
-        html += '<div class="flex-fill"><div class="mb-1"><span class="badge bg-success">' + I18N.eq_in_use + '</span></div><div class="stat-card__value">' + inUse + '</div></div>';
-        html += '<div class="flex-fill"><div class="mb-1"><span class="badge bg-secondary">' + I18N.eq_returned + '</span></div><div class="stat-card__value">' + returned + '</div></div>';
-        html += '<div class="flex-fill"><div class="mb-1"><span class="badge bg-warning text-dark">' + I18N.eq_not_received + '</span></div><div class="stat-card__value">' + notReceived + '</div></div>';
-        html += '</div></div></div></div>';
-
-        html += '<div class="col-auto d-flex"><div class="card shadow-sm d-flex justify-content-center stat-card--narrow">';
-        html += '<div class="card-header py-2 d-flex justify-content-center stat-card-header"><strong class="stat-card__title"><i class="fas fa-chart-bar me-2 text-info"></i>' + I18N.total + '</strong></div>';
-        html += '<div class="card-body py-2 text-center"><div class="stat-card__value">' + total + '</div><small class="text-muted">' + I18N.unit_item + '</small></div>';
-        html += '</div></div>';
-
-        $('#eq-stats').html(html);
+        $('#eq-stats').html(totalMetric(total, I18N.unit_item) + metric(I18N.eq_in_use, inUse) +
+            metric(I18N.eq_returned, returned) + metric(I18N.eq_not_received, notReceived));
     }
 
     function calcTenureMonths(hiredAt) {
@@ -208,12 +223,14 @@ $(function () {
         var acct = ($('#staff-search-account').val() || '').toLowerCase();
         var name = ($('#staff-search-name').val() || '').toLowerCase();
         var level = $('#staff-search-level').val();
+        var status = $('#staff-search-status').val();
         var tenureOp = $('#staff-search-tenure-op').val();
         var tenureYears = parseInt($('#staff-search-tenure-years').val(), 10) || 0;
         var tenureMonths = parseInt($('#staff-search-tenure-months').val(), 10) || 0;
         var tenureThreshold = tenureYears * 12 + tenureMonths;
 
         var filtered = list.filter(function (s) {
+            if (status && String(s.status) !== status) return false;
             if (acct && (s.account || '').toLowerCase().indexOf(acct) === -1) return false;
             if (name && (s.nickname || '').toLowerCase().indexOf(name) === -1) return false;
             if (level && s.level !== parseInt(level, 10)) return false;
@@ -240,56 +257,70 @@ $(function () {
         return filtered;
     }
 
-    function renderStaffTable(list) {
-        list = filterStaffData(list);
-        var $tbody = $('#staff-table-body');
-        if (!list.length) { $tbody.html('<tr><td colspan="8" class="table-empty"><i class="fas fa-user-slash"></i>' + I18N.no_data + '</td></tr>'); return; }
-        var html = '';
-        list.forEach(function (s, idx) {
-            html += '<tr>';
-            html += '<td class="col-idx">' + (idx + 1) + '</td>';
-            html += '<td>' + s.account + '</td>';
-            html += '<td><span class="cell-stack__main">' + s.nickname + '</span></td>';
-            html += '<td>' + levelBadge(s.level) + '</td>';
-            html += '<td class="col-tight">' + (s.hired_at || '<span class="text-muted">' + I18N.not_set + '</span>') + '</td>';
-            html += '<td class="col-tight">' + (s.resigned_at ? s.resigned_at : '<span class="badge bg-success">' + I18N.status_on_job_now + '</span>') + '</td>';
-            html += '<td class="col-tight">' + (s.tenure || '-') + '</td>';
-            html += '<td class="col-tight">' + annualLeaveCell(s.annual_leave) + '</td>';
-            if (canEdit) {
-                html += '<td class="col-actions"><div class="row-actions"><button class="btn btn-sm btn-outline-secondary btn-icon btn-transition js-staff-edit" data-id="' + s.id + '" data-nickname="' + s.nickname + '" data-hired="' + (s.hired_at || '') + '" data-resigned="' + (s.resigned_at || '') + '"><i class="fas fa-edit btn-icon-wrapper"></i>' + I18N.action_edit + '</button></div></td>';
-            }
-            html += '</tr>';
+    function equipmentSummary(items) {
+        var devices = (items || []).filter(function (item) {
+            return item.received_at && !item.returned_at;
         });
-        $tbody.html(html);
-        bindStaffEdit();
+
+        if (!devices.length) { return '<small>' + labels.none + '</small>'; }
+
+        return devices.map(function (item) {
+            return '<div>' + escapeValue(item.name || I18N.field_equipment) +
+                (item.model ? '<small>' + escapeValue(item.model) + '</small>' : '') + '</div>';
+        }).join('');
     }
 
+    /** @param {Object[]} list 員工名單，含任職日期及年度特休 */
     function renderStaffCards(list) {
-        list = filterStaffData(list);
-        var $c = $('#staff-card-list');
-        if (!list.length) { $c.html('<p class="text-muted text-center py-4">' + I18N.no_data + '</p>'); return; }
-        var html = '';
-        list.forEach(function (s) {
-            html += '<div class="card mb-2 shadow-sm"><div class="card-body py-3">';
-            html += '<div class="data-card__head mb-2"><div><div class="cell-stack__main">' + s.nickname + '</div><div class="cell-stack__sub">' + s.account + '</div></div>';
-            if (canEdit) {
-                html += '<button class="btn btn-sm btn-outline-secondary btn-icon btn-transition js-staff-edit" data-id="' + s.id + '" data-nickname="' + s.nickname + '" data-hired="' + (s.hired_at || '') + '" data-resigned="' + (s.resigned_at || '') + '"><i class="fas fa-edit btn-icon-wrapper"></i>' + I18N.action_edit + '</button>';
+        var $list = $('#staff-card-list');
+        // 篩選時保留帳號操作原有的事件與資料，依使用者 ID 放回對應列。
+        $list.find('[data-account-tools]').detach();
+        var html = filterStaffData(list).map(function (s) {
+            var name = escapeValue(s.nickname || s.account);
+            var initial = Array.from(s.nickname || s.account || '')[0] || '';
+            var account = s.nickname && s.nickname !== s.account ? '<small>' + escapeValue(s.account) + '</small>' : '';
+            var edit = canEdit ? '<button class="personnel-link js-staff-edit" data-id="' + s.id +
+                '" data-nickname="' + name + '" data-hired="' + escapeValue(s.hired_at) +
+                '" data-resigned="' + escapeValue(s.resigned_at) + '"><i class="fas fa-user-edit"></i>' +
+                labels.employment + '</button>' : '';
+            var state = s.resigned_at ? '<span class="personnel-state is-off">' + I18N.status_resigned + '</span>' :
+                '<span class="personnel-state">' + I18N.status_on_job_now + '</span>';
+            var dates = '<small>' + I18N.field_hired_at + ' ' + escapeValue(s.hired_at || I18N.not_set) + '</small>';
+            if (s.resigned_at) {
+                dates += '<small>' + I18N.field_resigned_at + ' ' + escapeValue(s.resigned_at) + '</small>';
             }
-            html += '</div>';
-            html += '<div class="data-card__row"><span>' + I18N.field_hired_at + '</span><span>' + (s.hired_at || I18N.not_set) + '</span></div>';
-            html += '<div class="data-card__row"><span>' + I18N.field_resigned_at + '</span><span>' + (s.resigned_at || '<span class="badge bg-success">' + I18N.status_on_job_now + '</span>') + '</span></div>';
-            html += '<div class="data-card__row"><span>' + I18N.field_tenure + '</span><span>' + (s.tenure || '-') + '</span></div>';
-            html += '</div></div>';
+
+            return '<article class="personnel-profile" data-person="' + Number(s.id) + '">' +
+                '<div class="personnel-name"><span class="personnel-avatar" aria-hidden="true">' +
+                escapeValue(initial.toUpperCase()) + '</span><div class="roster-id"><strong>' + name + '</strong>' +
+                account + '</div>' + roleLabel(s.level) + state + '</div>' +
+                '<div class="roster-sections"><section class="roster-work"><h3><i class="fas fa-briefcase"></i>' +
+                labels.work + edit + '</h3><dl>' +
+                detail(I18N.field_tenure, escapeValue(s.tenure || '—') + dates) +
+                detail(labels.leave, annualLeaveCell(s.annual_leave)) + '</dl></section>' +
+                '<section class="roster-stock"><h3><i class="fas fa-box-open"></i>' + labels.stock + '</h3><dl>' +
+                detail(labels.equipment, equipmentSummary(s.equipments)) +
+                detail(labels.supplies, '<div data-supplies="' + Number(s.id) + '">' + I18N.loading + '</div>') +
+                '</dl></section></div></article>';
+        }).join('');
+
+        $list.html(html || '<p class="personnel-empty">' + I18N.no_data + '</p>');
+        $list.find('[data-person]').each(function () {
+            var tools = accountTools[this.dataset.person];
+
+            if (!tools) { return; }
+
+            this.appendChild(tools);
         });
-        $c.html(html);
         bindStaffEdit();
+        document.dispatchEvent(new CustomEvent('staff:rendered'));
     }
 
     function bindStaffEdit() {
         $('.js-staff-edit').off('click').on('click', function () {
             var $btn = $(this);
             $('#staff-edit-id').val($btn.data('id'));
-            $('#staff-edit-title').text(I18N.action_edit + ' - ' + $btn.data('nickname'));
+            $('#staff-edit-title').text(labels.employment + ' · ' + $btn.data('nickname'));
             var hired = $btn.data('hired') || '';
             $('#staff-hired-at').val(hired);
             $('#staff-resigned-at').val($btn.data('resigned') || '');
@@ -360,9 +391,10 @@ $(function () {
     }
 
     function eqStatusBadge(eq) {
-        if (eq.returned_at) return '<span class="badge bg-secondary">' + I18N.eq_returned + '</span>';
-        if (eq.received_at) return '<span class="badge bg-success">' + I18N.eq_in_use + '</span>';
-        return '<span class="badge bg-warning text-dark">' + I18N.eq_not_received + '</span>';
+        if (eq.returned_at) { return '<span class="personnel-state is-off">' + I18N.eq_returned + '</span>'; }
+        if (eq.received_at) { return '<span class="personnel-state">' + I18N.eq_in_use + '</span>'; }
+
+        return '<span class="personnel-state is-pending">' + I18N.eq_not_received + '</span>';
     }
 
     function calcEqDurationMonths(receivedAt, returnedAt) {
@@ -422,79 +454,38 @@ $(function () {
         return result;
     }
 
-    function renderEqTable(list) {
-        var filtered = filterEqData(list);
-        var $tbody = $('#eq-table-body');
-        var colCount = canEdit ? 10 : 9;
+    // 編輯仍開啟持有人的整份清單，歸還則使用原始設備索引。
+    function equipmentActions(item) {
+        if (!canEdit) { return ''; }
 
-        if (!filtered.length) { $tbody.html('<tr><td colspan="' + colCount + '" class="table-empty"><i class="fas fa-laptop"></i>' + I18N.no_equipment + '</td></tr>'); return; }
+        var owner = ' data-user-id="' + item.user.id + '" data-user-name="' + escapeValue(item.user.nickname) + '"';
+        var edit = '<button class="personnel-link js-eq-edit"' + owner +
+            '><i class="fas fa-pen"></i>' + I18N.action_edit + '</button>';
+        if (!item.eq.received_at || item.eq.returned_at) { return edit; }
 
-        var html = '';
-        filtered.forEach(function (item, idx) {
-            var eq = item.eq;
-            html += '<tr>';
-            html += '<td class="col-idx">' + (idx + 1) + '</td>';
-            html += '<td><span class="cell-stack__main">' + item.user.nickname + '</span></td>';
-            html += '<td>' + (eq.name || '-') + '</td>';
-            html += '<td>' + (eq.model || '-') + '</td>';
-            html += '<td>' + (eq.serial || '-') + '</td>';
-            html += '<td class="col-tight">' + (eq.received_at || '-') + '</td>';
-            html += '<td class="col-tight">' + (eq.returned_at || '-') + '</td>';
-            html += '<td class="col-tight">' + calcEqDuration(eq.received_at, eq.returned_at) + '</td>';
-            html += '<td>' + eqStatusBadge(eq) + '</td>';
-            if (canEdit) {
-                /*
-                 * ⚠ 「編輯」每一列都有，「歸還」只有在用中的才有（需求方
-                 * 2026-11-01：設備管理的操作要有一個編輯）。
-                 *
-                 * 編輯開的是既有的 `modal-eq-edit` —— 那支 modal 與送出邏輯
-                 * 本來就寫好了，只是**從來沒有任何按鈕打得開它**。
-                 *
-                 * ⚠ 它編的是**那個人的整份設備清單**不是單一台：後端
-                 * `ajax-update` 收的是整個 `equipments` 陣列（欄位存在
-                 * `user.equipments` JSON 裡，沒有獨立的設備資料表）。
-                 */
-                html += '<td class="col-actions"><div class="row-actions">';
-                html += '<button class="btn btn-sm btn-outline-secondary btn-icon btn-transition js-eq-edit" data-user-id="' + item.user.id + '" data-user-name="' + item.user.nickname + '"><i class="fas fa-edit btn-icon-wrapper"></i>' + I18N.action_edit + '</button>';
-                if (eq.received_at && !eq.returned_at) {
-                    html += '<button class="btn btn-sm btn-outline-secondary btn-icon btn-transition js-eq-return" data-user-id="' + item.user.id + '" data-eq-idx="' + item.eqIdx + '" data-eq-name="' + (item.eq.name || I18N.field_equipment) + '" data-user-name="' + item.user.nickname + '"><i class="fas fa-undo btn-icon-wrapper"></i>' + I18N.action_return + '</button>';
-                }
-                html += '</div></td>';
-            }
-            html += '</tr>';
-        });
-        $tbody.html(html);
-        bindEqReturn();
+        return edit + '<button class="personnel-link js-eq-return"' + owner +
+            ' data-eq-idx="' + item.eqIdx + '" data-eq-name="' + escapeValue(item.eq.name || I18N.field_equipment) +
+            '"><i class="fas fa-undo"></i>' + I18N.action_return + '</button>';
     }
 
+    /** @param {Object[]} list 員工及各自的設備領用紀錄 */
     function renderEqCards(list) {
-        var filtered = filterEqData(list);
-        var $c = $('#eq-card-list');
-
-        if (!filtered.length) { $c.html('<p class="text-muted text-center py-4">' + I18N.no_equipment + '</p>'); return; }
-
-        var html = '';
-        filtered.forEach(function (item) {
+        var html = filterEqData(list).map(function (item) {
             var eq = item.eq;
-            html += '<div class="card mb-2 shadow-sm"><div class="card-body py-3">';
-            html += '<div class="data-card__head mb-2"><span class="cell-stack__main">' + item.user.nickname + '</span>' + eqStatusBadge(eq) + '</div>';
-            html += '<div class="data-card__row"><span>' + I18N.field_equipment + '</span><span>' + (eq.name || '-') + '</span></div>';
-            html += '<div class="data-card__row"><span>' + I18N.field_model + '</span><span>' + (eq.model || '-') + '</span></div>';
-            html += '<div class="data-card__row"><span>' + I18N.field_serial + '</span><span>' + (eq.serial || '-') + '</span></div>';
-            if (eq.received_at) html += '<div class="data-card__row"><span>' + I18N.field_received + '</span><span>' + eq.received_at + '</span></div>';
-            if (eq.returned_at) html += '<div class="data-card__row"><span>' + I18N.field_returned + '</span><span>' + eq.returned_at + '</span></div>';
-            var dur = calcEqDuration(eq.received_at, eq.returned_at);
-            if (dur) html += '<div class="data-card__row"><span>' + I18N.field_duration_short + '</span><span>' + dur + '</span></div>';
-            if (canEdit && eq.received_at && !eq.returned_at) {
-                // 手機卡片跟桌機表格要有一樣的操作，不然同一件事在小螢幕上做不到
-                html += '<div class="row-actions mt-2">';
-                html += '<button class="btn btn-sm btn-outline-secondary btn-icon btn-transition js-eq-edit" data-user-id="' + item.user.id + '" data-user-name="' + item.user.nickname + '"><i class="fas fa-edit btn-icon-wrapper"></i>' + I18N.action_edit + '</button>';
-                html += '<button class="btn btn-sm btn-outline-secondary btn-icon btn-transition js-eq-return" data-user-id="' + item.user.id + '" data-eq-idx="' + item.eqIdx + '"><i class="fas fa-undo btn-icon-wrapper"></i>' + I18N.action_return + '</button>';
-                html += '</div>';
-            }
-            html += '</div></div>';
-        });
-        $c.html(html);
+            var owner = item.user;
+            var account = owner.account !== owner.nickname ? '<small>' + escapeValue(owner.account) + '</small>' : '';
+            return '<article class="personnel-asset"><div class="personnel-device">' +
+                '<i class="fas fa-barcode"></i>' +
+                '<strong>' + escapeValue(eq.name || I18N.field_equipment) + '</strong>' + eqStatusBadge(eq) +
+                '<small>' + I18N.field_model + ' · ' + escapeValue(eq.model || '—') + '</small>' +
+                '<small>' + I18N.field_serial + ' · ' + escapeValue(eq.serial || '—') + '</small></div><dl>' +
+                detail(I18N.field_holder, escapeValue(owner.nickname) + account) +
+                detail(I18N.field_received_at, escapeValue(eq.received_at)) +
+                detail(I18N.field_returned_at, escapeValue(eq.returned_at)) +
+                detail(I18N.field_duration, calcEqDuration(eq.received_at, eq.returned_at)) +
+                '</dl><div class="personnel-actions">' + equipmentActions(item) + '</div></article>';
+        }).join('');
+        $('#eq-card-list').html(html || '<p class="personnel-empty">' + I18N.no_equipment + '</p>');
         bindEqReturn();
     }
 
@@ -513,12 +504,12 @@ $(function () {
 
             var confirmHtml = '<p><strong>' + I18N.return_confirm + '</strong></p>';
             confirmHtml += '<table class="table table-sm text-start mt-2"><tbody>';
-            confirmHtml += '<tr><th style="width:80px">' + I18N.field_staff + '</th><td>' + userName + '</td></tr>';
-            confirmHtml += '<tr><th>' + I18N.field_equipment + '</th><td>' + eqName + '</td></tr>';
-            if (eq.model) confirmHtml += '<tr><th>' + I18N.field_model + '</th><td>' + eq.model + '</td></tr>';
-            if (eq.serial) confirmHtml += '<tr><th>' + I18N.field_serial + '</th><td>' + eq.serial + '</td></tr>';
-            if (eq.received_at) confirmHtml += '<tr><th>' + I18N.field_received_at + '</th><td>' + eq.received_at + '</td></tr>';
-            confirmHtml += '<tr><th>' + I18N.return_date + '</th><td><strong>' + new Date().toISOString().substring(0, 10) + '</strong>（' + I18N.today + '）</td></tr>';
+            confirmHtml += '<tr><th>' + I18N.field_staff + '</th><td>' + escapeValue(userName) + '</td></tr>';
+            confirmHtml += '<tr><th>' + I18N.field_equipment + '</th><td>' + escapeValue(eqName) + '</td></tr>';
+            if (eq.model) confirmHtml += '<tr><th>' + I18N.field_model + '</th><td>' + escapeValue(eq.model) + '</td></tr>';
+            if (eq.serial) confirmHtml += '<tr><th>' + I18N.field_serial + '</th><td>' + escapeValue(eq.serial) + '</td></tr>';
+            if (eq.received_at) confirmHtml += '<tr><th>' + I18N.field_received_at + '</th><td>' + escapeValue(eq.received_at) + '</td></tr>';
+            confirmHtml += '<tr><th>' + I18N.return_date + '</th><td><strong>' + window.DateRange.today().from + '</strong>（' + I18N.today + '）</td></tr>';
             var dur = calcEqDuration(eq.received_at, null);
             if (dur) confirmHtml += '<tr><th>' + I18N.field_duration + '</th><td>' + dur + '</td></tr>';
             confirmHtml += '</tbody></table>';
@@ -538,7 +529,7 @@ $(function () {
         if (!target) { $btn.prop('disabled', false); return; }
         var eqs = JSON.parse(JSON.stringify(target.equipments || []));
         if (eqs[eqIdx]) {
-            eqs[eqIdx].returned_at = new Date().toISOString().substring(0, 10);
+            eqs[eqIdx].returned_at = window.DateRange.today().from;
         }
 
         $.ajax({
@@ -589,23 +580,26 @@ $(function () {
     function renderEquipments(list) {
         var $c = $('#staff-equipments-list');
         $c.empty();
-        if (!list.length) { $c.html('<p class="text-muted mb-0" style="font-size:0.875rem">' + I18N.no_equipment_yet + '</p>'); return; }
+        if (!list.length) { $c.html('<p class="text-muted mb-0">' + I18N.no_equipment_yet + '</p>'); return; }
         list.forEach(function (eq, idx) {
             var duration = calcEqDuration(eq.received_at, eq.returned_at);
-            var html = '<div class="border rounded p-2 mb-2 position-relative js-eq-item">';
-            html += '<button type="button" class="btn-close position-absolute top-0 end-0 m-1 js-remove-eq" data-idx="' + idx + '" style="font-size:0.5rem"></button>';
-            html += '<div class="row g-2 mb-1">';
-            html += '<div class="col-md-4"><input type="text" class="form-control form-control-sm js-eq-name" placeholder="' + I18N.field_eq_name + '" value="' + (eq.name || '').replace(/"/g, '&quot;') + '"></div>';
-            html += '<div class="col-md-4"><input type="text" class="form-control form-control-sm js-eq-model" placeholder="' + I18N.field_model + '" value="' + (eq.model || '').replace(/"/g, '&quot;') + '"></div>';
-            html += '<div class="col-md-4"><input type="text" class="form-control form-control-sm js-eq-serial" placeholder="' + I18N.field_serial + '" value="' + (eq.serial || '').replace(/"/g, '&quot;') + '"></div>';
-            html += '</div>';
-            html += '<div class="row g-2">';
-            html += '<div class="col-md-4"><label style="font-size:0.75rem" class="text-muted">' + I18N.field_received_at + '</label><input type="date" class="form-control form-control-sm js-eq-received-at" value="' + (eq.received_at || '') + '"></div>';
-            html += '<div class="col-md-4"><label style="font-size:0.75rem" class="text-muted">' + I18N.field_returned_at + '</label><input type="date" class="form-control form-control-sm js-eq-returned-at" value="' + (eq.returned_at || '') + '"></div>';
-            html += '<div class="col-md-4 d-flex align-items-end"><span class="text-muted" style="font-size:0.8125rem;padding-bottom:0.375rem">' + duration + '</span></div>';
-            html += '</div></div>';
+            var html = '<section class="js-eq-item dialog-item">' +
+                '<div class="dialog-item-heading"><strong>' + I18N.field_equipment + ' ' + (idx + 1) + '</strong>' +
+                '<small>' + escapeValue(duration) + '</small>' +
+                '<button type="button" class="btn js-remove-eq" data-idx="' + idx + '">' +
+                '<i class="fas fa-trash-alt"></i> ' + dialogs.remove + '</button></div>' +
+                equipmentField('name', I18N.field_eq_name, eq.name, 'text') +
+                equipmentField('model', I18N.field_model, eq.model, 'text') +
+                equipmentField('serial', I18N.field_serial, eq.serial, 'text') +
+                equipmentField('received-at', I18N.field_received_at, eq.received_at, 'date') +
+                equipmentField('returned-at', I18N.field_returned_at, eq.returned_at, 'date') + '</section>';
             $c.append(html);
         });
+    }
+
+    function equipmentField(key, label, value, type) {
+        return '<label class="form-label">' + escapeValue(label) + '<input type="' + type +
+            '" class="form-control js-eq-' + key + '" value="' + escapeValue(value) + '"></label>';
     }
 
     $('#btn-staff-add-eq').on('click', function () {
@@ -616,8 +610,11 @@ $(function () {
 
     $(document).on('click', '.js-remove-eq', function () {
         var cur = getEqData();
-        cur.splice(parseInt($(this).data('idx'), 10), 1);
+        var index = parseInt($(this).data('idx'), 10);
+        cur.splice(index, 1);
         renderEquipments(cur);
+        var next = $('.js-eq-name').get(Math.min(index, cur.length - 1));
+        (next || document.getElementById('btn-staff-add-eq')).focus();
     });
 
     function getEqData() {
@@ -688,35 +685,24 @@ $(function () {
     });
 
     // 人員搜尋
-    $('#btn-staff-search').on('click', function () { renderStaffTable(staffData); renderStaffCards(staffData); });
+    $('#btn-staff-search').on('click', function () { renderStaffCards(staffData); });
     $('#btn-staff-reset').on('click', function () {
         $('#staff-search-account, #staff-search-name, #staff-search-tenure-years, #staff-search-tenure-months').val('');
-        $('#staff-search-level, #staff-search-tenure-op').val('');
+        $('#staff-search-status, #staff-search-level, #staff-search-tenure-op').val('');
         resetSortSelect('#staff-sort');
-        renderStaffTable(staffData); renderStaffCards(staffData);
+        renderStaffCards(staffData);
     });
-    var $staffCollapse = $('#staff-search-collapse');
-    var $staffToggle = $('#staff-collapse-toggle');
-    $staffCollapse.on('show.bs.collapse', function () { $staffToggle.text(I18N.action_collapse); });
-    $staffCollapse.on('hide.bs.collapse', function () { $staffToggle.text(I18N.action_expand); });
-
-    // 折疊切換
-    var $eqCollapse = $('#eq-search-collapse');
-    var $eqToggle = $('#eq-collapse-toggle');
-    $eqCollapse.on('show.bs.collapse', function () { $eqToggle.text(I18N.action_collapse); });
-    $eqCollapse.on('hide.bs.collapse', function () { $eqToggle.text(I18N.action_expand); });
-
     // 搜尋與重置
-    $('#btn-eq-search').on('click', function () { renderEqTable(staffData); renderEqCards(staffData); });
+    $('#btn-eq-search').on('click', function () { renderEqCards(staffData); });
     $('#btn-eq-reset').on('click', function () {
         $('#eq-search-account, #eq-search-name, #eq-search-eq, #eq-search-serial, #eq-search-duration-years, #eq-search-duration-months').val('');
         $('#eq-search-duration-op, #eq-search-status').val('');
         resetSortSelect('#eq-sort');
-        renderEqTable(staffData); renderEqCards(staffData);
+        renderEqCards(staffData);
     });
     // 切到設備 Tab 時刷新
     $('button[data-bs-target="#tab-equipment"]').on('shown.bs.tab', function () {
-        renderEqTable(staffData); renderEqCards(staffData);
+        renderEqCards(staffData);
     });
 
     /*
@@ -724,6 +710,15 @@ $(function () {
      * DOM 根本不存在，而 ajax-list 也會回 403。整套不要啟動。
      */
     if ($config.data('can-view-staff') === 1) {
+        var params = new URLSearchParams(window.location.search);
+        var fields = { account: 'account', nickname: 'name', status: 'status', level: 'level' };
+        Object.keys(fields).forEach(function (key) {
+            if (!params.get(key)) { return; }
+
+            $('#staff-search-' + fields[key]).val(params.get(key));
+            $('#staff-search-collapse').addClass('show');
+            $('[aria-controls="staff-search-collapse"]').attr('aria-expanded', 'true');
+        });
         loadList();
     }
 });
