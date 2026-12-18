@@ -58,202 +58,131 @@
          data-can-assign-owner="{{ Auth::user()->hasPermission('project.assign_owner') ? '1' : '0' }}">
 
     <div class="pr-bar">
-        <span><i class="fas fa-layer-group me-2"></i>{{ trans('project.nav_label') }} <strong id="project-total">{{ $projects->count() }}</strong></span>
+        <span><i class="fas fa-layer-group me-2"></i>{{ trans('project.nav_label') }} <strong id="project-total" aria-live="polite">{{ $projects->count() }}</strong></span>
         @if(Auth::user()->hasPermission('project.edit'))
             <button class="btn btn-primary btn-sm" id="btn-add-project"><i class="fas fa-plus me-1"></i>{{ trans('project.project_add') }}</button>
         @endif
     </div>
-    {{-- 專案 Tabs --}}
+
     @if($projects->isEmpty())
-        <div class="text-center text-muted py-5"><i class="fas fa-inbox fa-3x mb-3 d-block"></i>{{ trans('project.empty') }}</div>
+        <div class="text-center text-muted py-5">{{ trans('project.empty') }}</div>
     @else
-        <ul class="nav pr-tabs mb-3" role="tablist">
-            @foreach($projects as $idx => $project)
-            <li class="nav-item" role="presentation">
-                <button class="nav-link{{ $idx === 0 ? ' active' : '' }}" data-bs-toggle="tab" data-bs-target="#project-tab-{{ $project->id }}" type="button" role="tab">
-                    <i class="fas fa-folder me-1"></i>{{ $project->name }}
-                    @if($project->status !== 1)
-                        <span class="badge bg-secondary ms-1">{{ trans('project.regulation_disabled') }}</span>
-                    @endif
-                </button>
-            </li>
-            @endforeach
-        </ul>
-        <div class="tab-content">
-            @foreach($projects as $idx => $project)
-            <div class="tab-pane fade{{ $idx === 0 ? ' show active' : '' }}" id="project-tab-{{ $project->id }}" role="tabpanel">
+        <div class="pr-directory">
+            <div class="pr-tools">
+                <label class="pr-search">
+                    <i class="fas fa-search" aria-hidden="true"></i>
+                    <input type="search" id="pr-search" placeholder="{{ trans('project.search') }}" aria-label="{{ trans('project.search') }}">
+                </label>
+                <div class="pr-filters" role="group" aria-label="{{ trans('project.regulation_status') }}">
+                    <button type="button" value="all" aria-pressed="true">{{ trans('project.all') }}</button>
+                    <button type="button" value="1" aria-pressed="false">{{ trans('project.regulation_active') }}</button>
+                    <button type="button" value="0" aria-pressed="false">{{ trans('project.regulation_disabled') }}</button>
+                </div>
+            </div>
+            <div class="pr-columns" aria-hidden="true">
+                <span>{{ trans('project.name') }}</span>
+                <span>{{ trans('project.owner_label') }}</span>
+                <span>{{ trans('project.regulation_section') }}</span>
+                <span>{{ trans('project.regulation_status') }}</span>
+            </div>
+            @foreach($projects as $project)
                 @php($ownerIssue = $project->owner_issue)
-                <section class="pr-summary">
-                    <div class="pr-cover">
-                        <div class="pr-heading">
-                            <h2>{{ $project->name }}</h2>
+                @php($items = $regulations[$project->id] ?? collect())
+                <details id="pr-{{ $project->id }}" class="pr-project" data-status="{{ $project->status }}">
+                    <summary>
+                        <span class="pr-name"><i class="fas fa-folder" aria-hidden="true"></i>{{ $project->name }}</span>
+                        <span class="pr-owner">
+                            <small>{{ trans('project.owner_label') }}</small>
+                            @if(filled($project->owner))
+                                <span>{{ $project->owner->nickname }}</span>
+                                @if(filled($ownerIssue))
+                                    <i class="fas fa-exclamation-triangle text-danger" title="{{ trans("project.owner_issue_{$ownerIssue}") }}"></i>
+                                @endif
+                            @else
+                                <strong>{{ trans('project.owner_unassigned') }}</strong>
+                            @endif
+                        </span>
+                        <span class="pr-count"><small>{{ trans('project.regulation_section') }}</small><b>{{ $items->count() }}</b></span>
+                        <span class="pr-status">
                             @if($project->status === 1)
                                 <span class="badge bg-success">{{ trans('project.regulation_active') }}</span>
                             @else
                                 <span class="badge bg-secondary">{{ trans('project.regulation_disabled') }}</span>
                             @endif
-                        </div>
-                        @if(Auth::user()->hasPermission('project.edit'))
-                            <button class="btn btn-sm btn-outline-secondary js-edit-project"
-                                data-id="{{ $project->id }}"
-                                data-name="{{ $project->name }}"
-                                data-desc="{{ $project->description }}"
-                                data-status="{{ $project->status }}"
-                                data-owner="{{ $project->owner_id }}"
-                                data-owner-name="{{ filled($project->owner) ? $project->owner->nickname : '' }}"
-                                data-issue="{{ filled($ownerIssue) ? trans("project.owner_issue_{$ownerIssue}") : '' }}">
-                                <i class="fas fa-edit me-1"></i>{{ trans('project.regulation_edit') }}
-                            </button>
+                        </span>
+                        <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                    </summary>
+                    <details class="pr-info" @if(filled($ownerIssue)) open @endif>
+                        <summary>{{ trans('project.settings') }}</summary>
+                        @if(filled($ownerIssue))
+                            <p class="text-danger">{{ trans("project.owner_issue_{$ownerIssue}") }}</p>
                         @endif
-                    </div>
-                    <div class="pr-body">
-                        <div class="pr-owner">
-                            <i class="fas fa-user-tie" aria-hidden="true"></i>
-                            <div>
-                                <small>{{ trans('project.owner_label') }}</small>
-                                @if(filled($project->owner))
-                                    <strong>{{ $project->owner->nickname }}</strong>
-                                    @if(filled($ownerIssue))
-                                        {{-- ⚠ 三種原因要分開講：離職／停用要換人，沒參與是去帳號管理補勾 --}}
-                                        <span class="text-danger d-block">
-                                            <i class="fas fa-exclamation-triangle me-1"></i>{{ trans("project.owner_issue_{$ownerIssue}") }}
-                                        </span>
-                                    @endif
-                                @else
-                                    {{-- ⚠ 用橘色 badge 不要用「-」：「-」看起來像沒這個欄位 --}}
-                                    <span class="badge bg-warning text-dark">{{ trans('project.owner_unassigned') }}</span>
+                        <div class="pr-intro">
+                            <p class="pr-description">{{ $project->description ?: trans('project.no_description') }}</p>
+                            <div class="pr-actions">
+                                @if(Auth::user()->hasPermission('project.edit'))
+                                    <button class="btn btn-sm btn-outline-secondary js-edit-project"
+                                        data-id="{{ $project->id }}"
+                                        data-name="{{ $project->name }}"
+                                        data-desc="{{ $project->description }}"
+                                        data-status="{{ $project->status }}"
+                                        data-owner="{{ $project->owner_id }}"
+                                        data-owner-name="{{ filled($project->owner) ? $project->owner->nickname : '' }}"
+                                        data-issue="{{ filled($ownerIssue) ? trans("project.owner_issue_{$ownerIssue}") : '' }}">
+                                        <i class="fas fa-edit me-1"></i>{{ trans('project.project_edit') }}
+                                    </button>
+                                @endif
+                                @if(Auth::user()->hasPermission('project.assign_owner'))
+                                    <button class="btn btn-outline-secondary btn-sm js-owner-change"
+                                        data-project="{{ $project->id }}"
+                                        data-owner="{{ $project->owner_id }}"
+                                        data-owner-name="{{ filled($project->owner) ? $project->owner->nickname : '' }}"
+                                        data-issue="{{ filled($ownerIssue) ? trans("project.owner_issue_{$ownerIssue}") : '' }}">{{ trans('project.owner_change_title') }}</button>
                                 @endif
                             </div>
-                            @if(Auth::user()->hasPermission('project.assign_owner'))
-                                <button class="btn btn-link btn-sm p-0 ms-2 align-baseline js-owner-change"
-                                    data-project="{{ $project->id }}"
-                                    data-owner="{{ $project->owner_id }}"
-                                    data-owner-name="{{ filled($project->owner) ? $project->owner->nickname : '' }}"
-                                    data-issue="{{ filled($ownerIssue) ? trans("project.owner_issue_{$ownerIssue}") : '' }}">{{ trans('project.owner_change') }}</button>
-                            @endif
                         </div>
-                        <p class="pr-description">{{ $project->description ?: trans('project.no_description') }}</p>
-                    </div>
-                    <dl class="pr-facts">
-                        <div><dt>{{ trans('project.creator') }}</dt><dd>{{ filled($project->creator) ? $project->creator->nickname : '-' }}</dd></div>
-                        <div><dt>{{ trans('project.created') }}</dt><dd>{{ $project->created_at ? $project->created_at->format('Y-m-d H:i') : '-' }}</dd></div>
-                        <div><dt>{{ trans('project.updated') }}</dt><dd>{{ $project->updated_at ? $project->updated_at->format('Y-m-d H:i') : '-' }}</dd></div>
-                    </dl>
-                </section>
-                {{-- ============ 系統規章（需求方 2026-10-30）============ --}}
-                {{-- ⚠ 一個專案可以有多份。內容不在這裡顯示（可能上萬字），
-                     點「看內容」才去撈 --}}
-                <div class="pr-rules">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="card-title mb-0">
-                                <i class="fas fa-book me-1"></i>{{ trans('project.regulation_section') }}
-                            </h5>
+                        <dl class="pr-facts">
+                            <div><dt>{{ trans('project.creator') }}</dt><dd>{{ filled($project->creator) ? $project->creator->nickname : '-' }}</dd></div>
+                            <div><dt>{{ trans('project.created') }}</dt><dd>{{ $project->created_at ? $project->created_at->format('Y-m-d H:i') : '-' }}</dd></div>
+                            <div><dt>{{ trans('project.updated') }}</dt><dd>{{ $project->updated_at ? $project->updated_at->format('Y-m-d H:i') : '-' }}</dd></div>
+                        </dl>
+                    </details>
+                    <section class="pr-rules">
+                        <div class="pr-rule-tools">
+                            @if($items->isNotEmpty())
+                                <input type="search" class="pr-rule-search form-control" placeholder="{{ trans('project.find_title') }}" aria-label="{{ trans('project.find_title') }}">
+                            @else
+                                <span>{{ trans('project.regulation_empty') }}</span>
+                            @endif
                             @if(Auth::user()->hasPermission('project.edit'))
-                            <button class="btn btn-sm btn-primary js-regulation-add" data-project="{{ $project->id }}">
-                                <i class="fas fa-plus me-1"></i>{{ trans('project.regulation_add') }}
-                            </button>
+                                <button class="btn btn-sm btn-primary js-regulation-add" data-project="{{ $project->id }}">
+                                    <i class="fas fa-plus me-1"></i>{{ trans('project.regulation_add') }}
+                                </button>
                             @endif
                         </div>
-
-                        @php($items = $regulations[$project->id] ?? collect())
-
-                        @if($items->isEmpty())
-                            <p class="text-muted mb-0">{{ trans('project.regulation_empty') }}</p>
-                        @else
-                            <div class="table-responsive">
-                                <table class="pr-table">
-                                    <thead class="visually-hidden">
-                                        <tr>
-                                            <th>{{ trans('project.regulation_title') }}</th>
-                                            <th>{{ trans('project.regulation_status') }}</th>
-                                            <th>{{ trans('project.regulation_updated_by') }}</th>
-                                            <th class="text-end">{{ trans('station.field_action') }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach($items as $item)
-                                        <tr>
-                                            <td>{{ $item->title }}</td>
-                                            <td>
-                                                @if($item->isActive())
-                                                    <span class="badge bg-success">{{ trans('project.regulation_active') }}</span>
-                                                @else
-                                                    {{-- ⚠ 停用的要標出來：小幫手取不到，但後台還看得到 --}}
-                                                    <span class="badge bg-secondary">{{ trans('project.regulation_disabled') }}</span>
-                                                @endif
-                                            </td>
-                                            <td>
-                                                <small class="text-muted">
-                                                    {{ $item->updater ? $item->updater->nickname : '-' }}
-                                                    @if($item->updated_at)
-                                                        <div>{{ $item->updated_at->format('Y-m-d H:i') }}</div>
-                                                    @endif
-                                                </small>
-                                            </td>
-                                            {{--
-                                                列操作照全站的 `.row-actions` 慣例寫
-                                                （見 features/admin-table-layout.md）。
-                                                第一版沒照慣例，踩到三件已經有定論的事：
-
-                                                ⚠ **沒有 `.row-actions` 外框 → 深色模式整個沒套用**。
-                                                custom.css 的淺／深兩套按鈕樣式都掛在
-                                                `.row-actions` 底下，不包就只拿得到 Bootstrap 預設。
-
-                                                ⚠ **刪除不可以用 `btn-outline-danger`**：custom.css
-                                                只替 `outline-secondary` 補齊了淺／深兩種模式的 hover，
-                                                換色系的 outline 變體在淺色模式滑過去不會變色、
-                                                深色模式則完全沒有規則。危險動作改成
-                                                **把圖示染成 `text-danger`**（帳號管理的「解除綁定」同一個寫法）。
-
-                                                ⚠ **不可以只有圖示**：2026-10-10 需求方退過
-                                                「純圖示鈕 + title」那一版 ——「每個按鈕旁邊還是要有說明，
-                                                不能隱藏」。所以每顆都帶文字。
-
-                                                ⚠ `role="group"` 與 `aria-label` 每段都要：
-                                                視覺上的分段對讀螢幕的人不存在。
-                                            --}}
-                                            <td class="text-end">
-                                                <div class="row-actions">
-                                                    <div class="btn-group btn-group-sm" role="group" aria-label="{{ trans('common.row_actions.view') }}">
-                                                        {{-- ⚠ `data-title` 是給 modal **先開起來**用的：內容要去撈
-                                                             （列表刻意沒帶 `content`），但標題這裡就有 ——
-                                                             先把標題擺上去，使用者按下去就看得到視窗 --}}
-                                                        <button class="btn btn-outline-secondary btn-icon btn-transition js-regulation-view" data-id="{{ $item->id }}" data-title="{{ $item->title }}">
-                                                            <i class="fas fa-eye btn-icon-wrapper"></i>{{ trans('project.regulation_view') }}
-                                                        </button>
-                                                    </div>
-                                                    @if(Auth::user()->hasPermission('project.edit'))
-                                                    <div class="btn-group btn-group-sm" role="group" aria-label="{{ trans('common.row_actions.manage') }}">
-                                                        {{-- ⚠ 除了 `content` 以外的欄位列表都有 —— 全部帶上來，
-                                                             modal 就能立刻開並填好，只有內容那一格在等 --}}
-                                                        <button class="btn btn-outline-secondary btn-icon btn-transition js-regulation-edit"
-                                                            data-id="{{ $item->id }}"
-                                                            data-title="{{ $item->title }}"
-                                                            data-project="{{ $item->project_id }}"
-                                                            data-status="{{ $item->status }}"
-                                                            data-sort="{{ $item->sort }}">
-                                                            <i class="fas fa-edit btn-icon-wrapper"></i>{{ trans('project.regulation_edit') }}
-                                                        </button>
-                                                    </div>
-                                                    <div class="btn-group btn-group-sm" role="group" aria-label="{{ trans('common.row_actions.danger') }}">
-                                                        <button class="btn btn-outline-secondary btn-icon btn-transition js-regulation-delete" data-id="{{ $item->id }}" data-title="{{ $item->title }}">
-                                                            <i class="fas fa-trash btn-icon-wrapper text-danger"></i>{{ trans('project.regulation_delete') }}
-                                                        </button>
-                                                    </div>
-                                                    @endif
-                                                </div>
-                                            </td>
-                                        </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        @endif
-                    </div>
-                </div>
-            </div>
+                        <div class="pr-index">
+                            @foreach($items as $item)
+                                <article class="pr-rule" id="rule-{{ $item->id }}" data-project="{{ $project->id }}" data-id="{{ $item->id }}">
+                                    <button type="button" class="js-regulation-view">
+                                        <strong>{{ $item->title }}</strong>
+                                        @if(!$item->isActive())
+                                            <span class="pr-disabled">{{ trans('project.regulation_disabled') }}</span>
+                                        @endif
+                                        <small>{{ trans('project.regulation_updated_by') }} · {{ $item->updater ? $item->updater->nickname : '-' }}　{{ $item->updated_at ? $item->updated_at->format('Y-m-d H:i') : '' }}</small>
+                                    </button>
+                                    @if(Auth::user()->hasPermission('project.edit'))
+                                        <div class="row-actions">
+                                            <button type="button" class="js-regulation-edit">{{ trans('project.regulation_edit') }}</button>
+                                        </div>
+                                    @endif
+                                </article>
+                            @endforeach
+                        </div>
+                        <p class="pr-none" hidden>{{ trans('project.no_rule') }}</p>
+                    </section>
+                </details>
             @endforeach
+            <p class="pr-empty" role="status" hidden>{{ trans('project.no_match') }}</p>
         </div>
     @endif
 
@@ -262,10 +191,20 @@
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="modal-regulation-title">{{ trans('project.regulation_add') }}</h5>
+                    <div class="pr-context">
+                        <small id="pr-current-project"></small>
+                        <h5 class="modal-title" id="modal-regulation-title">{{ trans('project.regulation_add') }}</h5>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
+                <div class="pr-find">
+                    <input type="search" class="form-control" id="pr-find" placeholder="{{ trans('project.find_text') }}" aria-label="{{ trans('project.find_text') }}">
+                    <output id="pr-found"></output>
+                    <button type="button" data-step="-1" aria-label="{{ trans('project.previous') }}"><i class="fas fa-chevron-up"></i></button>
+                    <button type="button" data-step="1" aria-label="{{ trans('project.next') }}"><i class="fas fa-chevron-down"></i></button>
+                </div>
                 <div class="modal-body">
+                    <div id="pr-reader" hidden></div>
                     <form id="form-regulation">
                         <input type="hidden" id="regulation-id">
                         <input type="hidden" id="regulation-project-id">
@@ -298,24 +237,14 @@
                     </form>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ trans('project.cancel') }}</button>
-                    <button type="button" class="btn btn-primary" id="btn-regulation-save">{{ trans('project.save') }}</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- 看規章內容 Modal（唯讀） --}}
-    <div class="modal fade library-modal" id="modal-regulation-view" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="modal-regulation-view-title"></h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    {{-- ⚠ 用 pre-wrap 保留換行 —— 規章是條列式的，壓成一段就看不懂了 --}}
-                    <div id="modal-regulation-view-body"></div>
+                    @if(Auth::user()->hasPermission('project.edit'))
+                        <button type="button" class="btn text-danger me-auto js-regulation-delete">{{ trans('project.regulation_delete') }}</button>
+                        <button type="button" class="btn btn-primary" id="pr-start-edit">{{ trans('project.regulation_edit') }}</button>
+                    @endif
+                    <button type="button" class="btn btn-secondary" id="pr-cancel" data-bs-dismiss="modal">{{ trans('project.cancel') }}</button>
+                    @if(Auth::user()->hasPermission('project.edit'))
+                        <button type="button" class="btn btn-primary" id="btn-regulation-save">{{ trans('project.save') }}</button>
+                    @endif
                 </div>
             </div>
         </div>

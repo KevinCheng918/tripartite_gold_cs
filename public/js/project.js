@@ -20,6 +20,72 @@ $(function () {
     var ownerAssignable = JSON.parse(root.dataset.ownerAssignable || '[]');
     var canAssignOwner = root.dataset.canAssignOwner === '1';
 
+    // 僅搜尋已授權的列表資料。全域標題命中時直接展開符合的列。
+    var projects = Array.prototype.map.call(root.querySelectorAll('.pr-project'), function (element) {
+        var terms = $(element).find('.pr-name, .pr-owner > span, .pr-owner > strong').text();
+        var rules = Array.prototype.map.call(element.querySelectorAll('.pr-rule'), function (row) {
+            return { row: row, title: row.querySelector('strong').textContent.toLowerCase() };
+        });
+
+        return { element: element, text: terms.toLowerCase(), rules: rules, searching: false };
+    });
+
+    function filterDirectory() {
+        var query = ($('#pr-search').val() || '').trim().toLowerCase();
+        var status = $('.pr-filters [aria-pressed="true"]').val();
+        var visible = 0;
+        projects.forEach(function (project) {
+            var element = project.element;
+            var match = project.text.indexOf(query) !== -1;
+            var local = element.querySelector('.pr-rule-search');
+            var keyword = local ? local.value.trim().toLowerCase() : '';
+            var count = 0;
+            var globalMatch = match;
+            project.rules.forEach(function (rule) {
+                var titleMatch = match || rule.title.indexOf(query) !== -1;
+                globalMatch = globalMatch || titleMatch;
+                rule.row.hidden = !titleMatch || rule.title.indexOf(keyword) === -1;
+                if (!rule.row.hidden) { count++; }
+            });
+            element.hidden = (status !== 'all' && element.dataset.status !== status) || !globalMatch;
+            if (!element.hidden) { visible++; }
+            if (query && !project.searching) { project.wasOpen = element.open; }
+            if (!query && project.searching) { element.open = project.wasOpen; }
+            if (query && !element.hidden && !match) { element.open = true; }
+            project.searching = !!query;
+            element.querySelector('.pr-count b').textContent = count === project.rules.length
+                ? count : count + ' / ' + project.rules.length;
+            element.querySelector('.pr-none').hidden = !project.rules.length || count > 0;
+        });
+        $('#project-total').text(visible === projects.length ? visible : visible + ' / ' + projects.length);
+        $('.pr-empty').prop('hidden', visible > 0);
+    }
+
+    $('#pr-search').on('input', function () {
+        $('.pr-rule-search').val('');
+        filterDirectory();
+    });
+    $('.pr-rule-search').on('input', filterDirectory);
+    $('.pr-filters button').on('click', function () {
+        $(this).attr('aria-pressed', 'true').siblings().attr('aria-pressed', 'false');
+        filterDirectory();
+    });
+
+    // 儲存後只保留規章 ID，不將內容寫入瀏覽器儲存空間。
+    function restoreRule() {
+        var id;
+        try {
+            id = sessionStorage.getItem('project.savedRule');
+            sessionStorage.removeItem('project.savedRule');
+        } catch (error) { return; }
+        var row = document.getElementById('rule-' + id);
+        if (!row) { return; }
+        row.closest('.pr-project').open = true;
+        row.querySelector('.js-regulation-view').focus({ preventScroll: true });
+        row.scrollIntoView({ block: 'center' });
+    }
+    restoreRule();
+
     function showMsg(msg) {
         $('#modal-project-msg-text').text(msg);
         showBsModal('modal-project-msg');
@@ -272,96 +338,141 @@ $(function () {
     //  系統規章（掛在每個專案底下，需求方 2026-10-30）
     // ===============================================================
 
-    $(document).on('click', '.js-regulation-add', function () {
-        $('#modal-regulation-title').text(i18n.regulation_add);
-        $('#regulation-id').val('');
-        $('#regulation-project-id').val($(this).data('project'));
-        $('#regulation-title').val('');
-        $('#regulation-content').val('').prop('disabled', false);
-        $('#regulation-status').val('1');
-        $('#regulation-sort').val('0');
-        $('#btn-regulation-save').prop('disabled', false);
-        showBsModal('modal-regulation');
-    });
+    var $dialog = $('#modal-regulation');
+    var $content = $('#regulation-content');
+    var $reader = $('#pr-reader');
+    var $find = $('#pr-find');
+    var pendingRead;
+    var editing = false;
+    var hits = [];
+    var position = 0;
 
-    /**
-     * 撈一份規章的完整內容
-     *
-     * ⚠ 列表那一份刻意沒帶 `content`（規章可能上萬字，一次輸出十幾份
-     * 會把頁面撐爆），所以檢視與編輯都得多一趟。
-     *
-     * @param {number|string} id
-     * @param {Function} onDone  成功時拿到 regulation 物件
-     * @param {Function} onFail  失敗時收尾（通常是把已經開著的視窗關掉）
-     */
-    function fetchRegulation(id, onDone, onFail) {
-        $.ajax({
-            url: '/admin/project/ajax-regulation/' + id,
-            method: 'GET',
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            success: function (body) { onDone(body.regulation); },
-            error: function (xhr) {
-                if (onFail) { onFail(); }
-                showMsg(errorMsg(xhr));
-            }
-        });
+    function setEditor(enabled) {
+        editing = enabled;
+        $('#form-regulation, #pr-cancel, #btn-regulation-save').prop('hidden', !enabled);
+        $('#pr-start-edit, .js-regulation-delete').prop('hidden', enabled);
+        $reader.prop('hidden', enabled);
+        $('#modal-regulation-title').text(enabled
+            ? ($('#regulation-id').val() ? i18n.regulation_edit : i18n.regulation_add)
+            : $('#regulation-title').val());
     }
 
-    /*
-     * ⚠ 檢視與編輯都是**先把視窗開起來，再把內容填進去**。
-     *
-     * 原本是「等 API 回來才 showBsModal」—— 按下按鈕後畫面會整整卡一拍
-     * 什麼都不動，使用者不知道自己按到了沒，常常連按好幾次。
-     * 標題、狀態、排序列表本來就有，先擺上去；只有內容那一格在等。
-     */
-    $(document).on('click', '.js-regulation-view', function () {
-        var $btn = $(this);
+    // 用等寬的副本量測換行後的座標，避免改動 textarea 的內容或復原紀錄。
+    function selectMatch(hit) {
+        var field = $content[0];
+        var mirror = field.cloneNode(false);
+        mirror.removeAttribute('id');
+        mirror.classList.add('pr-measure');
+        mirror.style.width = field.offsetWidth + 'px';
+        mirror.value = field.value.slice(0, hit.start);
+        field.parentNode.appendChild(mirror);
+        var top = mirror.scrollHeight;
+        mirror.remove();
+        field.setSelectionRange(hit.start, hit.end);
+        field.scrollTop = Math.max(0, top - field.clientHeight / 2);
+        field.scrollIntoView({ block: 'nearest' });
+    }
 
-        $('#modal-regulation-view-title').text($btn.data('title') || '');
-        $('#modal-regulation-view-body').text(i18n.loading);
-        showBsModal('modal-regulation-view');
+    function showMatch() {
+        var hit = hits[position];
+        $('#pr-found').text($find.val() ? (hit ? position + 1 : 0) + ' / ' + hits.length : '');
+        $('.pr-find button').prop('disabled', !hits.length);
+        if (editing) {
+            if (hit) { selectMatch(hit); }
+            return;
+        }
 
-        fetchRegulation($btn.data('id'), function (regulation) {
-            $('#modal-regulation-view-title').text(regulation.title);
-            // ⚠ 用 text() 不是 html()：規章是使用者輸入的，塞進 HTML 會變成 XSS
-            $('#modal-regulation-view-body').text(regulation.content || '');
-        }, function () {
-            hideBsModal(document.getElementById('modal-regulation-view'));
-        });
+        var text = $content.val();
+        if (!hit) { $reader.text(text); return; }
+        var mark = document.createElement('mark');
+        mark.textContent = text.slice(hit.start, hit.end);
+        $reader.empty().append(document.createTextNode(text.slice(0, hit.start)), mark,
+            document.createTextNode(text.slice(hit.end)));
+        mark.scrollIntoView({ block: 'center' });
+    }
+
+    function findMatches() {
+        var query = $find.val();
+        var text = $content.val();
+        hits = [];
+        position = 0;
+        if (query) {
+            var pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+            var match;
+            while ((match = pattern.exec(text))) {
+                hits.push({ start: match.index, end: pattern.lastIndex });
+            }
+        }
+        showMatch();
+    }
+
+    $find.on('input', findMatches).on('keydown', function (e) {
+        if (e.key !== 'Enter' || e.originalEvent.isComposing) { return; }
+        e.preventDefault();
+        $('.pr-find button[data-step="' + (e.shiftKey ? -1 : 1) + '"]').trigger('click');
+    });
+    $('.pr-find button').on('click', function () {
+        if (!hits.length) { return; }
+        position = (position + Number(this.dataset.step) + hits.length) % hits.length;
+        showMatch();
+        if (editing) { $content.trigger('focus'); }
+    });
+    $content.on('input', function () {
+        if ($find.val()) { $find.val(''); findMatches(); }
+    });
+    $('#pr-start-edit').on('click', function () {
+        setEditor(true);
+        $content.trigger('focus');
+        showMatch();
     });
 
-    $(document).on('click', '.js-regulation-edit', function () {
-        var $btn = $(this);
-        var $content = $('#regulation-content');
-        var $save = $('#btn-regulation-save');
+    $dialog.on('hide.bs.modal', function () {
+        if (pendingRead) { pendingRead.abort(); }
+    });
 
-        $('#modal-regulation-title').text(i18n.regulation_edit);
-        $('#regulation-id').val($btn.data('id'));
-        $('#regulation-project-id').val($btn.data('project'));
-        $('#regulation-title').val($btn.data('title'));
-        $('#regulation-status').val(String($btn.data('status')));
-        $('#regulation-sort').val($btn.data('sort'));
-
-        /*
-         * ⚠ 內容還沒到之前要 `disabled`，而且儲存鈕也要關掉：
-         * 不關的話使用者可以在空白的框裡打字然後按儲存 ——
-         * 那會把整份規章覆蓋成他剛打的那幾個字。
-         */
-        $content.val('').attr('placeholder', i18n.loading).prop('disabled', true);
-        $save.prop('disabled', true);
+    $(document).on('click', '.js-regulation-view, .js-regulation-edit, .js-regulation-add', function () {
+        var $row = $(this).closest('.pr-rule');
+        var id = $row.data('id');
+        var project = $(this).closest('.pr-project');
+        var edit = !this.classList.contains('js-regulation-view');
+        $('#pr-current-project').text(project.find('.pr-name').text());
+        $('#regulation-id').val(id || '');
+        $('#regulation-project-id').val($row.data('project') || $(this).data('project'));
+        $('#regulation-title').val($row.find('strong').text());
+        $('#regulation-status').val('1');
+        $('#regulation-sort').val('0');
+        $content.val('');
+        $find.val('');
+        setEditor(edit);
+        findMatches();
+        $dialog.find('.modal-body').scrollTop(0);
+        $('#form-regulation :input, #btn-regulation-save, #pr-start-edit, .js-regulation-delete, #pr-find').prop('disabled', !!id);
+        $dialog.one('shown.bs.modal', function () {
+            $dialog.find('.modal-body').scrollTop(0);
+        });
         showBsModal('modal-regulation');
+        if (!id) { return; }
 
-        fetchRegulation($btn.data('id'), function (regulation) {
-            $content.val(regulation.content || '').removeAttr('placeholder').prop('disabled', false);
-            $save.prop('disabled', false);
-            // 撈回來的才是權威值 —— 萬一列表是舊的（別人剛改過）就以這份為準
-            $('#regulation-title').val(regulation.title);
-            $('#regulation-status').val(String(regulation.status));
-            $('#regulation-sort').val(regulation.sort);
-        }, function () {
-            $content.removeAttr('placeholder').prop('disabled', false);
-            $save.prop('disabled', false);
-            hideBsModal(document.getElementById('modal-regulation'));
+        $reader.text(i18n.loading);
+        $('#modal-regulation-title').text(i18n.loading);
+        pendingRead = $.ajax({
+            url: '/admin/project/ajax-regulation/' + id,
+            headers: { 'X-CSRF-TOKEN': csrfToken },
+            success: function (body) {
+                var rule = body.regulation;
+                $content.val(rule.content || '');
+                $('#regulation-title').val(rule.title);
+                $('#regulation-status').val(String(rule.status));
+                $('#regulation-sort').val(rule.sort);
+                $('#form-regulation :input, #btn-regulation-save, #pr-start-edit, .js-regulation-delete, #pr-find').prop('disabled', false);
+                setEditor(edit);
+                findMatches();
+            },
+            error: function (xhr, status) {
+                if (status === 'abort') { return; }
+                hideBsModal($dialog[0]);
+                showMsg(errorMsg(xhr));
+            }
         });
     });
 
@@ -392,6 +503,9 @@ $(function () {
             contentType: 'application/json',
             data: JSON.stringify(data),
             success: function (body) {
+                try {
+                    sessionStorage.setItem('project.savedRule', body.regulation.id);
+                } catch (error) { /* 無法使用儲存空間時仍需重載 */ }
                 closeThenReload('modal-regulation', body.message || i18n.saved);
                 $btn.prop('disabled', false);
             },
@@ -409,11 +523,10 @@ $(function () {
      * 直接回 false，刪除會安靜地不發生。做法照 task-board 既有的確認視窗。
      */
     $(document).on('click', '.js-regulation-delete', function () {
-        var $btn = $(this);
-        $('#regulation-delete-id').val($btn.data('id'));
-        // 一個專案可以有好幾份規章，把標題顯示出來才知道自己要刪的是哪一份
-        $('#regulation-delete-title').text($btn.data('title') || '');
-        showBsModal('modal-regulation-delete');
+        $('#regulation-delete-id').val($('#regulation-id').val());
+        $('#regulation-delete-title').text($('#pr-current-project').text() + ' / ' + $('#regulation-title').val());
+        $dialog.one('hidden.bs.modal', function () { showBsModal('modal-regulation-delete'); });
+        hideBsModal($dialog[0]);
     });
 
     $('#btn-regulation-delete-ok').on('click', function () {

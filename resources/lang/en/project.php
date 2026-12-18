@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'settings'         => 'Project details and settings',
+    'find_title'       => 'Filter rule titles',
+    'no_rule'          => 'No matching rules',
+    'find_text'        => 'Find in this rule',
+    'previous'         => 'Previous match',
+    'next'             => 'Next match',
+    'search'           => 'Project, owner or rule',
+    'all'              => 'All',
+    'no_match'         => 'No matching projects',
     'subtitle'         => 'Manage projects, owners and regulations',
     'name'             => 'Project name',
     'description'      => 'Description',

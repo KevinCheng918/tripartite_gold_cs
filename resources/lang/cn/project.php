@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'settings'         => '项目说明与管理',
+    'find_title'       => '筛选本项目规章标题',
+    'no_rule'          => '找不到匹配的规章',
+    'find_text'        => '搜索本规章正文',
+    'previous'         => '上一处',
+    'next'             => '下一处',
+    'search'           => '搜索项目、负责人或规章标题',
+    'all'              => '全部',
+    'no_match'         => '没有符合条件的项目',
     'subtitle'         => '管理项目、负责人和系统规章',
     'name'             => '项目名称',
     'description'      => '说明',

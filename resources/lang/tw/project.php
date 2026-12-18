@@ -8,6 +8,15 @@
  */
 
 return [
+    'settings'         => '專案說明與管理',
+    'find_title'       => '篩選本專案規章標題',
+    'no_rule'          => '找不到符合的規章',
+    'find_text'        => '搜尋這份規章內文',
+    'previous'         => '上一處',
+    'next'             => '下一處',
+    'search'           => '搜尋專案、負責人或規章標題',
+    'all'              => '全部',
+    'no_match'         => '沒有符合條件的專案',
     'subtitle'         => '管理專案、負責人與系統規章',
     'name'             => '專案名稱',
     'description'      => '說明',
