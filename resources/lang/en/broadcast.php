@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'expand_content'      => 'Read more',
+    'collapse_content'    => 'Show less',
+    'project_count'       => ':count',
     'compose_hint'        => 'Write your Telegram announcement…',
     'select_results'      => 'Select all results',
     'hidden_count'        => ':count selected outside these results',

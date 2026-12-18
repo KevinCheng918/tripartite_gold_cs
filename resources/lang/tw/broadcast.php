@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'expand_content'      => '展開全文',
+    'collapse_content'    => '收合全文',
+    'project_count'       => ':count 則',
     'compose_hint'        => '輸入要傳送到 Telegram 的公告內容…',
     'select_results'      => '全選目前結果',
     'hidden_count'        => '其中 :count 個不在目前結果中',

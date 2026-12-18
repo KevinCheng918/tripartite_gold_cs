@@ -521,28 +521,17 @@ $(function () {
     var templateProjects = JSON.parse(config.projects);
 
     /**
-     * 表格裡的欄位數（空狀態的 colspan 要跟著走）
-     *
-     * ⚠ 寫成變數而不是散在各處的字面值：加「專案」欄時原本有三處
-     * 寫死 `canManageTemplate ? 7 : 6`，漏掉任何一處，空狀態那一列就會
-     * 短一格、排版歪掉。
-     *
-     * @type {number}
-     */
-    var templateColumnCount = canManageTemplate ? 8 : 7;
-
-    /**
      * 載入範本清單
      *
-     * 發送分頁的下拉與公告管理分頁的表格共用同一份資料 ——
+     * 發送分頁的下拉與公告管理分頁的清單共用同一份資料 ——
      * 範本數量是人工建檔的量級，整包拿回來比開兩支 API 省事。
      *
      * @param {Function} [after] 載完要做的事（例如存完重畫）
      */
     function loadTemplates(after) {
         // 重載時先擺一列「載入中」—— 空白的表格看起來像壞掉或沒資料
-        $('#template-list').html('<tr><td colspan="' + templateColumnCount + '" class="table-empty">'
-            + '<i class="fas fa-spinner fa-spin me-1"></i>' + escapeHtml(config.loading) + '</td></tr>');
+        $('#template-list').html('<div class="bc-empty">'
+            + '<i class="fas fa-spinner fa-spin me-1"></i>' + escapeHtml(config.loading) + '</div>');
 
         $.ajax({
             url: '/admin/telegram-broadcast/ajax-templates',
@@ -556,8 +545,8 @@ $(function () {
                 if (after) { after(); }
             },
             error: function () {
-                $('#template-list').html('<tr><td colspan="' + templateColumnCount + '" class="table-empty text-danger">'
-                    + BC_I18N.msg.template_failed + '</td></tr>');
+                $('#template-list').html('<div class="bc-empty text-danger">'
+                    + escapeHtml(BC_I18N.msg.template_failed) + '</div>');
             }
         });
     }
@@ -668,73 +657,85 @@ $(function () {
         $select.val(templateProjectFilter).trigger('bc-sync');
     }
 
-    /** 公告管理分頁的表格 */
+    /** 依專案 ID 分組，保留後端的專案及版號順序。 */
     function renderTemplateList() {
-        var $tbody = $('#template-list');
         var rows = filteredTemplates();
+        var $list = $('#template-list').empty();
 
         if (!rows.length) {
-            /*
-             * 空狀態有三種，訊息要分開 —— 寫成同一句會讓人以為資料不見了：
-             *
-             * | 情況 | 訊息 |
-             * |---|---|
-             * | 一筆都沒建 | 還沒有建檔的公告 |
-             * | 只選了專案 | 這個專案還沒有公告 |
-             * | 有打關鍵字 | 找不到符合的公告 |
-             */
-            var emptyText = BC_I18N.template_empty;
-            var emptyIcon = 'fa-inbox';
-
-            if (!blankKeyword()) {
-                emptyText = BC_I18N.template_search_empty;
-                emptyIcon = 'fa-search';
-            } else if (templateProjectFilter !== '') {
-                emptyText = BC_I18N.template_project_empty;
-                emptyIcon = 'fa-folder-open';
-            }
-
-            $tbody.html('<tr><td colspan="' + templateColumnCount + '" class="table-empty"><i class="fas ' + emptyIcon + '"></i>' + emptyText + '</td></tr>');
+            var message = templateProjectFilter ? BC_I18N.template_project_empty : BC_I18N.template_empty;
+            $('<div class="bc-empty">').text(blankKeyword() ? message : BC_I18N.template_search_empty).appendTo($list);
             return;
         }
 
-        var html = '';
-
-        rows.forEach(function (t) {
-            var attachCount = (t.image_urls || []).length + (t.file_urls || []).length;
-
-            html += '<tr>';
-            // 既有資料可能還沒補編號
-            html += '<td class="col-tight">' + (t.code ? escapeHtml(t.code) : '-') + '</td>';
-
-            var projectName = t.project_id ? (t.project_name || '-') : BC_I18N.template_project_none;
-            var projectClass = t.project_id ? 'bc-project' : 'bc-project bc-unassigned';
-            html += '<td><div class="' + projectClass + '">'
-                + '<span><i class="fas fa-folder-open me-1" aria-hidden="true"></i>'
-                + escapeHtml(BC_I18N.template_project) + '</span>'
-                + '<strong>' + escapeHtml(projectName) + '</strong></div></td>';
-
-            html += '<td><span class="cell-stack__main">' + escapeHtml(t.title) + '</span></td>';
-            // 內容只給摘要 —— 整段貼進表格會把其他欄位擠掉
-            html += '<td><span class="text-muted">' + escapeHtml(summarize(t.content)) + '</span></td>';
-            html += '<td class="col-num"><i class="fas fa-paperclip me-1" aria-hidden="true"></i>' + attachCount + '</td>';
-            html += '<td>' + escapeHtml(t.creator || '-') + '</td>';
-            html += '<td>' + escapeHtml(t.updated_at || '-') + '</td>';
-
-            if (canManageTemplate) {
-                html += '<td><div class="row-actions"><div class="btn-group btn-group-sm" role="group">';
-                html += '<button type="button" class="btn btn-outline-secondary btn-icon btn-transition js-template-edit" data-id="' + t.id + '">';
-                html += '<i class="fas fa-edit btn-icon-wrapper"></i>' + BC_I18N.template_edit + '</button>';
-                html += '<button type="button" class="btn btn-outline-secondary btn-icon btn-transition js-template-delete" data-id="' + t.id + '">';
-                html += '<i class="fas fa-trash-alt btn-icon-wrapper text-danger"></i>' + BC_I18N.template_delete + '</button>';
-                html += '</div></div></td>';
-            }
-
-            html += '</tr>';
+        var groups = new Map();
+        rows.forEach(function (item) {
+            var key = item.project_id || 'none';
+            if (!groups.has(key)) { groups.set(key, []); }
+            groups.get(key).push(item);
         });
 
-        $tbody.html(html);
+        groups.forEach(function (items) {
+            var first = items[0];
+            var name = first.project_id ? (first.project_name || '-') : BC_I18N.template_project_none;
+            var $group = $('<details class="bc-project" open>').toggleClass('bc-unassigned', !first.project_id);
+            var $heading = $('<summary>').appendTo($group);
+            $('<i class="fas fa-folder-open" aria-hidden="true">').appendTo($heading);
+            $('<strong>').text(name).appendTo($heading);
+            $('<span>').text(BC_I18N.project_count.replace(':count', items.length)).appendTo($heading);
+            $('<i class="fas fa-chevron-down" aria-hidden="true">').appendTo($heading);
+            items.forEach(function (item) { $group.append(templateRow(item)); });
+            $list.append($group);
+        });
     }
+
+    /**
+     * @param {Object} item 公告清單資源
+     * @returns {jQuery}
+     */
+    function templateRow(item) {
+        var count = (item.image_urls || []).length + (item.file_urls || []).length;
+        var $row = $('<article class="bc-entry">');
+        var $body = $('<div class="bc-entry-body">').appendTo($row);
+        var $title = $('<h3>').appendTo($body);
+        if (item.code) { $('<b class="bc-code">').text(item.code).appendTo($title); }
+        $('<span>').text(item.title).appendTo($title);
+        $('<p>').text(summarize(item.content)).appendTo($body);
+        var $meta = $('<div class="bc-byline">').appendTo($body);
+        addMeta('fa-user', BC_I18N.template_creator, item.creator || '-');
+        addMeta('fa-clock', BC_I18N.template_updated_at, item.updated_at || '-');
+        if (count) { addMeta('fa-paperclip', BC_I18N.template_attachments, count); }
+
+        function addMeta(icon, label, value) {
+            var $part = $('<span>').attr('title', label).appendTo($meta);
+            $('<i aria-hidden="true">').addClass('fas ' + icon).appendTo($part);
+            $part.append(document.createTextNode(value));
+        }
+
+        if (!canManageTemplate) { return $row; }
+        var $actions = $('<div class="bc-actions">').appendTo($row);
+        $('<button type="button" class="js-template-edit">').attr('data-id', item.id)
+            .text(BC_I18N.template_edit).prepend('<i class="far fa-edit" aria-hidden="true"></i>').appendTo($actions);
+        $('<button type="button" class="js-template-delete">').attr('data-id', item.id)
+            .attr({ title: BC_I18N.template_delete, 'aria-label': BC_I18N.template_delete + ' ' + item.title })
+            .append('<i class="far fa-trash-alt" aria-hidden="true"></i>').appendTo($actions);
+        return $row;
+    }
+
+    // 分頁隱藏時寬度為零，等實際排版後才判斷是否需要展開全文。
+    var copyObserver = new ResizeObserver(function (entries) {
+        entries.forEach(function (entry) {
+            var copy = entry.target;
+            if (!copy.clientWidth || copy.classList.contains('bc-expanded')) { return; }
+            copy.nextElementSibling.hidden = copy.scrollHeight <= copy.clientHeight + 1;
+        });
+    });
+    $('.bc-copy').each(function () { copyObserver.observe(this); });
+    $('.bc-expand').on('click', function () {
+        var expanded = this.previousElementSibling.classList.toggle('bc-expanded');
+        this.setAttribute('aria-expanded', String(expanded));
+        this.textContent = expanded ? BC_I18N.collapse_content : BC_I18N.expand_content;
+    });
 
     /**
      * 把長內容切成一行摘要

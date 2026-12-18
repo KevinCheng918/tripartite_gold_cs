@@ -86,7 +86,27 @@
                             </div>
                         </div>
                         <div id="bc-all-hint">
-                            <i class="fas fa-broadcast-tower" aria-hidden="true"></i>
+                            <svg class="bc-airmail" viewBox="0 0 376 130" aria-hidden="true">
+                                <defs>
+                                    <linearGradient id="bc-foil" x2="1" y2="1">
+                                        <stop stop-color="#fff0b2"/>
+                                        <stop offset=".55" stop-color="#efb640"/>
+                                        <stop offset="1" stop-color="#b87409"/>
+                                    </linearGradient>
+                                </defs>
+                                <g fill="none" stroke="currentColor" stroke-width=".8">
+                                    <ellipse cx="190" cy="67" rx="126" ry="39" transform="rotate(-13 190 67)" opacity=".24"/>
+                                    <ellipse cx="190" cy="67" rx="147" ry="48" transform="rotate(-10 190 67)" opacity=".14"/>
+                                    <path d="M20 93 Q88 24 116 63 C138 95 75 85 108 62 Q131 47 171 73" stroke-dasharray="4 4"/>
+                                </g>
+                                <circle fill="currentColor" cx="285" cy="82" r="3"/>
+                                <circle fill="#efb640" cx="92" cy="57" r="4"/>
+                                <path fill="url(#bc-foil)" d="M132 59 247 17 211 112 179 84 158 97 160 70Z"/>
+                                <path fill="#a56305" d="M160 70 247 17 175 78 158 97Z"/>
+                                <path fill="#824903" d="M158 97 175 78 183 85Z"/>
+                                <path fill="#ffecae" d="M132 59 247 17 160 70Z"/>
+                                <path fill="#e3ac40" d="m269 41 2 7 7 2-7 2-2 7-2-7-7-2 7-2zM146 22l1 5 5 1-5 1-1 5-1-5-5-1 5-1z"/>
+                            </svg>
                             <span>{{ trans('broadcast.all_hint') }}</span>
                         </div>
                         <div id="bc-group-checkboxes" hidden>
@@ -141,9 +161,9 @@
             </div>
             {{-- 公告管理 Tab --}}
             <div class="tab-pane fade" id="tab-broadcast-template">
-                <div class="bc-panel">
+                <section class="bc-library">
                     <div class="bc-tools">
-                        <span class="fw-bold"><i class="fas fa-file-alt me-2 text-muted"></i>{{ trans('broadcast.tab_template') }}</span>
+
                         {{--
                             專案篩選（需求方 2026-12-05）。
 
@@ -171,35 +191,14 @@
                             </button>
                         @endcan
                     </div>
-                    <div class="card-body p-0">
-                        <div class="bc-library">
-                            <table class="bc-templates">
-                                <thead class="visually-hidden">
-                                    <tr>
-                                        <th class="col-tight">{{ trans('broadcast.template_code') }}</th>
-                                        {{-- 專案緊接在編號後面：兩個一起看才讀得出「這是哪一組公告」 --}}
-                                        <th class="col-tight">{{ trans('broadcast.template_project') }}</th>
-                                        <th>{{ trans('broadcast.template_title') }}</th>
-                                        <th>{{ trans('broadcast.field_content') }}</th>
-                                        <th class="col-num">{{ trans('broadcast.template_attachments') }}</th>
-                                        <th>{{ trans('broadcast.template_creator') }}</th>
-                                        <th>{{ trans('broadcast.template_updated_at') }}</th>
-                                        @can('telegram_chat.broadcast_template')
-                                            <th>{{ trans('broadcast.field_action') }}</th>
-                                        @endcan
-                                    </tr>
-                                </thead>
-                                <tbody id="template-list"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
+                    <div id="template-list"></div>
+                </section>
             </div>
 
             {{-- 歷史紀錄 Tab --}}
             <div class="tab-pane fade" id="tab-broadcast-history">
-                <section class="bc-panel bc-history">
-                    <h2><i class="fas fa-history"></i>{{ trans('broadcast.tab_history') }}</h2>
+                <section class="bc-history">
+                    <h2 class="visually-hidden">{{ trans('broadcast.tab_history') }}</h2>
                     @forelse($history as $record)
                         @php
                             $pending = $record->status === \App\Models\TelegramBroadcast::STATUS_PENDING;
@@ -207,39 +206,42 @@
                             $eventTime = $pending ? $record->scheduled_at : $record->sent_at;
                         @endphp
                         <article class="bc-event">
-                            <div class="bc-meta">
+                            <header class="bc-meta">
                                 @include('admin.telegram-broadcast.partials.status-badge', ['record' => $record])
                                 @if($eventTime)
-                                    <time datetime="{{ $eventTime->format('c') }}">{{ $eventTime->format('m/d H:i') }}</time>
+                                    <time datetime="{{ $eventTime->format('c') }}">{{ $eventTime->format('Y/m/d H:i') }}</time>
                                 @endif
                                 <span><i class="far fa-user me-1" aria-hidden="true"></i>{{ $record->sender ? $record->sender->nickname : '-' }}</span>
                                 @if(filled($record->template_code))
-                                    <b>{{ $record->template_code }}</b>
+                                    <b class="bc-code">{{ $record->template_code }}</b>
                                 @endif
-                            </div>
-                            <div class="bc-copy">{{ $record->content }}</div>
-                            <div class="bc-result">
-                                @if($sent && $record->total_count > 0)
-                                    <div class="bc-delivered">
+                            </header>
+                            <div class="bc-copy" id="bc-copy-{{ $record->id }}">{{ $record->content }}</div>
+                            <button type="button" class="bc-expand" aria-controls="bc-copy-{{ $record->id }}" aria-expanded="false" hidden>
+                                {{ trans('broadcast.expand_content') }}
+                            </button>
+                            <footer class="bc-receipt">
+                                <div class="bc-result">
+                                    <span><i class="fas fa-users me-1" aria-hidden="true"></i>{{ $record->target_type === \App\Models\TelegramBroadcast::TARGET_ALL ? trans('broadcast.target_all') : trans('broadcast.target_selected') }}</span>
+                                    @if($sent && $record->total_count > 0)
                                         <span>{{ trans('broadcast.field_result') }} <strong>{{ $record->success_count }} / {{ $record->total_count }}</strong></span>
                                         @if($record->fail_count > 0)
-                                            <span class="text-danger">{{ trans('broadcast.field_fail') }} {{ $record->fail_count }}</span>
+                                            <span class="text-danger"><i class="fas fa-exclamation-circle me-1" aria-hidden="true"></i>{{ trans('broadcast.field_fail') }} {{ $record->fail_count }}</span>
                                         @endif
-                                    </div>
-                                    <progress value="{{ $record->success_count }}" max="{{ $record->total_count }}" aria-label="{{ trans('broadcast.field_result') }}"></progress>
-                                @endif
-                                @include('admin.telegram-broadcast.partials.target-badge', ['record' => $record, 'groups' => $groups])
-                            </div>
-                            <div class="row-actions">
-                                <button class="btn btn-sm btn-outline-secondary btn-icon btn-transition js-copy-content" data-content="{{ $record->content }}">
-                                    <i class="fas fa-copy btn-icon-wrapper"></i>{{ trans('broadcast.btn_copy') }}
-                                </button>
-                                @if($pending)
-                                    <button class="btn btn-sm btn-outline-secondary btn-icon btn-transition js-cancel-schedule" data-id="{{ $record->id }}">
-                                        <i class="fas fa-ban btn-icon-wrapper text-danger"></i>{{ trans('broadcast.btn_cancel_schedule') }}
+                                    @endif
+                                </div>
+                                <div class="bc-actions">
+                                    @include('admin.telegram-broadcast.partials.target-badge', ['record' => $record, 'groups' => $groups])
+                                    <button type="button" class="js-copy-content" data-content="{{ $record->content }}">
+                                        <i class="far fa-copy" aria-hidden="true"></i>{{ trans('broadcast.btn_copy') }}
                                     </button>
-                                @endif
-                            </div>
+                                    @if($pending)
+                                        <button type="button" class="js-cancel-schedule" data-id="{{ $record->id }}">
+                                            <i class="fas fa-ban" aria-hidden="true"></i>{{ trans('broadcast.btn_cancel_schedule') }}
+                                        </button>
+                                    @endif
+                                </div>
+                            </footer>
                         </article>
                     @empty
                         <div class="bc-empty"><i class="fas fa-inbox"></i>{{ trans('broadcast.no_history') }}</div>
