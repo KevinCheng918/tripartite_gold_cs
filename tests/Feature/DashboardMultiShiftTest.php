@@ -36,6 +36,26 @@ class DashboardMultiShiftTest extends TestCase
         }
     }
 
+    public function test_today_starts_with_morning_and_keeps_unassigned_overnight_last()
+    {
+        $overnight = (new Shift())->forceFill([
+            'id' => 4, 'name' => 'overnight', 'display_name' => '大夜班',
+            'start_time' => '00:00', 'end_time' => '08:00',
+        ]);
+        $night = (new Shift())->forceFill([
+            'id' => 3, 'name' => Shift::NAME_NIGHT, 'display_name' => '晚班',
+            'start_time' => '18:40', 'end_time' => '00:00',
+        ]);
+        $service = $this->dashboard(false, $overnight, $night);
+
+        foreach ([$service->getAdminData(), $service->getCsData(17), $service->getShiftData(17)] as $data) {
+            $today = $data['todayByShift'];
+            $this->assertSame(['早班', '午班', '晚班', '大夜班'], $today->pluck('shift.display_name')->all());
+            $this->assertSame([['小林'], ['小林'], [], []], $today->pluck('users')->all());
+            $this->assertSame(2, $data['weekTotal']);
+        }
+    }
+
     public function test_dashboard_renders_both_shifts_and_weekly_totals()
     {
         $user = \Mockery::mock(User::class)->makePartial();
@@ -68,7 +88,7 @@ class DashboardMultiShiftTest extends TestCase
      * @param bool $sameNames 兩個班別同名，並加入一位同暱稱員工
      * @return DashboardService
      */
-    private function dashboard(bool $sameNames = false): DashboardService
+    private function dashboard(bool $sameNames = false, ?Shift $first = null, ?Shift $last = null): DashboardService
     {
         $shifts = new Collection();
         $rows = new Collection();
@@ -85,6 +105,9 @@ class DashboardMultiShiftTest extends TestCase
         if ($sameNames) {
             $rows->push($this->assignment($shifts->first(), 18));
         }
+
+        if ($first) { $shifts->prepend($first); }
+        if ($last) { $shifts->push($last); }
 
         $users = $this->mock(UserRepository::class);
         $users->shouldReceive('getAllCsUsers')->andReturn(new Collection());

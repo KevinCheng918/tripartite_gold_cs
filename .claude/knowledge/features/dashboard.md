@@ -1,5 +1,9 @@
 # Dashboard 首頁
 
+## 今日排班早班優先（v4.51）
+
+DashboardService::buildTodayByShift 先找顯示名稱「早班」，找不到時再找 Shift::NAME_MORNING。以該班為起點輪轉啟用班別，未設早班則維持原順序。僅影響首頁今日排班，不改回覆時段判斷、班別設定或週統計。
+
 v4.38（2026-12-17），版本紀錄見 `config/changelog.php`。入口為 admin.dashboard，沿用 DashboardController 和 DashboardService 的排班資料、UsdtRateService 的匯率資料。版面在 resources/views/admin/dashboard/index.blade.php，樣式和互動分別在 public/css/dashboard.css、public/js/dashboard-rate.js，文案使用 resources/lang/{tw,cn,en}/dashboard.php。
 
 - 有 dashboard.usdt_rate 才載入 Chart.js 與匯率腳本。即時報價和 15 分鐘收盤價分別來自 current_rate 與 chart。金色為走勢，4H 高低為實線，24H 高低為虛線，均價用點線。零值視為未取得報價。

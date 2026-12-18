@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Shift;
 use App\Repositories\ShiftAssignmentRepository;
 use App\Repositories\ShiftRepository;
 use App\Repositories\UserRepository;
@@ -131,7 +132,7 @@ class DashboardService
     }
 
     /**
-     * 班別名稱可重複。依班別 ID 取人員，保留排序及尚未排人的班別。
+     * 今日排班從早班開始，沿用原本的班別循環順序。依 ID 取人員，保留空班。
      *
      * @param Collection $shifts 啟用班別
      * @param Collection $assignments 今日排班，已載入 user
@@ -139,6 +140,15 @@ class DashboardService
      */
     private function buildTodayByShift(Collection $shifts, Collection $assignments): Collection
     {
+        // 自訂班別代碼也可能顯示為早班。僅調整首頁，不改班別設定與本週統計。
+        $morning = $shifts->firstWhere('display_name', '早班')
+            ?? $shifts->firstWhere('name', Shift::NAME_MORNING);
+        if ($morning) {
+            $shifts = $shifts->values();
+            $offset = $shifts->search($morning, true);
+            $shifts = $shifts->slice($offset)->concat($shifts->take($offset))->values();
+        }
+
         $byShift = $assignments->groupBy('shift_id');
 
         return $shifts->map(function ($shift) use ($byShift) {
