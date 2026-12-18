@@ -1,0 +1,119 @@
+/* 文件區與專案管理。彈窗開啟時會移到 body，色票也要在彈窗上生效。 */
+:is(.library-page[id], .library-modal) {
+    --paper: #fff;
+    --ink: #28251f;
+    --muted: #706b63;
+    --line: #e7e3db;
+    --mist: #f8f7f4;
+    --gold: #865607;
+    --wash: #fff2ce;
+    --danger: #af3440;
+    --rose: #fff0f0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+[data-theme="dark"] :is(.library-page[id], .library-modal) {
+    --paper: #222326;
+    --ink: #f5f3ed;
+    --muted: #bcbab5;
+    --line: #404145;
+    --mist: #2c2d31;
+    --gold: #f7cd73;
+    --wash: #443621;
+    --danger: #ffaba9;
+    --rose: #452b30;
+    color-scheme: dark;
+}
+:is(.library-page[id], .library-modal) :is(.text-muted, .form-text) { color: var(--muted) !important; }
+:is(.library-page[id], .library-modal) .text-danger { color: var(--danger) !important; }
+:is(.library-page[id], .library-modal) :is(.form-control, .form-select, .input-group-text) {
+    min-width: 0;
+    min-height: 40px;
+    background-color: var(--mist) !important;
+    border: 1px solid var(--line) !important;
+    color: var(--ink) !important;
+    border-radius: 11px;
+}
+:is(.library-page[id], .library-modal) .form-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='12'%3E%3Cpath d='m3 4 5 5 5-5' stroke='%23ae853c' stroke-width='2' fill='none'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-size: 16px 12px !important;
+    background-position: right 10px center !important;
+    padding-right: 32px;
+    text-overflow: ellipsis;
+}
+:is(.library-page[id], .library-modal) ::placeholder { color: var(--muted) !important; opacity: 1; }
+:is(.library-page[id], .library-modal) :is(.form-control, .form-select):focus {
+    border-color: #dba735 !important;
+    box-shadow: 0 0 0 3px #dbac402b !important;
+}
+:is(.library-page[id], .library-modal) .btn {
+    border-radius: 11px !important;
+    min-height: 38px;
+    font-weight: 600;
+    white-space: normal;
+}
+:is(.library-page[id], .library-modal) :is(.btn-secondary, .btn-outline-secondary) {
+    color: var(--ink) !important;
+    background: var(--mist) !important;
+    border-color: var(--line) !important;
+}
+:is(.library-page[id], .library-modal) :is(.btn-secondary, .btn-outline-secondary):hover {
+    background: var(--wash) !important;
+    color: var(--gold) !important;
+}
+/* 彈窗 */
+.library-modal.modal { padding-top: 0 !important; }
+.library-modal[id] .modal-dialog {
+    width: calc(100% - 24px);
+    max-width: 520px;
+    min-height: calc(100% - 24px);
+    margin: 12px auto;
+}
+.library-modal[id] .modal-sm { max-width: 360px; }
+.library-modal[id] .modal-lg { max-width: 720px; }
+.library-modal[id] .modal-xl { max-width: 1000px; }
+.library-modal[id] .modal-content {
+    max-height: calc(100dvh - 24px);
+    overflow: hidden;
+    border-radius: 22px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    box-shadow: 0 20px 70px #0003;
+}
+.library-modal[id] .modal-header {
+    background: linear-gradient(110deg, var(--wash), var(--paper) 85%);
+    border-bottom: 1px solid var(--line);
+    padding: 18px 22px;
+}
+.library-modal[id] .modal-title { color: var(--ink); font-size: 1.05rem; font-weight: 700; }
+.library-modal[id] .modal-body { min-height: 0; overflow-y: auto; padding: 20px; }
+.library-page { container-type: inline-size; }
+:is(.library-page[id], .library-modal[id]) .btn-primary {
+    background: linear-gradient(115deg,#ffdf88,#edb53f) !important;
+    border: 0 !important;
+    color: #382403 !important;
+}
+.library-modal.modal .modal-dialog {
+    height: auto;
+    display: flex;
+    align-items: center;
+}
+.library-modal[id] .modal-footer { background: var(--paper); border-color: var(--line); }
+.library-modal .modal-sm .modal-body::before {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    margin: 0 auto 14px;
+    content: "i";
+    background: var(--wash);
+    color: var(--gold);
+    font: bold 24px Georgia, serif;
+}
+.library-modal .modal-sm:has(.btn-danger) .modal-body::before { content: "!"; background: var(--rose); color: var(--danger); }
+@media (max-width: 600px) {
+    :is(.library-page[id], .library-modal[id]) :is(.form-control,.form-select) { font-size: 16px; }
+}

@@ -1,125 +1,131 @@
-/**
- * 文件區（共用／個人）樣式
- *
- * 原本內嵌在 resources/views/admin/shared-file/index.blade.php，
- * 依專案規範抽出到 public/css。
- */
-
-.sf-folder-list .sf-folder-item {
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid #eee;
-    cursor: pointer;
-    font-size: 0.9375rem;
+.sf-tabs {
+    display: inline-flex;
+    padding: 5px;
+    border-radius: 16px;
+    background: var(--paper);
+    border: 1px solid var(--line);
 }
-
-.sf-folder-list .sf-folder-item:hover {
-    background: rgba(0, 0, 0, 0.03);
+#shared-file-app .sf-tabs button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    padding: 10px 20px;
+    font-weight: 600;
+    border-radius: 12px;
 }
-
-.sf-folder-list .sf-folder-item.active {
-    background: rgba(212, 175, 55, 0.1);
-    font-weight: 700;
-    border-left: 3px solid #d4af37;
+#shared-file-app .sf-tabs button.active { background: linear-gradient(110deg,#ffdf88,#edb53f); color: #392503; }
+#tab-personal > .mb-3 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#personal-user-select { width: min(100%, 280px); }
+.sf-layout { display: grid; grid-template-columns: clamp(210px, 25%, 330px) minmax(0, 1fr); gap: 18px; }
+#shared-file-app .card {
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    box-shadow: 0 5px 18px #301f0706;
+    margin: 0;
+    overflow: hidden;
 }
-
-/* 收合箭頭。沒有子資料夾時留同寬的空位，名稱才會對齊 */
-.sf-folder-toggle {
-    display: inline-block;
-    width: 1rem;
-    text-align: center;
-    font-size: 0.6875rem;
-    color: #adb5bd;
+#shared-file-app .card-header {
+    padding: 14px 18px !important;
+    background: transparent;
+    min-height: 68px;
+    height: auto;
+    color: var(--ink);
+    text-transform: none;
+    font-size: 1rem;
+    letter-spacing: 0;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+    gap: 10px;
 }
-
-.js-toggle-folder {
-    cursor: pointer;
-}
-
-.js-toggle-folder:hover {
-    color: #6c757d;
-}
-
-[data-theme="dark"] .sf-folder-list .sf-folder-item {
-    border-bottom-color: #333;
-}
-
-[data-theme="dark"] .sf-folder-list .sf-folder-item:hover {
-    background: rgba(255, 255, 255, 0.05);
-}
-
-[data-theme="dark"] .sf-folder-list .sf-folder-item.active {
-    background: rgba(212, 175, 55, 0.15);
-}
-
-/* 檔案列表
-   長檔名會把操作鈕擠到換行（「下載」被拆成兩行），
-   所以操作欄固定不換行，剩下的寬度才留給檔名 */
-.sf-file-table .sf-file-actions {
-    white-space: nowrap;
-    width: 1%;
-}
-
-.sf-file-table .sf-file-meta {
-    white-space: nowrap;
-    width: 1%;
-}
-
-/* 檔名允許換行，但不要把單字撐破表格 */
-.sf-file-table .sf-file-name {
-    word-break: break-word;
-    min-width: 12rem;
-}
-
-/* 搬移檔案的資料夾瀏覽器
-   麵包屑用灰底與下方清單區隔，讓人一眼看出哪一列是導覽、哪些是可點的資料夾 */
-.sf-move-crumb {
-    background: #f8f9fa;
-    border-bottom: 1px solid #dee2e6;
-}
-
-#sf-move-folders {
-    max-height: 45vh;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-}
-
-/* 檔案原本所在的資料夾 */
-.sf-move-current {
-    background: rgba(0, 0, 0, 0.03);
-}
-
-[data-theme="dark"] .sf-move-crumb {
-    background: #2d2d2d;
-    border-bottom-color: #444;
-}
-
-[data-theme="dark"] .sf-move-current {
-    background: rgba(255, 255, 255, 0.05);
-}
-
-/* 檔案預覽 Modal
-   modal-body 是唯一的捲動容器，內容元素不要再自帶 overflow */
-#sf-preview-body {
-    min-height: 200px;
-    /* iOS 沒有這行會沒有慣性捲動，滑起來很卡 */
-    -webkit-overflow-scrolling: touch;
-}
-
-#sf-preview-body pre {
+#shared-file-app .sf-tree .card-header { background: linear-gradient(115deg,var(--wash),transparent); }
+#shared-file-app .js-add-folder { width: 36px; }
+.sf-folder-list { max-height: 62dvh; overflow: auto; margin: 8px; }
+.sf-folder-item, .sf-open, .sf-actions { display: flex; align-items: center; gap: 6px; }
+.sf-folder-item { padding: 3px 4px; border-radius: 12px; color: var(--ink); }
+.sf-folder-item:hover { background: var(--mist); }
+.sf-folder-item.active { background: var(--wash); color: var(--gold); font-weight: 700; }
+.sf-open, .sf-folder-toggle {
+    background: transparent;
+    border: 0;
+    color: inherit;
     text-align: left;
-    font-size: 0.8125rem;
+    padding: 0;
+    min-height: 40px;
 }
-
-[data-theme="dark"] #modal-sf-preview .modal-content {
-    background: #1e1e1e;
-    color: #e0e0e0;
+.sf-folder-toggle { flex: 0 0 20px; text-align: center; font-size: .72rem; color: var(--muted); }
+.sf-open { flex: 1; min-width: 0; font: inherit; gap: 9px; overflow-wrap: anywhere; }
+.sf-open i { color: #daa437; font-size: 1.1rem; }
+.sf-actions { flex-wrap: wrap; }
+.sf-actions:empty { display: none; }
+#shared-file-app .sf-file-table, .sf-file-table tbody { display: block; width: 100%; }
+.sf-file-table tbody tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    grid-template-areas: "name name name actions" "size author date actions";
+    align-items: center;
+    gap: 4px 12px;
+    margin-inline: 18px;
+    padding-block: 16px;
 }
-
-[data-theme="dark"] #modal-sf-preview .modal-header {
-    border-bottom-color: #333;
+.sf-file-table tbody tr + tr { border-top: 1px solid var(--line); }
+#shared-file-app .sf-file-table td { border: none; padding: 0; min-width: 0; background: transparent; }
+.sf-file-name { grid-area: name; }
+#shared-file-app .js-preview-file { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+#shared-file-app .js-preview-file:hover { color: var(--gold); }
+#shared-file-app .js-preview-file i {
+    color: var(--gold) !important;
+    font-size: 1.1rem;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: var(--wash);
+    margin-bottom: -22px;
 }
-
-[data-theme="dark"] #sf-preview-body pre {
-    background: #2d2d2d;
-    color: #e0e0e0;
+.sf-file-meta { font-size: .79rem; color: var(--muted); }
+.sf-file-meta:nth-child(2) { grid-area: size; margin-left: 50px; }
+.sf-file-meta:nth-child(3) { grid-area: author; }
+.sf-file-meta:nth-child(4) { grid-area: date; }
+.sf-file-actions { grid-area: actions; }
+#shared-file-app :is(.row-actions, .btn-group) { display: flex; gap: 5px; flex-wrap: wrap; }
+#shared-file-app .sf-file-actions .btn { font-size: .81rem; margin: 0; }
+#shared-file-app td[colspan] { grid-column: 1/-1; text-align: center; padding: 54px 4px; color: var(--muted); }
+#shared-file-app td[colspan] i { display: block; margin-bottom: 15px; font-size: 2.6rem; color: #d8a240; }
+#folder-parent-hint { display: none; }
+#sf-move-folders { max-height: 42dvh; overflow-y: auto; }
+.sf-move-crumb, .sf-move-current, #sf-preview-body pre { background: var(--mist); color: var(--ink); }
+#sf-preview-body { min-height: 160px; }
+#sf-preview-body pre { text-align: left; }
+@container (max-width: 1030px) {
+    .sf-file-table tbody tr {
+        grid-template-columns: auto auto 1fr;
+        grid-template-areas: "name name name" "size author date" "actions actions actions";
+    }
+    .sf-file-actions { margin-top: 8px; }
 }
+@container (max-width: 740px) {
+    .sf-layout { grid-template-columns: minmax(0,1fr); gap: 14px; }
+    .sf-folder-list { max-height: 27dvh; }
+    .sf-tabs { display: flex; }
+    .sf-tabs li { flex: 1; }
+    #shared-file-app .sf-tabs button { width: 100%; padding: 10px 4px; }
+}
+@container (max-width: 440px) {
+    .sf-file-table tbody tr { margin-inline: 13px; gap: 7px; }
+    .sf-file-meta:nth-child(2) { margin-left: 0; }
+    #shared-file-app .js-preview-file i { margin-bottom: 0; }
+    #shared-file-app .sf-file-actions .btn { padding: 5px 8px; }
+    #shared-file-app .card-header { padding: 12px !important; }
+}
+#shared-file-app .js-delete-folder {
+    background: transparent !important;
+    border: none !important;
+    flex: 0 0 36px;
+}
+#shared-file-app .js-delete-folder i.text-danger { color: var(--muted) !important; }
+#shared-file-app .js-delete-folder:is(:hover,:focus-visible) { background: var(--rose) !important; }
+#shared-file-app .js-delete-folder:is(:hover,:focus-visible) i.text-danger { color: var(--danger) !important; }

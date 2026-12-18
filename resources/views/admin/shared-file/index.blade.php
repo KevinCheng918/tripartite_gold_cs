@@ -8,12 +8,13 @@
 
     {{-- layout 的 @yield('css') 位在 <style> 標籤內，放 <link> 會失效，
          因此與 task-board 一樣把樣式表載在 content 開頭 --}}
+    <link rel="stylesheet" href="{{ asset('css/admin-library.css') }}?v={{ filemtime(public_path('css/admin-library.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared-file.css') }}?v={{ filemtime(public_path('css/shared-file.css')) }}">
 
     @php $canViewShared = Auth::user()->isAdmin() || Auth::user()->hasPermission('shared_file.view'); @endphp
 
     {{-- 權限與語系由 data-* 帶給 public/js/shared-file.js --}}
-    <div id="shared-file-app"
+    <div id="shared-file-app" class="library-page"
          {{-- JSON_HEX_APOS：屬性用單引號包，JSON 內的單引號（英文縮寫如 don't）會提早結束屬性 --}}
          data-i18n='@json(trans("shared_file"), JSON_HEX_APOS | JSON_HEX_QUOT)'
          {{-- 操作欄分段的名稱（btn-group 的 aria-label）。放在 common 語系檔
@@ -25,7 +26,7 @@
          data-user-id="{{ Auth::id() }}">
 
         {{-- Tabs --}}
-        <ul class="nav nav-tabs mb-3">
+        <ul class="nav sf-tabs mb-3">
             @if($canViewShared)
             <li class="nav-item">
                 <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-shared">
@@ -44,11 +45,11 @@
             {{-- 共用文件 Tab --}}
             @if($canViewShared)
             <div class="tab-pane fade show active" id="tab-shared">
-                <div class="row g-3">
-                    <div class="col-md-3">
+                <div class="sf-layout">
+                    <div class="sf-tree">
                         <div class="main-card card">
                             <div class="card-header d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold" style="font-size:0.875rem">{{ trans('shared_file.field_folder') }}</span>
+                                <span class="fw-bold">{{ trans('shared_file.field_folder') }}</span>
                                 @if(Auth::user()->hasPermission('shared_file.upload'))
                                 <button class="btn btn-sm btn-primary js-add-folder" data-type="shared"
                                         title="{{ trans('shared_file.action_add_folder') }}"><i class="fas fa-plus"></i></button>
@@ -59,16 +60,16 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-9">
+                    <div class="sf-files">
                         <div class="main-card card">
                             <div class="card-header d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold" style="font-size:0.875rem" id="shared-folder-title">{{ trans('shared_file.select_folder') }}</span>
-                                <div class="d-flex gap-1" id="shared-file-actions" style="display:none !important"></div>
+                                <span class="fw-bold" id="shared-folder-title">{{ trans('shared_file.select_folder') }}</span>
+                                <div class="sf-actions" id="shared-file-actions"></div>
                             </div>
                             <div class="card-body p-0">
                                 <div class="table-responsive">
-                                    <table class="table table-sm table-hover align-middle data-table sf-file-table">
-                                        <thead class="thead-gold">
+                                    <table class="sf-file-table">
+                                        <thead class="visually-hidden">
                                             <tr>
                                                 <th>{{ trans('shared_file.field_filename') }}</th>
                                                 <th>{{ trans('shared_file.field_size') }}</th>
@@ -78,7 +79,7 @@
                                             </tr>
                                         </thead>
                                         <tbody id="shared-file-body">
-                                            <tr><td colspan="5" class="text-center text-muted py-3">{{ trans('shared_file.select_folder') }}</td></tr>
+                                            <tr><td colspan="5" class="sf-blank"><i class="fas fa-folder-open"></i>{{ trans('shared_file.select_folder') }}</td></tr>
                                         </tbody>
                                     </table>
                                 </div>
@@ -93,8 +94,8 @@
             <div class="tab-pane fade{{ !$canViewShared ? ' show active' : '' }}" id="tab-personal">
                 @if(Auth::user()->isAdmin())
                 <div class="mb-3">
-                    <label class="form-label fw-bold" style="font-size:0.875rem">{{ trans('shared_file.view_user') }}</label>
-                    <select id="personal-user-select" class="form-select form-select-sm" style="width:200px">
+                    <label for="personal-user-select" class="form-label fw-bold">{{ trans('shared_file.view_user') }}</label>
+                    <select id="personal-user-select" class="form-select form-select-sm">
                         <option value="">{{ trans('shared_file.self') }}</option>
                         @foreach($allUsers as $u)
                             <option value="{{ $u->id }}">{{ $u->nickname }}（{{ $u->account }}）</option>
@@ -102,11 +103,11 @@
                     </select>
                 </div>
                 @endif
-                <div class="row g-3">
-                    <div class="col-md-3">
+                <div class="sf-layout">
+                    <div class="sf-tree">
                         <div class="main-card card">
                             <div class="card-header d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold" style="font-size:0.875rem">{{ trans('shared_file.field_folder') }}</span>
+                                <span class="fw-bold">{{ trans('shared_file.field_folder') }}</span>
                                 <button class="btn btn-sm btn-primary js-add-folder" data-type="personal"
                                         title="{{ trans('shared_file.action_add_folder') }}"><i class="fas fa-plus"></i></button>
                             </div>
@@ -115,16 +116,16 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-9">
+                    <div class="sf-files">
                         <div class="main-card card">
                             <div class="card-header d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold" style="font-size:0.875rem" id="personal-folder-title">{{ trans('shared_file.select_folder') }}</span>
-                                <div class="d-flex gap-1" id="personal-file-actions" style="display:none !important"></div>
+                                <span class="fw-bold" id="personal-folder-title">{{ trans('shared_file.select_folder') }}</span>
+                                <div class="sf-actions" id="personal-file-actions"></div>
                             </div>
                             <div class="card-body p-0">
                                 <div class="table-responsive">
-                                    <table class="table table-sm table-hover align-middle data-table sf-file-table">
-                                        <thead class="thead-gold">
+                                    <table class="sf-file-table">
+                                        <thead class="visually-hidden">
                                             <tr>
                                                 <th>{{ trans('shared_file.field_filename') }}</th>
                                                 <th>{{ trans('shared_file.field_size') }}</th>
@@ -134,7 +135,7 @@
                                             </tr>
                                         </thead>
                                         <tbody id="personal-file-body">
-                                            <tr><td colspan="5" class="text-center text-muted py-3">{{ trans('shared_file.select_folder') }}</td></tr>
+                                            <tr><td colspan="5" class="sf-blank"><i class="fas fa-folder-open"></i>{{ trans('shared_file.select_folder') }}</td></tr>
                                         </tbody>
                                     </table>
                                 </div>
@@ -147,8 +148,8 @@
     </div>
 
     {{-- 新增資料夾 Modal --}}
-    <div class="modal fade" id="modal-add-folder" tabindex="-1">
-        <div class="modal-dialog modal-sm">
+    <div class="modal fade library-modal" id="modal-add-folder" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title">{{ trans('shared_file.action_add_folder') }}</h5>
@@ -158,7 +159,7 @@
                     <form id="form-add-folder">
                         <input type="hidden" id="folder-type">
                         <input type="hidden" id="folder-parent-id">
-                        <div class="text-muted mb-2" id="folder-parent-hint" style="display:none;font-size:0.8125rem"></div>
+                        <div class="text-muted mb-2" id="folder-parent-hint"></div>
                         <div class="mb-3">
                             <label class="form-label">{{ trans('shared_file.field_name') }} <span class="text-danger">*</span></label>
                             <input type="text" id="folder-name" class="form-control" required maxlength="100">
@@ -174,16 +175,16 @@
     </div>
 
     {{-- 搬移檔案 Modal --}}
-    <div class="modal fade" id="modal-sf-move" tabindex="-1">
-        <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal fade library-modal" id="modal-sf-move" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header py-2">
-                    <h5 class="modal-title" style="font-size:0.9375rem">{{ trans('shared_file.action_move') }}</h5>
+                    <h5 class="modal-title">{{ trans('shared_file.action_move') }}</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-1 text-truncate fw-bold" id="sf-move-filename" style="font-size:0.875rem"></div>
-                    <div class="text-muted mb-3 text-truncate" id="sf-move-origin" style="font-size:0.8125rem"></div>
+                    <div class="mb-1 text-truncate fw-bold" id="sf-move-filename"></div>
+                    <div class="text-muted mb-3 text-truncate" id="sf-move-origin"></div>
                     <input type="hidden" id="sf-move-file-id">
                     <div id="sf-move-folders" class="border rounded"></div>
                 </div>
@@ -194,14 +195,12 @@
         </div>
     </div>
 
-    {{-- 檔案預覽 Modal
-         不用 modal-dialog-centered：它的 min-height 會把 dialog 撐成全高，
-         看起來像上下多一個框（同 quick-reply 的訊息 Modal） --}}
-    <div class="modal fade" id="modal-sf-preview" tabindex="-1">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    {{-- 檔案預覽 Modal --}}
+    <div class="modal fade library-modal" id="modal-sf-preview" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header py-2">
-                    <h5 class="modal-title text-truncate" id="sf-preview-title" style="font-size:0.9375rem"></h5>
+                    <h5 class="modal-title text-truncate" id="sf-preview-title"></h5>
                     {{-- 不放下載鈕：檔案列表那列本來就有一顆，重複提供沒有意義 --}}
                     <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" data-bs-dismiss="modal">
                         <i class="fas fa-times me-1"></i>{{ trans('shared_file.action_close') }}
@@ -213,16 +212,16 @@
     </div>
 
     {{-- 訊息 Modal --}}
-    <div class="modal fade" id="modal-sf-msg" tabindex="-1">
-        <div class="modal-dialog modal-sm"><div class="modal-content"><div class="modal-body text-center py-4">
+    <div class="modal fade library-modal" id="modal-sf-msg" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content"><div class="modal-body text-center py-4">
             <p id="modal-sf-msg-text" class="mb-3"></p>
             <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
         </div></div></div>
     </div>
 
     {{-- 刪除確認 Modal --}}
-    <div class="modal fade" id="modal-sf-delete" tabindex="-1">
-        <div class="modal-dialog modal-sm"><div class="modal-content"><div class="modal-body text-center py-4">
+    <div class="modal fade library-modal" id="modal-sf-delete" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content"><div class="modal-body text-center py-4">
             <p class="mb-3" id="modal-sf-delete-text">{{ trans('shared_file.confirm_delete') }}</p>
             <input type="hidden" id="sf-delete-url">
             <div class="d-flex justify-content-center gap-2">

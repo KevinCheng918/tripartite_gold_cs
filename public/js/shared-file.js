@@ -47,7 +47,7 @@ $(function () {
      * @returns {string}
      */
     function escapeHtml(text) {
-        return $('<span>').text(text === null || typeof text === 'undefined' ? '' : text).html();
+        return $('<span>').text(text === null || typeof text === 'undefined' ? '' : text).html().replace(/"/g, '&quot;');
     }
 
     function showMsg(msg) {
@@ -143,18 +143,18 @@ $(function () {
             var safeName = escapeHtml(f.name);
 
             html += '<div class="sf-folder-item' + activeCls + '" data-id="' + f.id + '" data-type="' + type + '"' +
-                ' style="padding-left:' + (0.75 + depth * 1.1) + 'rem">';
+                ' style="padding-left:' + (0.25 + Math.min(depth, 6) * 0.85) + 'rem">';
 
             // 有子資料夾才給收合箭頭，沒有的話留等寬空位讓名稱對齊
             html += children.length
-                ? '<span class="js-toggle-folder sf-folder-toggle" data-id="' + f.id + '">' +
-                  '<i class="fas fa-chevron-' + (isCollapsed ? 'right' : 'down') + '"></i></span>'
+                ? '<button type="button" aria-expanded="' + !isCollapsed + '" aria-label="' + safeName + '" class="js-toggle-folder sf-folder-toggle" data-id="' + f.id + '">' +
+                  '<i class="fas fa-chevron-' + (isCollapsed ? 'right' : 'down') + '"></i></button>'
                 : '<span class="sf-folder-toggle"></span>';
 
-            html += '<i class="fas fa-folder me-2 text-warning"></i>' + safeName;
+            html += '<button type="button" class="sf-open"><i class="fas fa-folder"></i>' + safeName + '</button>';
 
             if (canDelete) {
-                html += '<button class="btn btn-sm py-0 px-1 float-end js-delete-folder" data-id="' + f.id +
+                html += '<button class="btn btn-sm py-0 px-1 js-delete-folder" aria-label="' + escapeHtml(i18n.action_delete) + ' ' + safeName + '" data-id="' + f.id +
                     '" data-name="' + safeName + '" data-type="' + type + '">' +
                     '<i class="fas fa-trash-alt text-danger" style="font-size:0.75rem"></i></button>';
             }
@@ -251,7 +251,7 @@ $(function () {
             html += '<td class="sf-file-actions"><div class="row-actions">';
             html += '<div class="btn-group btn-group-sm" role="group" aria-label="' +
                 escapeHtml(rowI18n.view) + '">';
-            html += '<a href="/storage/' + f.file_path + '" target="_blank"' +
+            html += '<a href="/storage/' + escapeHtml(f.file_path) + '" target="_blank"' +
                 ' class="btn btn-outline-secondary btn-icon btn-transition">' +
                 '<i class="fas fa-download btn-icon-wrapper"></i>' +
                 escapeHtml(i18n.action_download) + '</a>';
@@ -910,7 +910,7 @@ $(function () {
      */
     function resetFilePanel(type) {
         $('#' + type + '-folder-title').text(i18n.select_folder);
-        $('#' + type + '-file-body').html('<tr><td colspan="5" class="text-center text-muted py-3">' +
+        $('#' + type + '-file-body').html('<tr><td colspan="5" class="sf-blank"><i class="fas fa-folder-open"></i>' +
             escapeHtml(i18n.select_folder) + '</td></tr>');
         $('#' + type + '-file-actions').css('display', 'none');
     }
