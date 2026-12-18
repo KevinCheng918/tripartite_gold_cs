@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'subtitle'         => '管理项目、负责人和系统规章',
+    'name'             => '项目名称',
+    'description'      => '说明',
+    'no_description'   => '暂无说明',
+    'creator'          => '创建者',
+    'created'          => '创建时间',
+    'updated'          => '最后更新',
+    'cancel'           => '取消',
+    'save'             => '保存',
+    'confirm'          => '确认',
+    'empty'            => '暂无项目',
+
     // 侧边栏项目名（需求方 2026-12-16 选单重整）
     'nav_label'     => '专案管理',
 

@@ -8,6 +8,18 @@
  */
 
 return [
+    'subtitle'         => '管理專案、負責人與系統規章',
+    'name'             => '專案名稱',
+    'description'      => '說明',
+    'no_description'   => '無說明',
+    'creator'          => '建立者',
+    'created'          => '建立時間',
+    'updated'          => '最後更新',
+    'cancel'           => '取消',
+    'save'             => '儲存',
+    'confirm'          => '確認',
+    'empty'            => '目前沒有專案',
+
     // 側邊欄項目名（需求方 2026-12-16 選單重整，原本寫死在 app.blade.php）
     'nav_label' => '專案管理',
 

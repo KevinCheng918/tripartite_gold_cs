@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'subtitle'         => 'Manage projects, owners and regulations',
+    'name'             => 'Project name',
+    'description'      => 'Description',
+    'no_description'   => 'No description',
+    'creator'          => 'Created by',
+    'created'          => 'Created',
+    'updated'          => 'Last updated',
+    'cancel'           => 'Cancel',
+    'save'             => 'Save',
+    'confirm'          => 'Confirm',
+    'empty'            => 'No projects yet',
+
     // Sidebar item label (2026-12-16 navigation reorg)
     'nav_label'     => 'Projects',
 
