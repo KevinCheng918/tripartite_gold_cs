@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', trans('shared_file.page_title'))
+@section('title', trans('shared_file.nav_label'))
 @section('icon', 'file-alt')
 @section('subtitle', trans('shared_file.subtitle'))
 
@@ -23,6 +23,7 @@
          data-can-upload="{{ Auth::user()->hasPermission('shared_file.upload') ? '1' : '0' }}"
          data-can-delete="{{ Auth::user()->hasPermission('shared_file.delete') ? '1' : '0' }}"
          data-is-admin="{{ Auth::user()->isAdmin() ? '1' : '0' }}"
+         data-user-name="{{ Auth::user()->nickname }}（{{ Auth::user()->account }}）"
          data-user-id="{{ Auth::id() }}">
 
         {{-- Tabs --}}
@@ -42,108 +43,51 @@
         </ul>
 
         <div class="tab-content">
-            {{-- 共用文件 Tab --}}
-            @if($canViewShared)
-            <div class="tab-pane fade show active" id="tab-shared">
-                <div class="sf-layout">
-                    <div class="sf-tree">
-                        <div class="main-card card">
-                            <div class="card-header d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold">{{ trans('shared_file.field_folder') }}</span>
-                                @if(Auth::user()->hasPermission('shared_file.upload'))
-                                <button class="btn btn-sm btn-primary js-add-folder" data-type="shared"
-                                        title="{{ trans('shared_file.action_add_folder') }}"><i class="fas fa-plus"></i></button>
-                                @endif
+            @foreach($canViewShared ? ['shared', 'personal'] : ['personal'] as $type)
+                <div class="tab-pane fade{{ $loop->first ? ' show active' : '' }}" id="tab-{{ $type }}">
+                    <section class="sf-browser" data-type="{{ $type }}">
+                        @if($type === 'personal' && Auth::user()->isAdmin())
+                            <div class="sf-people">
+                                <label for="personal-user-select">{{ trans('shared_file.owner') }}</label>
+                                <select id="personal-user-select" class="form-select">
+                                    <option value="">{{ trans('shared_file.everyone') }}</option>
+                                    <option value="{{ Auth::id() }}">{{ trans('shared_file.self') }} · {{ Auth::user()->nickname }}（{{ Auth::user()->account }}）</option>
+                                    @foreach($allUsers as $u)
+                                        <option value="{{ $u->id }}">{{ $u->nickname }}（{{ $u->account }}）</option>
+                                    @endforeach
+                                </select>
                             </div>
-                            <div class="card-body p-0 sf-folder-list" id="shared-folder-list">
-                                <div class="text-center text-muted py-3">{{ trans('shared_file.loading') }}</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="sf-files">
-                        <div class="main-card card">
-                            <div class="card-header d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold" id="shared-folder-title">{{ trans('shared_file.select_folder') }}</span>
-                                <div class="sf-actions" id="shared-file-actions"></div>
-                            </div>
-                            <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="sf-file-table">
-                                        <thead class="visually-hidden">
-                                            <tr>
-                                                <th>{{ trans('shared_file.field_filename') }}</th>
-                                                <th>{{ trans('shared_file.field_size') }}</th>
-                                                <th>{{ trans('shared_file.field_uploader') }}</th>
-                                                <th>{{ trans('shared_file.field_time') }}</th>
-                                                <th>{{ trans('shared_file.field_action') }}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="shared-file-body">
-                                            <tr><td colspan="5" class="sf-blank"><i class="fas fa-folder-open"></i>{{ trans('shared_file.select_folder') }}</td></tr>
-                                        </tbody>
-                                    </table>
+                        @endif
+                        <header class="sf-location">
+                            <nav class="sf-path" aria-label="{{ trans('shared_file.location') }}"></nav>
+                            <div class="sf-current">
+                                <i class="fas fa-folder-open" aria-hidden="true"></i>
+                                <div>
+                                    <h2 id="{{ $type }}-folder-title">{{ trans("shared_file.tab_{$type}") }}</h2>
+                                    <div class="sf-attribution"></div>
                                 </div>
                             </div>
+                            <div class="sf-actions" id="{{ $type }}-file-actions"></div>
+                        </header>
+                        <div class="sf-folders" id="{{ $type }}-folder-list">
+                            <div class="text-center text-muted py-3">{{ trans('shared_file.loading') }}</div>
                         </div>
-                    </div>
+                        <section class="sf-files" hidden>
+                            <h3>{{ trans('shared_file.files') }} <span class="sf-count"></span></h3>
+                            <table class="sf-file-table">
+                                <thead class="visually-hidden">
+                                    <tr>
+                                        @foreach(['filename', 'size', 'uploader', 'time', 'action'] as $field)
+                                            <th>{{ trans("shared_file.field_{$field}") }}</th>
+                                        @endforeach
+                                    </tr>
+                                </thead>
+                                <tbody id="{{ $type }}-file-body"></tbody>
+                            </table>
+                        </section>
+                    </section>
                 </div>
-            </div>
-            @endif
-
-            {{-- 個人文件 Tab --}}
-            <div class="tab-pane fade{{ !$canViewShared ? ' show active' : '' }}" id="tab-personal">
-                @if(Auth::user()->isAdmin())
-                <div class="mb-3">
-                    <label for="personal-user-select" class="form-label fw-bold">{{ trans('shared_file.view_user') }}</label>
-                    <select id="personal-user-select" class="form-select form-select-sm">
-                        <option value="">{{ trans('shared_file.self') }}</option>
-                        @foreach($allUsers as $u)
-                            <option value="{{ $u->id }}">{{ $u->nickname }}（{{ $u->account }}）</option>
-                        @endforeach
-                    </select>
-                </div>
-                @endif
-                <div class="sf-layout">
-                    <div class="sf-tree">
-                        <div class="main-card card">
-                            <div class="card-header d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold">{{ trans('shared_file.field_folder') }}</span>
-                                <button class="btn btn-sm btn-primary js-add-folder" data-type="personal"
-                                        title="{{ trans('shared_file.action_add_folder') }}"><i class="fas fa-plus"></i></button>
-                            </div>
-                            <div class="card-body p-0 sf-folder-list" id="personal-folder-list">
-                                <div class="text-center text-muted py-3">{{ trans('shared_file.loading') }}</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="sf-files">
-                        <div class="main-card card">
-                            <div class="card-header d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold" id="personal-folder-title">{{ trans('shared_file.select_folder') }}</span>
-                                <div class="sf-actions" id="personal-file-actions"></div>
-                            </div>
-                            <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="sf-file-table">
-                                        <thead class="visually-hidden">
-                                            <tr>
-                                                <th>{{ trans('shared_file.field_filename') }}</th>
-                                                <th>{{ trans('shared_file.field_size') }}</th>
-                                                <th>{{ trans('shared_file.field_uploader') }}</th>
-                                                <th>{{ trans('shared_file.field_time') }}</th>
-                                                <th>{{ trans('shared_file.field_action') }}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="personal-file-body">
-                                            <tr><td colspan="5" class="sf-blank"><i class="fas fa-folder-open"></i>{{ trans('shared_file.select_folder') }}</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            @endforeach
         </div>
     </div>
 
@@ -183,8 +127,8 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-1 text-truncate fw-bold" id="sf-move-filename"></div>
-                    <div class="text-muted mb-3 text-truncate" id="sf-move-origin"></div>
+                    <div class="mb-1 fw-bold" id="sf-move-filename"></div>
+                    <div class="text-muted mb-3" id="sf-move-origin"></div>
                     <input type="hidden" id="sf-move-file-id">
                     <div id="sf-move-folders" class="border rounded"></div>
                 </div>

@@ -22,9 +22,10 @@ $(function () {
     var selectedSharedFolder = null;
     var selectedPersonalFolder = null;
 
-    // 資料夾樹快取，供刪除確認統計與展開狀態使用
+    // 分頁各自快取資料夾與索引
     var folderCache = { shared: [], personal: [] };
-    var collapsedFolders = {};
+    var folderIndex = { shared: {}, personal: {} };
+    var requests = {};
 
     /**
      * 代入語系字串的參數（:name、:count 這類）
@@ -64,17 +65,17 @@ $(function () {
 
     // ===== 資料夾 =====
 
-    function loadFolders(type, targetUserId) {
-        var params = { type: type };
-        if (targetUserId) { params.user_id = targetUserId; }
-
-        $.ajax({
-            url: '/admin/shared-file/ajax-list',
-            method: 'GET',
-            data: params,
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            success: function (res) { renderFolders(type, res.folders); }
-        });
+    function loadFolders(type) {
+        if (!$('#tab-' + type).length) { return; }
+        if (requests[type]) { requests[type].abort(); }
+        requests[type] = $.getJSON('/admin/shared-file/ajax-list', { type: type })
+            .done(function (res) { renderFolders(type, res.folders || []); })
+            .fail(function (xhr, status) {
+                if (status === 'abort') { return; }
+                var $list = $('#' + type + '-folder-list').empty().text(i18n.load_failed);
+                $('<button class="btn btn-secondary ms-2">').text(i18n.retry)
+                    .on('click', function () { loadFolders(type); }).appendTo($list);
+            });
     }
 
     /**
@@ -109,87 +110,137 @@ $(function () {
         return total;
     }
 
-    function renderFolders(type, folders) {
-        var $container = $('#' + type + '-folder-list');
+    // 管理者的個人清單包含所有成員。用 ID 分組，同名的成員不會混在一起。
+    var ownerNames = {};
+    $('#personal-user-select option[value!=""]').each(function () {
+        ownerNames[this.value] = this.text;
+    });
+    ownerNames[currentUserId] = root.dataset.userName;
 
-        folderCache[type] = folders || [];
-
-        if (!folders || folders.length === 0) {
-            $container.html('<div class="text-center text-muted py-3">' + escapeHtml(i18n.no_folders) + '</div>');
-            return;
-        }
-
-        $container.html(renderFolderLevel(type, groupByParent(folders), 'root', 0));
+    function ownerName(folder) {
+        var id = folder.user_id;
+        return ownerNames[id] || (folder.owner && folder.owner.nickname) || trans(i18n.member, { id: id || '—' });
     }
 
-    /**
-     * 遞迴渲染一層資料夾
-     *
-     * @param {string} type
-     * @param {Object} byParent
-     * @param {string} parentKey
-     * @param {number} depth 縮排層級
-     * @returns {string}
-     */
-    function renderFolderLevel(type, byParent, parentKey, depth) {
-        var list = byParent[parentKey] || [];
-        var html = '';
+    function creatorName(folder) {
+        return folder.creator ? folder.creator.nickname : '—';
+    }
 
-        list.forEach(function (f) {
-            var selected = type === 'shared' ? selectedSharedFolder : selectedPersonalFolder;
-            var activeCls = selected === f.id ? ' active' : '';
-            var children = byParent[String(f.id)] || [];
-            var isCollapsed = !!collapsedFolders[f.id];
-            var safeName = escapeHtml(f.name);
+    /** @returns {Object[]} 從根目錄到指定資料夾，遇到循環停止。 */
+    function ancestors(type, id) {
+        var chain = [];
+        var seen = {};
+        var item = folderIndex[type][id];
+        while (item && !seen[item.id]) {
+            seen[item.id] = true;
+            chain.unshift(item);
+            item = folderIndex[type][item.parent_id];
+        }
+        return chain;
+    }
 
-            html += '<div class="sf-folder-item' + activeCls + '" data-id="' + f.id + '" data-type="' + type + '"' +
-                ' style="padding-left:' + (0.25 + Math.min(depth, 6) * 0.85) + 'rem">';
+    function folderPath(type, id) {
+        var path = ancestors(type, id);
+        var names = path.map(function (item) { return item.name; });
+        if (type === 'personal' && path.length) { names.unshift(ownerName(path[0])); }
+        return names.join(' / ');
+    }
 
-            // 有子資料夾才給收合箭頭，沒有的話留等寬空位讓名稱對齊
-            html += children.length
-                ? '<button type="button" aria-expanded="' + !isCollapsed + '" aria-label="' + safeName + '" class="js-toggle-folder sf-folder-toggle" data-id="' + f.id + '">' +
-                  '<i class="fas fa-chevron-' + (isCollapsed ? 'right' : 'down') + '"></i></button>'
-                : '<span class="sf-folder-toggle"></span>';
+    function renderFolders(type, folders) {
+        folderCache[type] = folders;
+        folderIndex[type] = {};
+        folders.forEach(function (item) { folderIndex[type][item.id] = item; });
+        var selected = folderIndex[type][currentFolderId(type)];
+        openLevel(type, selected ? selected.id : null);
+    }
 
-            html += '<button type="button" class="sf-open"><i class="fas fa-folder"></i>' + safeName + '</button>';
+    /** @param {number|null} id null 表示回到該分頁的最上層。 */
+    function openLevel(type, id) {
+        var $panel = $('#tab-' + type);
+        var folder = folderIndex[type][id];
+        var personal = type === 'personal';
+        var filter = personal && $('#personal-user-select').val();
+        var label = personal ? i18n.tab_personal : i18n.tab_shared;
+        if (personal) { selectedPersonalFolder = id; } else { selectedSharedFolder = id; }
 
-            if (canDelete) {
-                html += '<button class="btn btn-sm py-0 px-1 js-delete-folder" aria-label="' + escapeHtml(i18n.action_delete) + ' ' + safeName + '" data-id="' + f.id +
-                    '" data-name="' + safeName + '" data-type="' + type + '">' +
-                    '<i class="fas fa-trash-alt text-danger" style="font-size:0.75rem"></i></button>';
-            }
+        var $path = $panel.find('.sf-path').empty().prop('hidden', !folder);
+        $('<button type="button">').text(label).appendTo($path);
+        ancestors(type, id).forEach(function (item) {
+            $('<i class="fas fa-chevron-right" aria-hidden="true">').appendTo($path);
+            var $part = item.id === id ? $('<span aria-current="page">') : $('<button type="button">').val(item.id);
+            $part.text(item.name).appendTo($path);
+        });
+        $panel.find('h2').text(folder ? folder.name : label);
+        var $info = $panel.find('.sf-attribution').empty();
+        if (personal) {
+            var identity = folder ? ownerName(folder) : ownerNames[filter || currentUserId];
+            $('<strong>').text(isAdmin && !folder && !filter ? i18n.everyone : i18n.owner + ' · ' + identity).appendTo($info);
+        } else {
+            $info.text(i18n.shared_space);
+        }
+        if (folder) {
+            $('<span>').text(i18n.creator + ' · ' + creatorName(folder)).appendTo($info);
+        }
 
-            html += '</div>';
-
-            if (children.length && !isCollapsed) {
-                html += renderFolderLevel(type, byParent, String(f.id), depth + 1);
-            }
+        var children = groupByParent(folderCache[type]);
+        var groups = new Map();
+        (children[id || 'root'] || []).forEach(function (child) {
+            if (filter && String(child.user_id) !== filter) { return; }
+            var key = personal && !folder ? child.user_id : 'level';
+            if (!groups.has(key)) { groups.set(key, []); }
+            groups.get(key).push(child);
         });
 
-        return html;
-    }
+        var $list = $panel.find('.sf-folders').empty();
+        groups.forEach(function (items, key) {
+            var $group = $('<section class="sf-group">').appendTo($list);
+            var heading = folder ? i18n.children : i18n.field_folder;
+            var $heading = $('<h3>').appendTo($group);
+            if (key !== 'level') {
+                heading = ownerName(items[0]);
+                $('<span class="sf-owner-label">').text(i18n.owner).appendTo($heading);
+            }
+            $heading.append(document.createTextNode(heading));
+            $('<span class="sf-count">').text(items.length).appendTo($heading);
+            var $grid = $('<div class="sf-grid">').appendTo($group);
+            items.forEach(function (child) {
+                var count = (children[child.id] || []).length;
+                var $cell = $('<div class="sf-directory">').appendTo($grid);
+                var $link = $('<button type="button" class="sf-open">').val(child.id).appendTo($cell);
+                $link.append('<i class="fas fa-folder" aria-hidden="true"></i>');
+                var $caption = $('<span>').appendTo($link);
+                $('<strong>').text(child.name).appendTo($caption);
+                $('<small>').text(i18n.creator + ' · ' + creatorName(child)).appendTo($caption);
+                if (count) { $('<small class="sf-nested">').text(i18n.children + ' · ' + count).appendTo($caption); }
+                $link.append('<i class="fas fa-chevron-right" aria-hidden="true"></i>');
+                if (!canDelete) { return; }
+                $('<button type="button" class="js-delete-folder"><i class="far fa-trash-alt"></i></button>')
+                    .attr({ 'aria-label': i18n.action_delete + ' ' + child.name, title: i18n.action_delete })
+                    .data({ type: type, id: child.id, name: child.name }).appendTo($cell);
+            });
+        });
 
-    /**
-     * 組出「父 / 子」的完整路徑，讓標題看得出目前在哪一層
-     *
-     * @param {string} type
-     * @param {number} folderId
-     * @returns {string}
-     */
-    function folderPath(type, folderId) {
-        var byId = {};
-        folderCache[type].forEach(function (f) { byId[f.id] = f; });
-
-        var parts = [];
-        var current = byId[folderId];
-        // 資料若因故成環，最多往上追 20 層就停
-        for (var i = 0; i < 20 && current; i++) {
-            parts.unshift(current.name);
-            current = current.parent_id ? byId[current.parent_id] : null;
+        $panel.find('.sf-files').prop('hidden', !folder);
+        var $actions = $panel.find('.sf-actions').empty();
+        if (folder) {
+            renderFileActions(type, id);
+            loadFiles(type, id);
+            return;
         }
-
-        return parts.join(' / ');
+        if (!groups.size) { $('<div class="sf-empty">').text(i18n.no_folders).appendTo($list); }
+        // 根目錄新增的個人資料夾只會歸給登入者，避免誤以為能替他人建立。
+        if (!canAddFolder(type) || (filter && Number(filter) !== currentUserId)) { return; }
+        var action = personal && isAdmin && !filter ? i18n.add_mine : i18n.action_add_folder;
+        $('<button class="btn btn-primary js-add-folder" type="button">').data('type', type)
+            .text(action).prepend('<i class="fas fa-plus me-1"></i>').appendTo($actions);
     }
+
+    $(root).on('click', '.sf-open, .sf-path button', function () {
+        var $browser = $(this).closest('.sf-browser');
+        openLevel($browser.data('type'), Number(this.value) || null);
+        $browser.find('h2').attr('tabindex', '-1').trigger('focus');
+        $browser[0].scrollIntoView({ block: 'start' });
+    });
 
     /**
      * 共用區要有上傳權限才能開資料夾，個人區一律可以
@@ -204,19 +255,29 @@ $(function () {
     // ===== 檔案 =====
 
     function loadFiles(type, folderId) {
-        $.ajax({
-            url: '/admin/shared-file/ajax-list',
-            method: 'GET',
-            data: { type: type, folder_id: folderId },
-            headers: { 'X-CSRF-TOKEN': csrfToken },
-            success: function (res) { renderFiles(type, res.files, folderId); }
-        });
+        if (currentFolderId(type) !== folderId) { return; }
+        var $body = $('#' + type + '-file-body');
+        var $message = $('<td colspan="5">').text(i18n.loading);
+        $body.empty().append($('<tr>').append($message));
+        $('#tab-' + type + ' .sf-files .sf-count').empty();
+        var key = type + '-files';
+        if (requests[key]) { requests[key].abort(); }
+        requests[key] = $.getJSON('/admin/shared-file/ajax-list', { type: type, folder_id: folderId })
+            .done(function (res) {
+                if (currentFolderId(type) === folderId) { renderFiles(type, res.files || []); }
+            })
+            .fail(function (xhr, status) {
+                if (status === 'abort') { return; }
+                $message.text(i18n.load_failed);
+                $('<button class="btn btn-secondary ms-2">').text(i18n.retry)
+                    .on('click', function () { loadFiles(type, folderId); }).appendTo($message);
+            });
     }
 
-    function renderFiles(type, files, folderId) {
+    function renderFiles(type, files) {
         var $body = $('#' + type + '-file-body');
 
-        renderFileActions(type, folderId);
+        $('#tab-' + type + ' .sf-files .sf-count').text(files.length);
 
         if (!files || files.length === 0) {
             $body.html('<tr><td colspan="5" class="table-empty"><i class="fas fa-folder-open"></i>' +
@@ -236,7 +297,7 @@ $(function () {
                 '<i class="fas ' + fileIcon(f.original_name) + ' me-1 text-muted"></i>' +
                 escapeHtml(f.original_name) + '</a></td>';
             html += '<td class="sf-file-meta">' + fmtSize(f.file_size) + '</td>';
-            html += '<td class="sf-file-meta">' + escapeHtml(f.uploader ? f.uploader.nickname : '-') + '</td>';
+            html += '<td class="sf-file-meta">' + escapeHtml(i18n.field_uploader) + ' · ' + escapeHtml(f.uploader ? f.uploader.nickname : '-') + '</td>';
             html += '<td class="sf-file-meta">' + window.formatDateTime(f.created_at) + '</td>';
 
             /*
@@ -301,12 +362,12 @@ $(function () {
         }
 
         if ((type === 'shared' && canUpload) || type === 'personal') {
-            html += '<input type="file" class="js-file-upload-input" data-folder="' + folderId + '" style="display:none">';
+            html += '<input type="file" class="js-file-upload-input" data-folder="' + folderId + '" hidden>';
             html += '<button class="btn btn-sm btn-primary js-upload-btn">' +
                 '<i class="fas fa-upload me-1"></i>' + escapeHtml(i18n.action_upload) + '</button>';
         }
 
-        $actions.html(html).css('display', html ? '' : 'none');
+        $actions.html(html);
     }
 
     // ===== 搬移檔案 =====
@@ -355,7 +416,7 @@ $(function () {
             return;
         }
 
-        var name = folderName(movePicker.type, movePicker.parentId);
+        var name = folderPath(movePicker.type, movePicker.parentId);
 
         if (movePicker.parentId === movePicker.excludeId) {
             $btn.prop('disabled', true).removeData('id')
@@ -370,19 +431,6 @@ $(function () {
     }
 
     /**
-     * @param {string} type
-     * @param {number} folderId
-     * @returns {string}
-     */
-    function folderName(type, folderId) {
-        var folder = (folderCache[type] || []).filter(function (f) {
-            return f.id === folderId;
-        })[0];
-
-        return folder ? folder.name : '';
-    }
-
-    /**
      * 最外層：選共用文件或個人文件
      *
      * @returns {string}
@@ -394,10 +442,10 @@ $(function () {
             if (!canAddFolder(type) || !(folderCache[type] || []).length) { return; }
 
             html += '<a href="javascript:void(0)" class="list-group-item list-group-item-action js-move-enter-type"' +
-                ' data-type="' + type + '" style="font-size:0.875rem">' +
+                ' data-type="' + type + '">' +
                 '<i class="fas ' + (type === 'shared' ? 'fa-globe' : 'fa-user') + ' me-2 text-muted"></i>' +
                 escapeHtml(type === 'shared' ? i18n.tab_shared : i18n.tab_personal) +
-                '<i class="fas fa-chevron-right float-end text-muted" style="font-size:0.75rem;margin-top:0.25rem"></i></a>';
+                '<i class="fas fa-chevron-right float-end text-muted"></i></a>';
         });
 
         return html || '<div class="text-center text-muted py-4">' + escapeHtml(i18n.no_move_target) + '</div>';
@@ -417,7 +465,7 @@ $(function () {
         return '<div class="sf-move-crumb px-2 py-2 d-flex align-items-center gap-2">' +
             '<button type="button" class="btn btn-sm btn-link text-muted p-0 px-1 js-move-back">' +
             '<i class="fas fa-arrow-left"></i></button>' +
-            '<span class="text-truncate" style="font-size:0.8125rem">' + escapeHtml(path) + '</span></div>';
+            '<span class="small">' + escapeHtml(path) + '</span></div>';
     }
 
     /**
@@ -435,16 +483,17 @@ $(function () {
 
             html += '<a href="javascript:void(0)" class="list-group-item list-group-item-action js-move-enter-folder' +
                 (isCurrent ? ' sf-move-current' : '') + '"' +
-                ' data-id="' + f.id + '" style="font-size:0.875rem">' +
+                ' data-id="' + f.id + '">' +
                 '<i class="fas fa-folder me-2 text-warning"></i>' + escapeHtml(f.name) +
+                (movePicker.type === 'personal' ? '<small class="d-block text-muted">' + escapeHtml(ownerName(f)) + '</small>' : '') +
                 // 目前所在的資料夾標記出來，使用者才知道自己原本在哪
-                (isCurrent ? '<span class="badge bg-secondary ms-2" style="font-size:0.6875rem">' +
+                (isCurrent ? '<span class="badge bg-secondary ms-2">' +
                     escapeHtml(i18n.move_current_badge) + '</span>' : '') +
-                '<i class="fas fa-chevron-right float-end text-muted" style="font-size:0.75rem;margin-top:0.25rem"></i>' +
+                '<i class="fas fa-chevron-right float-end text-muted"></i>' +
                 '</a>';
         });
 
-        return html || '<div class="text-center text-muted py-3" style="font-size:0.8125rem">' +
+        return html || '<div class="text-center text-muted py-3">' +
             escapeHtml(i18n.no_subfolder) + '</div>';
     }
 
@@ -645,16 +694,15 @@ $(function () {
         var $body = $('#sf-preview-body').empty();
         var isMobile = window.innerWidth < 768;
 
-        $body.append($('<iframe style="width:100%;border:0;display:block">')
-            .css('height', isMobile ? '60vh' : '75vh')
+        $body.append($('<iframe>')
             .attr('src', url));
 
         if (!isMobile) { return; }
 
         $body.append('<div class="text-center py-3">' +
-            '<a href="' + url + '" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">' +
+            '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">' +
             '<i class="fas fa-external-link-alt me-1"></i>' + escapeHtml(i18n.preview_open_new_tab) + '</a>' +
-            '<div class="text-muted mt-2" style="font-size:0.75rem">' +
+            '<div class="text-muted mt-2">' +
             escapeHtml(i18n.preview_pdf_hint) + '</div></div>');
     }
 
@@ -677,7 +725,7 @@ $(function () {
                 return res.text();
             })
             .then(function (text) {
-                $body.html($('<pre class="mb-0 p-3" style="white-space:pre-wrap;word-break:break-all">').text(text));
+                $body.html($('<pre class="mb-0 p-3">').text(text));
             })
             .catch(function () {
                 $body.html('<div class="text-center text-muted py-5">' +
@@ -703,31 +751,6 @@ $(function () {
         $('#sf-preview-body').empty();
     });
 
-    // 點選資料夾
-    $(document).on('click', '.sf-folder-item', function (e) {
-        // 點在操作鈕或收合箭頭上時不切換選取
-        if ($(e.target).closest('.js-delete-folder, .js-toggle-folder').length) { return; }
-
-        var id = parseInt($(this).data('id'), 10);
-        var type = $(this).data('type');
-
-        if (type === 'shared') { selectedSharedFolder = id; } else { selectedPersonalFolder = id; }
-
-        $(this).closest('.sf-folder-list').find('.sf-folder-item').removeClass('active');
-        $(this).addClass('active');
-        $('#' + type + '-folder-title').text(folderPath(type, id));
-        loadFiles(type, id);
-    });
-
-    // 展開／收合子資料夾
-    $(document).on('click', '.js-toggle-folder', function (e) {
-        e.stopPropagation();
-        var id = $(this).data('id');
-        collapsedFolders[id] = !collapsedFolders[id];
-        var type = $(this).closest('.sf-folder-item').data('type');
-        renderFolders(type, folderCache[type]);
-    });
-
     // 新增資料夾（最上層）
     $(document).on('click', '.js-add-folder', function () {
         openFolderModal($(this).data('type'), '');
@@ -748,8 +771,10 @@ $(function () {
         $('#folder-parent-id').val(parentId);
         $('#modal-add-folder .modal-title').text(parentId ? i18n.action_add_subfolder : i18n.action_add_folder);
         $('#folder-parent-hint')
-            .toggle(!!parentId)
-            .text(parentId ? trans(i18n.create_under, { path: folderPath(type, parseInt(parentId, 10)) }) : '');
+            .show()
+            .text(trans(i18n.create_under, {
+                path: parentId ? folderPath(type, parentId) : (type === 'shared' ? i18n.tab_shared : root.dataset.userName)
+            }));
         showBsModal('modal-add-folder');
     }
 
@@ -769,8 +794,6 @@ $(function () {
             data: JSON.stringify(payload),
             success: function () {
                 hideBsModal(document.getElementById('modal-add-folder'));
-                // 建在子層時把父層展開，否則新資料夾藏在收合的節點裡看不到
-                if (parentId) { collapsedFolders[parentId] = false; }
                 setTimeout(function () { loadFolders(type); }, 400);
             },
             error: function (xhr) {
@@ -822,7 +845,9 @@ $(function () {
     // 刪除檔案
     $(document).on('click', '.js-delete-file', function () {
         pendingDeleteKind = 'file';
-        $('#modal-sf-delete-text').text(trans(i18n.confirm_delete_file, { name: $(this).data('name') }));
+        var type = $(this).closest('#personal-file-body').length ? 'personal' : 'shared';
+        var path = folderPath(type, currentFolderId(type));
+        $('#modal-sf-delete-text').text(trans(i18n.confirm_delete_file, { name: path + ' / ' + $(this).data('name') }));
         $('#sf-delete-url').val('/admin/shared-file/ajax-delete-file/' + $(this).data('id'));
         showBsModal('modal-sf-delete');
     });
@@ -838,7 +863,7 @@ $(function () {
         // 刪父層會把整棵子樹一起帶走，先講清楚會少掉幾個資料夾 ——
         // 這動作不可逆，不能讓人按下去才發現
         var subCount = countDescendants(groupByParent(folderCache[type] || []), id);
-        var text = trans(i18n.confirm_delete_folder, { name: $(this).data('name') });
+        var text = trans(i18n.confirm_delete_folder, { name: folderPath(type, id) });
         if (subCount > 0) {
             text += trans(i18n.delete_folder_extra, { count: subCount });
         }
@@ -894,25 +919,9 @@ $(function () {
             return;
         }
 
-        // 資料夾（含子樹）被刪掉，選取狀態要跟著清掉，否則標題會停在已不存在的資料夾
-        selectedSharedFolder = null;
-        selectedPersonalFolder = null;
-        resetFilePanel('shared');
-        resetFilePanel('personal');
+        // 保留仍存在的目前位置，已刪除的資料夾由 renderFolders 退回根目錄。
         loadFolders('shared');
         loadFolders('personal');
-    }
-
-    /**
-     * 把檔案區還原成「請選擇資料夾」
-     *
-     * @param {string} type
-     */
-    function resetFilePanel(type) {
-        $('#' + type + '-folder-title').text(i18n.select_folder);
-        $('#' + type + '-file-body').html('<tr><td colspan="5" class="sf-blank"><i class="fas fa-folder-open"></i>' +
-            escapeHtml(i18n.select_folder) + '</td></tr>');
-        $('#' + type + '-file-actions').css('display', 'none');
     }
 
     // Tab 切換時載入
@@ -921,9 +930,7 @@ $(function () {
 
     // 管理者切換要查看的用戶
     $('#personal-user-select').on('change', function () {
-        selectedPersonalFolder = null;
-        resetFilePanel('personal');
-        loadFolders('personal', $(this).val() || null);
+        openLevel('personal', null);
     });
 
     // 初始載入

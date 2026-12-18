@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'owner'             => 'Owner',
+    'everyone'          => 'All members',
+    'creator'           => 'Created by',
+    'location'          => 'Current location',
+    'files'             => 'Files',
+    'children'          => 'Subfolders',
+    'shared_space'      => 'Shared space',
+    'add_mine'          => 'Add my folder',
+    'member'            => 'Member #:id',
+    'load_failed'       => 'Unable to load. Please try again.',
+    'retry'             => 'Retry',
+
     // Sidebar item label (⚠ not "Shared Files" — the personal tab is for everyone)
     'nav_label'    => 'Files',
 

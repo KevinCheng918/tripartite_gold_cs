@@ -14,59 +14,105 @@
     border-radius: 12px;
 }
 #shared-file-app .sf-tabs button.active { background: linear-gradient(110deg,#ffdf88,#edb53f); color: #392503; }
-#tab-personal > .mb-3 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-#personal-user-select { width: min(100%, 280px); }
-.sf-layout { display: grid; grid-template-columns: clamp(210px, 25%, 330px) minmax(0, 1fr); gap: 18px; }
-#shared-file-app .card {
+.sf-browser { scroll-margin-top: 132px; --pad: clamp(14px, 2cqi, 24px); }
+#shared-file-app [hidden] { display: none !important; }
+.sf-people, .sf-path, .sf-current, .sf-attribution, .sf-actions, .sf-browser h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+}
+.sf-people { margin-bottom: 14px; color: var(--muted); font-size: .9rem; }
+#personal-user-select { width: min(100%, 300px); }
+.sf-location, .sf-files, .sf-group, .sf-empty {
+    padding: var(--pad);
     background: var(--paper);
-    color: var(--ink);
     border: 1px solid var(--line);
     border-radius: 20px;
-    box-shadow: 0 5px 18px #301f0706;
-    margin: 0;
-    overflow: hidden;
+    box-shadow: 0 5px 14px #25180006;
+    margin-bottom: 16px;
 }
-#shared-file-app .card-header {
-    padding: 14px 18px !important;
-    background: transparent;
-    min-height: 68px;
-    height: auto;
-    color: var(--ink);
-    text-transform: none;
-    font-size: 1rem;
-    letter-spacing: 0;
-    border-bottom: 1px solid var(--line);
+.sf-location {
+    display: flex;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 16px;
+    background: linear-gradient(115deg,var(--wash),var(--paper) 65%);
 }
-#shared-file-app .sf-tree .card-header { background: linear-gradient(115deg,var(--wash),transparent); }
-#shared-file-app .js-add-folder { width: 36px; }
-.sf-folder-list { max-height: 62dvh; overflow: auto; margin: 8px; }
-.sf-folder-item, .sf-open, .sf-actions { display: flex; align-items: center; gap: 6px; }
-.sf-folder-item { padding: 3px 4px; border-radius: 12px; color: var(--ink); }
-.sf-folder-item:hover { background: var(--mist); }
-.sf-folder-item.active { background: var(--wash); color: var(--gold); font-weight: 700; }
-.sf-open, .sf-folder-toggle {
-    background: transparent;
+.sf-path { width: 100%; border-bottom: 1px solid var(--line); padding-bottom: 12px; font-size: .9rem; }
+.sf-path i, .sf-open .fa-chevron-right { color: var(--muted); font-size: .68rem; }
+.sf-path button {
     border: 0;
-    color: inherit;
-    text-align: left;
-    padding: 0;
-    min-height: 40px;
+    background: transparent;
+    padding: 4px 0;
+    color: var(--gold);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    overflow-wrap: anywhere;
 }
-.sf-folder-toggle { flex: 0 0 20px; text-align: center; font-size: .72rem; color: var(--muted); }
-.sf-open { flex: 1; min-width: 0; font: inherit; gap: 9px; overflow-wrap: anywhere; }
-.sf-open i { color: #daa437; font-size: 1.1rem; }
-.sf-actions { flex-wrap: wrap; }
-.sf-actions:empty { display: none; }
+.sf-current { flex: 1 1 310px; flex-wrap: nowrap; gap: 15px; }
+.sf-current > i {
+    flex: 0 0 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    background: var(--paper);
+    color: var(--gold);
+    font-size: 1.45rem;
+    border-radius: 16px;
+}
+#shared-file-app h2 { margin: 0 0 6px; font-size: 1.28rem; font-weight: 700; color: var(--ink); }
+.sf-attribution { color: var(--muted); font-size: .85rem; gap: 4px 18px; }
+.sf-actions:empty, .sf-count:empty { display: none; }
+#shared-file-app h3 { font-size: 1rem; color: var(--ink); font-weight: 700; margin: 0 0 14px; }
+.sf-count { font-size: .82rem; padding: 3px 9px; background: var(--wash); color: var(--gold); border-radius: 14px; }
+.sf-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,270px),1fr)); gap: 12px; }
+.sf-directory {
+    display: flex;
+    align-items: center;
+    background: var(--mist);
+    border: 1px solid var(--line);
+    border-radius: 15px;
+}
+.sf-directory:has(.sf-open:is(:hover,:focus-visible)) { background: var(--wash); border-color: #dfb04f; }
+.sf-open, .js-delete-folder {
+    color: var(--ink);
+    border: none;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+.sf-open { flex: 1; min-width: 0; padding: 15px 12px; gap: 12px; text-align: left; overflow-wrap: anywhere; }
+.sf-open .fa-folder { color: #dea638; font-size: 1.65rem; }
+.sf-open span {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 8px;
+}
+.sf-open .sf-nested { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+.sf-owner-label, .sf-attribution strong { font-size: .85rem; color: var(--gold); }
+.sf-owner-label { background: var(--wash); padding: 5px 9px; border-radius: 8px; }
+.sf-current > div { min-width: 0; }
+#sf-move-confirm { overflow-wrap: anywhere; }
+@container (max-width: 480px) {
+    .sf-open span { display: block; }
+}
+.sf-open small { display: block; color: var(--muted); font-size: .8rem; margin-top: 3px; }
+.sf-directory .js-delete-folder { flex: 0 0 42px; height: 42px; color: var(--muted); border-left: 1px solid var(--line); }
+.sf-directory .js-delete-folder:hover { color: var(--danger); }
+.sf-empty { padding: 40px; color: var(--muted); text-align: center; }
 #shared-file-app .sf-file-table, .sf-file-table tbody { display: block; width: 100%; }
 .sf-file-table tbody tr {
     display: grid;
-    grid-template-columns: auto auto 1fr auto;
+    grid-template-columns: auto minmax(0, auto) 1fr auto;
     grid-template-areas: "name name name actions" "size author date actions";
     align-items: center;
     gap: 4px 12px;
-    margin-inline: 18px;
+    margin: 0;
     padding-block: 16px;
 }
 .sf-file-table tbody tr + tr { border-top: 1px solid var(--line); }
@@ -108,24 +154,37 @@
     .sf-file-actions { margin-top: 8px; }
 }
 @container (max-width: 740px) {
-    .sf-layout { grid-template-columns: minmax(0,1fr); gap: 14px; }
-    .sf-folder-list { max-height: 27dvh; }
+    .sf-current { flex-basis: 100%; }
+    .sf-actions { width: 100%; }
+    .sf-actions .btn { flex: auto; }
+    .sf-path button { min-height: 36px; }
     .sf-tabs { display: flex; }
     .sf-tabs li { flex: 1; }
     #shared-file-app .sf-tabs button { width: 100%; padding: 10px 4px; }
 }
 @container (max-width: 440px) {
-    .sf-file-table tbody tr { margin-inline: 13px; gap: 7px; }
+    .sf-file-table tbody tr {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas: "name name" "size author" "date date" "actions actions";
+        gap: 6px 12px;
+    }
+    .sf-current > i { flex-basis: 38px; height: 38px; font-size: 1rem; border-radius: 12px; }
+    .sf-actions { gap: 5px; }
+    .sf-current { gap: 9px; }
+    .sf-actions .btn { padding: 7px; font-size: .84rem; }
+    .sf-attribution { display: grid; }
     .sf-file-meta:nth-child(2) { margin-left: 0; }
     #shared-file-app .js-preview-file i { margin-bottom: 0; }
     #shared-file-app .sf-file-actions .btn { padding: 5px 8px; }
-    #shared-file-app .card-header { padding: 12px !important; }
 }
-#shared-file-app .js-delete-folder {
-    background: transparent !important;
-    border: none !important;
-    flex: 0 0 36px;
+
+#sf-move-folders .list-group-item { font-size: .875rem; }
+#sf-move-folders .fa-chevron-right { font-size: .75rem; margin-top: .25rem; }
+#sf-move-folders .badge { font-size: .6875rem; }
+#sf-move-folders .text-center { font-size: .8125rem; }
+#sf-preview-body iframe { display: block; width: 100%; height: 75vh; border: 0; }
+#sf-preview-body .text-muted.mt-2 { font-size: .75rem; }
+#sf-preview-body pre { white-space: pre-wrap; word-break: break-all; }
+@media (max-width: 767px) {
+    #sf-preview-body iframe { height: 60vh; }
 }
-#shared-file-app .js-delete-folder i.text-danger { color: var(--muted) !important; }
-#shared-file-app .js-delete-folder:is(:hover,:focus-visible) { background: var(--rose) !important; }
-#shared-file-app .js-delete-folder:is(:hover,:focus-visible) i.text-danger { color: var(--danger) !important; }

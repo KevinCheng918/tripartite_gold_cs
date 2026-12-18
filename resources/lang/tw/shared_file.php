@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'owner'             => '擁有者',
+    'everyone'          => '全部成員',
+    'creator'           => '建立者',
+    'location'          => '目前位置',
+    'files'             => '檔案',
+    'children'          => '子資料夾',
+    'shared_space'      => '共用空間',
+    'add_mine'          => '新增我的資料夾',
+    'member'            => '成員 #:id',
+    'load_failed'       => '無法載入，請重試',
+    'retry'             => '重試',
+
     /*
      * 側邊欄項目名（需求方 2026-12-16 選單重整，原本寫死在 app.blade.php）
      *

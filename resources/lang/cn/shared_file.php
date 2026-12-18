@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'owner'             => '所有者',
+    'everyone'          => '全部成员',
+    'creator'           => '创建者',
+    'location'          => '当前位置',
+    'files'             => '文件',
+    'children'          => '子文件夹',
+    'shared_space'      => '共享空间',
+    'add_mine'          => '新建我的文件夹',
+    'member'            => '成员 #:id',
+    'load_failed'       => '加载失败，请重试',
+    'retry'             => '重试',
+
     // 侧边栏项目名（⚠ 不叫「共用文件区」，个人文件区是所有人都用得到的）
     'nav_label'    => '文件区',
 
