@@ -24,6 +24,11 @@ return [
     'action_delete'       => '刪除',
     // action_move_up / action_move_down 已隨拖曳排序移除，改用 action_drag_sort
     'action_drag_sort'    => '按住拖曳排序',
+    'choose_category'     => '選擇類別',
+    'manage_categories'   => '管理類別',
+    'done'                => '完成',
+    'expand_all'          => '全部展開',
+    'collapse_all'        => '全部收合',
     'action_save'         => '儲存',
     'action_cancel'       => '取消',
 
@@ -39,7 +44,7 @@ return [
     'phrasing_source_2' => '手動新增',
     'confirm_delete_phrasing' => '確定刪除這句說法？刪掉之後，客人這樣問就不一定命中了。',
 
-    'search_placeholder' => '輸入關鍵字，或用 #23 直接找編號',
+    'search_placeholder' => '搜尋關鍵字或編號（#23）',
     'search_clear'       => '清除搜尋',
     'search_result'      => '搜尋結果（:count 題）',
     'search_empty'       => '找不到符合的問答',

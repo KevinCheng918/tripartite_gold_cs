@@ -23,6 +23,11 @@ return [
     'action_edit'         => 'Edit',
     'action_delete'       => 'Delete',
     'action_drag_sort'    => 'Hold to drag and reorder',
+    'choose_category'     => 'Choose a category',
+    'manage_categories'   => 'Manage categories',
+    'done'                => 'Done',
+    'expand_all'          => 'Expand all',
+    'collapse_all'        => 'Collapse all',
     'action_save'         => 'Save',
     'action_cancel'       => 'Cancel',
 
@@ -38,7 +43,7 @@ return [
     'phrasing_source_2' => 'Added manually',
     'confirm_delete_phrasing' => 'Delete this phrase? Customers asking this way may no longer match.',
 
-    'search_placeholder' => 'Type a keyword, or #23 to jump to an ID',
+    'search_placeholder' => 'Search by keyword or #23',
     'search_clear'       => 'Clear search',
     'search_result'      => 'Search results (:count)',
     'search_empty'       => 'No matching entries',

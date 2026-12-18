@@ -1,7 +1,7 @@
 /**
  * 快速回覆題庫管理
  *
- * 左側類別、右側該類別的問答，皆可新增／編輯／刪除／上下移。
+ * 從類別目錄切換，題目下方展開答案。類別與問答可各自排序。
  * 題庫供 Telegram 聊天視窗的快速回覆選單使用。
  */
 (function () {
@@ -18,7 +18,7 @@
     var selectedCategoryId = null;
     var pendingDelete = null;
 
-    // 搜尋關鍵字。有值時右欄改成跨類別的搜尋結果，清空才回到類別瀏覽
+    // 搜尋關鍵字。有值時清單改成跨類別的搜尋結果，清空才回到類別瀏覽
     var searchKeyword = '';
 
     // ===== 工具 =====
@@ -218,6 +218,9 @@
         apiFetch('/admin/quick-reply/ajax-list')
             .then(function (body) {
                 categories = body.data || body;
+                if (!findCategory(selectedCategoryId)) {
+                    selectedCategoryId = categories.length ? categories[0].id : null;
+                }
                 renderCategories();
                 renderItems();
 
@@ -232,51 +235,49 @@
 
     // ===== 類別 =====
 
+    var directoryToggle = document.getElementById('qr-toggle');
+
+    function setManagementMode(open) {
+        if (!directoryToggle) { return; }
+        directoryToggle.setAttribute('aria-pressed', String(open));
+        directoryToggle.querySelector('span').textContent = open ? i18n.done : i18n.manage_categories;
+        root.classList.toggle('qr-open', open);
+    }
+
+    if (directoryToggle) {
+        directoryToggle.addEventListener('click', function () {
+            setManagementMode(!root.classList.contains('qr-open'));
+        });
+    }
+
+    function disabledTag(record) {
+        return record.status ? '' : '<span class="qr-off">' + escapeHtml(i18n.status_disabled) + '</span>';
+    }
+
     function renderCategories() {
         var container = document.getElementById('qr-category-list');
-
-        if (!categories.length) {
-            container.innerHTML = '<div class="text-center text-muted py-4">' +
-                escapeHtml(i18n.no_categories) + '</div>';
-
-            return;
-        }
-
-        var html = '';
-        categories.forEach(function (category) {
-            var active = category.id === selectedCategoryId ? ' bg-light' : '';
-            // 狀態放名稱前面：這欄有 text-truncate，放後面遇到長名稱會被截掉
-            var disabled = category.status ? '' :
-                '<span class="badge bg-secondary me-1">' + escapeHtml(i18n.status_disabled) + '</span>';
-
-            html += '<div class="px-3 py-2 border-bottom qr-category-item js-qr-category' + active + '" ' +
-                'data-id="' + category.id + '" style="cursor:pointer">' +
-                '<div class="d-flex align-items-center">' +
+        root.classList.toggle('qr-empty-directory', !categories.length);
+        container.innerHTML = categories.map(function (category) {
+            var active = !searchKeyword && category.id === selectedCategoryId;
+            return '<div class="qr-entry js-qr-category" data-id="' + category.id + '">' +
                 (canEdit ? dragHandle() : '') +
-                '<div class="flex-fill text-truncate">' + disabled + escapeHtml(category.label) + '</div>' +
-                '<small class="text-muted ms-2" style="flex-shrink:0">' +
-                escapeHtml(i18n.item_count.replace(':count', category.items.length)) + '</small>' +
-                '</div>';
+                '<button class="qr-pick" aria-pressed="' + active + '">' +
+                '<i class="far fa-folder"></i><i class="fas fa-folder-open"></i>' +
+                '<span>' + disabledTag(category) + escapeHtml(category.label) + '</span></button>' +
+                (canEdit ? editButtons('category', category.id) : '') + '</div>';
+        }).join('') || '<div class="text-center text-muted py-4">' + escapeHtml(i18n.no_categories) + '</div>';
 
-            // 左欄較窄，操作鈕另起一行才放得下文字
-            if (canEdit) {
-                html += '<div class="d-flex flex-wrap gap-1 mt-2">' +
-                    editButtons('category', category.id) +
-                    '</div>';
-            }
-
-            html += '</div>';
-        });
-
-        container.innerHTML = html;
-
-        bindAll(container, '.js-qr-category', function (el, event) {
-            // 點到操作按鈕時不切換選取
-            if (event.target.closest('button')) { return; }
-            selectedCategoryId = parseInt(el.dataset.id, 10);
-            renderCategories();
+        bindAll(container, '.qr-pick', function (btn) {
+            selectedCategoryId = parseInt(btn.closest('.qr-entry').dataset.id, 10);
+            searchInput.value = '';
+            searchKeyword = '';
+            setManagementMode(false);
             renderItems();
-            scrollToItemsOnMobile();
+            var heading = document.getElementById('qr-item-title');
+            var bounds = heading.getBoundingClientRect();
+            if (bounds.top < 80 || bounds.bottom > window.innerHeight - 100) {
+                heading.scrollIntoView({ block: 'start' });
+            }
         });
 
         if (!canEdit) { return; }
@@ -323,136 +324,110 @@
 
     // ===== 問答 =====
 
-    function renderItems() {
-        var container = document.getElementById('qr-item-list');
-        var title = document.getElementById('qr-item-title');
-        var addBtn = document.getElementById('btn-add-item');
+    /**
+     * 類別與搜尋共用問答列，搜尋時顯示來源並停用排序。
+     *
+     * @param {Object} item
+     * @param {Object} category
+     * @returns {string}
+     */
+    function itemRow(item, category) {
+        var source = searchKeyword ? '<span class="qr-source">' + disabledTag(category) +
+            escapeHtml(category.label) + '</span>' : '';
+        var images = item.images && item.images.length ?
+            '<span title="' + escapeHtml(i18n.has_image) + '"><i class="far fa-image"></i> ' + item.images.length + '</span>' : '';
 
-        if (searchKeyword) {
-            renderSearchResults(container, title, addBtn);
-
-            return;
-        }
-
-        var category = findCategory(selectedCategoryId);
-
-        if (!category) {
-            title.textContent = i18n.select_category;
-            container.innerHTML = '<div class="text-center text-muted py-4">' +
-                escapeHtml(i18n.select_category) + '</div>';
-            if (addBtn) { addBtn.style.display = 'none'; }
-
-            return;
-        }
-
-        title.textContent = category.label;
-        if (addBtn) { addBtn.style.display = ''; }
-
-        if (!category.items.length) {
-            container.innerHTML = '<div class="text-center text-muted py-4">' +
-                escapeHtml(i18n.no_items) + '</div>';
-
-            return;
-        }
-
-        var html = '';
-        category.items.forEach(function (item) {
-            var disabled = item.status ? '' :
-                '<span class="badge bg-secondary me-1">' + escapeHtml(i18n.status_disabled) + '</span>';
-
-            html += '<div class="px-3 py-2 border-bottom js-qr-item" data-id="' + item.id + '">' +
-                '<div class="d-flex align-items-start">' +
-                (canEdit ? dragHandle() : '') +
-                '<div class="flex-fill" style="min-width:0">' +
-                '<div class="fw-bold" style="font-size:0.875rem">' +
-                '<span class="badge qr-badge me-1">#' + item.id + '</span>' +
-                phrasingBadge(item) +
-                disabled + escapeHtml(item.label) + '</div>' +
-                '<div class="text-muted mt-1" style="font-size:0.8125rem;white-space:pre-wrap">' +
-                escapeHtml(item.answer) + '</div>' +
-                '</div></div>';
-
-            if (canEdit) {
-                html += '<div class="d-flex flex-wrap gap-1 mt-2">' +
-                    editButtons('item', item.id) +
-                    '</div>';
-            }
-
-            html += '</div>';
-        });
-
-        container.innerHTML = html;
-
-        // 句數標記不綁在 canEdit 底下：只有檢視權限的人也該看得到累積了哪些說法
-        bindPhrasingBadges(container);
-
-        if (!canEdit) { return; }
-
-        bindAll(container, '.js-qr-edit-item', function (btn) {
-            var id = parseInt(btn.dataset.id, 10);
-            var found = category.items.filter(function (i) { return i.id === id; })[0];
-            openItemModal(found);
-        });
-        bindAll(container, '.js-qr-del-item', function (btn) {
-            confirmDelete(i18n.confirm_delete_item, '/admin/quick-reply/ajax-delete-item/' + btn.dataset.id);
-        });
-        bindSortable(container, '/admin/quick-reply/ajax-reorder-items', '.js-qr-item');
+        return '<article class="qr-row js-qr-item" data-id="' + item.id + '">' +
+            (canEdit && !searchKeyword ? dragHandle() : '') +
+            '<h3><button class="qr-expand" aria-expanded="false" aria-controls="qr-answer-' + item.id + '">' +
+            '<i class="fas fa-chevron-right"></i><span>' + source +
+            '<span class="qr-number">#' + item.id + '</span>' + disabledTag(item) + escapeHtml(item.label) +
+            '</span></button></h3>' +
+            '<div class="qr-meta">' + images + phrasingBadge(item) +
+            (canEdit ? editButtons('item', item.id) : '') + '</div>' +
+            '<div hidden class="qr-answer" id="qr-answer-' + item.id + '">' +
+            '<strong>' + escapeHtml(i18n.field_answer) + '</strong><div>' + escapeHtml(item.answer) + '</div></div></article>';
     }
 
-    /**
-     * 搜尋結果（跨類別）
-     *
-     * 每一筆都標上編號與所屬類別 —— 搜尋時看不到左欄的類別，
-     * 不標的話不知道這題屬於哪裡。排序也不開放，那只在類別內有意義。
-     *
-     * @param {HTMLElement}      container
-     * @param {HTMLElement}      title
-     * @param {HTMLElement|null} addBtn
-     */
-    function renderSearchResults(container, title, addBtn) {
-        var results = searchItems(searchKeyword);
+    var itemList = document.getElementById('qr-item-list');
+    var expandAll = document.getElementById('qr-expand-all');
 
-        title.textContent = i18n.search_result.replace(':count', results.length);
-        if (addBtn) { addBtn.style.display = 'none'; }
+    function setAnswer(btn, open) {
+        btn.setAttribute('aria-expanded', String(open));
+        document.getElementById(btn.getAttribute('aria-controls')).hidden = !open;
+    }
 
-        if (!results.length) {
-            container.innerHTML = '<div class="text-center text-muted py-4">' +
-                escapeHtml(i18n.search_empty) + '</div>';
+    function updateExpandAll() {
+        var allOpen = !itemList.querySelector('.qr-expand[aria-expanded="false"]');
+        expandAll.querySelector('span').textContent = allOpen ? i18n.collapse_all : i18n.expand_all;
+        expandAll.querySelector('i').classList.toggle('fa-rotate-180', allOpen);
+    }
 
+    expandAll.addEventListener('click', function () {
+        var open = !!itemList.querySelector('.qr-expand[aria-expanded="false"]');
+        itemList.querySelectorAll('.qr-expand').forEach(function (btn) {
+            setAnswer(btn, open);
+        });
+        updateExpandAll();
+    });
+
+    function renderItems() {
+        var container = itemList;
+        var title = document.getElementById('qr-item-title');
+        var addBtn = document.getElementById('btn-add-item');
+        var category = findCategory(selectedCategoryId);
+        var results = searchKeyword ? searchItems(searchKeyword) : [];
+
+        root.querySelectorAll('.qr-pick').forEach(function (btn) {
+            var id = parseInt(btn.closest('.qr-entry').dataset.id, 10);
+            btn.setAttribute('aria-pressed', String(!searchKeyword && id === selectedCategoryId));
+        });
+        expandAll.hidden = true;
+        if (addBtn) { addBtn.hidden = !!searchKeyword || !category; }
+        if (sortableInstances[container.id]) {
+            sortableInstances[container.id].destroy();
+            delete sortableInstances[container.id];
+        }
+
+        if (!category && !searchKeyword) {
+            title.textContent = i18n.no_categories;
+            container.innerHTML = '';
             return;
         }
 
-        var html = '';
+        if (searchKeyword) {
+            title.textContent = i18n.search_result.replace(':count', results.length);
+            container.innerHTML = results.map(function (row) {
+                return itemRow(row.item, row.category);
+            }).join('');
+        } else {
+            title.innerHTML = escapeHtml(category.label) + ' <span class="qr-tag">' +
+                escapeHtml(i18n.item_count.replace(':count', category.items.length)) + '</span>' + disabledTag(category);
+            container.innerHTML = category.items.map(function (item) {
+                return itemRow(item, category);
+            }).join('');
+        }
 
-        results.forEach(function (row) {
-            var item = row.item;
-            var disabled = item.status ? '' :
-                '<span class="badge bg-secondary me-1">' + escapeHtml(i18n.status_disabled) + '</span>';
+        if (!container.childElementCount) {
+            container.innerHTML = '<div class="qr-empty"><i class="far fa-comments"></i>' +
+                escapeHtml(searchKeyword ? i18n.search_empty : i18n.no_items) + '</div>';
+            return;
+        }
 
-            html += '<div class="px-3 py-2 border-bottom">' +
-                '<div class="d-flex align-items-center gap-2 mb-1" style="font-size:0.75rem">' +
-                '<span class="badge qr-badge">#' + item.id + '</span>' +
-                '<span class="text-muted">' + escapeHtml(row.category.label) + '</span>' +
-                '</div>' +
-                '<div class="fw-bold" style="font-size:0.875rem">' +
-                phrasingBadge(item) + disabled + escapeHtml(item.label) + '</div>' +
-                '<div class="text-muted mt-1" style="font-size:0.8125rem;white-space:pre-wrap">' +
-                escapeHtml(item.answer) + '</div>';
-
-            if (canEdit) {
-                html += '<div class="d-flex flex-wrap gap-1 mt-2">' +
-                    editButtons('item', item.id) +
-                    '</div>';
-            }
-
-            html += '</div>';
+        // 預先打開第一題，其他題目可同時展開比對。
+        setAnswer(container.querySelector('.qr-expand'), true);
+        expandAll.hidden = false;
+        updateExpandAll();
+        bindAll(container, '.qr-expand', function (btn) {
+            setAnswer(btn, btn.getAttribute('aria-expanded') !== 'true');
+            updateExpandAll();
         });
-
-        container.innerHTML = html;
-
         bindPhrasingBadges(container);
 
         if (!canEdit) { return; }
+        if (!searchKeyword) {
+            bindSortable(container, '/admin/quick-reply/ajax-reorder-items', '.js-qr-item');
+        }
 
         bindAll(container, '.js-qr-edit-item', function (btn) {
             var found = findItem(parseInt(btn.dataset.id, 10));
@@ -595,7 +570,7 @@
         var box = document.getElementById('qr-item-images');
 
         box.insertAdjacentHTML('afterend',
-            '<div class="text-danger mt-2 js-qr-image-error" style="font-size:0.8125rem">' +
+            '<div class="text-danger mt-2 js-qr-image-error">' +
             escapeHtml(text) + '</div>');
 
         setTimeout(function () {
@@ -630,9 +605,8 @@
     function phrasingBadge(item) {
         if (!item.phrasing_count) { return ''; }
 
-        return '<span class="badge qr-badge qr-badge--phrasing me-1 js-qr-phrasing-badge" ' +
-            'data-id="' + item.id + '" role="button" title="' +
-            escapeHtml(i18n.phrasing_title) + '">💬 ' + item.phrasing_count + '</span>';
+        return '<button class="qr-phrases js-qr-phrasing-badge" data-id="' + item.id + '" title="' +
+            escapeHtml(i18n.phrasing_title) + '"><i class="far fa-comment-dots"></i> ' + item.phrasing_count + '</button>';
     }
 
     /**
@@ -675,7 +649,7 @@
                 renderPhrasings(list, body.data || []);
             })
             .catch(function (error) {
-                list.innerHTML = '<div class="text-danger" style="font-size:0.8125rem">' +
+                list.innerHTML = '<div class="text-danger">' +
                     escapeHtml(errorMessage(error, i18n.msg.phrasing_load_failed)) + '</div>';
             });
     }
@@ -684,7 +658,7 @@
      * @return {string}
      */
     function emptyPhrasingHtml() {
-        return '<div class="text-muted" style="font-size:0.8125rem">' +
+        return '<div class="text-muted">' +
             escapeHtml(i18n.phrasing_empty) + '</div>';
     }
 
@@ -706,24 +680,23 @@
 
             html += '<div class="py-2 border-bottom js-qr-phrasing" data-id="' + row.id + '">' +
                 '<div class="d-flex align-items-start gap-2">' +
-                '<div class="flex-fill" style="min-width:0;font-size:0.8125rem;white-space:pre-wrap">' +
+                '<div class="flex-fill qr-phrase-text">' +
                 escapeHtml(row.text) +
-                '<span class="text-muted ms-2" style="font-size:0.75rem">' +
+                '<span class="text-muted ms-2">' +
                 escapeHtml(source) + '</span>' +
                 '</div>';
 
             if (canEdit) {
-                html += '<button type="button" class="btn btn-sm btn-link text-danger p-0 js-qr-ask-del-phrasing" ' +
-                    'style="font-size:0.75rem;white-space:nowrap">' +
+                html += '<button type="button" class="btn btn-sm btn-link text-danger p-0 js-qr-ask-del-phrasing">' +
                     escapeHtml(i18n.action_delete) + '</button>';
             }
 
-            html += '</div><div class="js-qr-phrasing-confirm mt-1" style="display:none">' +
-                '<span class="text-danger me-2" style="font-size:0.75rem">' +
+            html += '</div><div class="js-qr-phrasing-confirm mt-1" hidden>' +
+                '<span class="text-danger me-2">' +
                 escapeHtml(i18n.confirm_delete_phrasing) + '</span>' +
-                '<button type="button" class="btn btn-sm btn-danger py-0 js-qr-do-del-phrasing" style="font-size:0.75rem">' +
+                '<button type="button" class="btn btn-sm btn-danger py-0 js-qr-do-del-phrasing">' +
                 escapeHtml(i18n.action_delete) + '</button> ' +
-                '<button type="button" class="btn btn-sm btn-secondary py-0 js-qr-cancel-del-phrasing" style="font-size:0.75rem">' +
+                '<button type="button" class="btn btn-sm btn-secondary py-0 js-qr-cancel-del-phrasing">' +
                 escapeHtml(i18n.action_cancel) + '</button>' +
                 '</div></div>';
         });
@@ -781,8 +754,8 @@
     function togglePhrasingConfirm(btn, show) {
         var row = btn.closest('.js-qr-phrasing');
 
-        row.querySelector('.js-qr-phrasing-confirm').style.display = show ? '' : 'none';
-        row.querySelector('.js-qr-ask-del-phrasing').style.display = show ? 'none' : '';
+        row.querySelector('.js-qr-phrasing-confirm').hidden = !show;
+        row.querySelector('.js-qr-ask-del-phrasing').hidden = show;
     }
 
     /**
@@ -819,30 +792,8 @@
 
     // ===== 排序 =====
 
-    /**
-     * 手機版兩欄會上下堆疊，問答區在類別清單「下方」——
-     * 點了類別但畫面沒動，看起來像沒反應，所以要自動捲過去。
-     * 桌機是左右並排，捲動反而多餘。
-     */
-    function scrollToItemsOnMobile() {
-        // 對齊 Bootstrap 的 md 斷點（col-md-4 / col-md-8 在此以下才堆疊）
-        if (window.innerWidth >= 768) { return; }
-
-        var target = document.getElementById('qr-item-title');
-        if (!target) { return; }
-
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    /**
-     * 拖曳把手
-     *
-     * 只有把手能拖（Sortable 的 handle），否則點編輯／刪除鈕時會誤觸拖曳。
-     *
-     * @returns {string}
-     */
     function dragHandle() {
-        return '<span class="qr-drag-handle text-muted me-2" title="' + escapeHtml(i18n.action_drag_sort) + '">' +
+        return '<span class="qr-drag-handle text-muted" title="' + escapeHtml(i18n.action_drag_sort) + '">' +
             '<i class="fas fa-grip-vertical"></i></span>';
     }
 
@@ -854,13 +805,11 @@
      * @returns {string}
      */
     function editButtons(type, id) {
-        // 刪除鈕沿用 task-board 的做法：外框用 outline-secondary（與其他鈕一致），
-        // 靠 text-danger 表達危險語意。btn-outline-danger 在本專案會顯示異常。
-        return '<button class="btn btn-sm btn-outline-secondary js-qr-edit-' + type + '" data-id="' + id + '">' +
-            '<i class="fas fa-pen me-1"></i>' + escapeHtml(i18n.action_edit) + '</button>' +
-            '<button class="btn btn-sm btn-outline-secondary js-qr-del-' + type + '" data-id="' + id + '">' +
-            '<i class="fas fa-trash text-danger me-1"></i>' +
-            '<span class="text-danger">' + escapeHtml(i18n.action_delete) + '</span></button>';
+        return '<div class="qr-actions">' +
+            '<button class="js-qr-edit-' + type + '" data-id="' + id + '" title="' + escapeHtml(i18n.action_edit) + '">' +
+            '<i class="fas fa-pen"></i><span>' + escapeHtml(i18n.action_edit) + '</span></button>' +
+            '<button class="qr-delete js-qr-del-' + type + '" data-id="' + id + '" title="' + escapeHtml(i18n.action_delete) + '">' +
+            '<i class="far fa-trash-alt"></i><span>' + escapeHtml(i18n.action_delete) + '</span></button></div>';
     }
 
     // 每個容器目前的 Sortable 實例，重綁前要先銷毀
@@ -893,7 +842,11 @@
             // 不限定只能抓把手：手機上那個圖示太小很難按中，
             // 整列都可拖、把手只當「這列可拖曳」的視覺提示
             // filter 讓編輯／刪除鈕不會觸發拖曳，preventOnFilter=false 才不會吃掉點擊
-            filter: 'button',
+            filter: function (event) {
+                if (itemSelector === '.js-qr-category' && !root.classList.contains('qr-open')) { return true; }
+
+                return !!event.target.closest('.qr-actions, .qr-phrases, .qr-answer');
+            },
             preventOnFilter: false,
             // 強制使用 SortableJS 自己的拖曳實作，不走原生 HTML5 drag and drop。
             // 原生 DnD 在各 OS／瀏覽器行為差異很大（Windows 上常整個失效）
@@ -978,6 +931,7 @@
     if (searchInput) {
         searchInput.addEventListener('input', function () {
             searchKeyword = searchInput.value.trim();
+            if (root.classList.contains('qr-open')) { setManagementMode(false); }
             renderItems();
         });
     }

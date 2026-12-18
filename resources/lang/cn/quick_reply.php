@@ -23,6 +23,11 @@ return [
     'action_edit'         => '编辑',
     'action_delete'       => '删除',
     'action_drag_sort'    => '按住拖曳排序',
+    'choose_category'     => '选择类别',
+    'manage_categories'   => '管理类别',
+    'done'                => '完成',
+    'expand_all'          => '全部展开',
+    'collapse_all'        => '全部收起',
     'action_save'         => '储存',
     'action_cancel'       => '取消',
 
@@ -38,7 +43,7 @@ return [
     'phrasing_source_2' => '手动新增',
     'confirm_delete_phrasing' => '确定删除这句说法？删掉之后，客人这样问就不一定命中了。',
 
-    'search_placeholder' => '输入关键字，或用 #23 直接找编号',
+    'search_placeholder' => '搜索关键字或编号（#23）',
     'search_clear'       => '清除搜寻',
     'search_result'      => '搜寻结果（:count 题）',
     'search_empty'       => '找不到符合的问答',

@@ -29,7 +29,7 @@
 
 > ⚠️ **不要用 `handle` 限定只能抓把手**：那個 grip 圖示在手機上太小，
 > 手指幾乎按不中，拖曳會變得極難操作。
-> 現在整列都可拖，把手只當視覺提示；編輯／刪除鈕用 `filter: 'button'`
+> 題目或管理模式的類別可整列拖曳，把手只當視覺提示。操作鈕、說法與答案區用 Sortable 的 filter
 > 排除（搭配 `preventOnFilter: false`，否則會吃掉按鈕的點擊）。
 
 > ⚠️ **把手不能設 `touch-action: none`**：那會讓該區域完全無法捲動。
@@ -55,11 +55,12 @@
 > 它們互相搶同一批 touch 事件 —— **手機上拖過一次之後就再也拖不動**。
 > 任務看板用 `sortableInstances` 陣列處理，這裡用容器 id 當 key。
 
-### 手機版點類別像沒反應
+### 管理頁版面（v4.52，2026-12-18）
 
-版面是 `col-md-4` / `col-md-8`，**手機上會上下堆疊**，問答區在類別清單下方。
-點了類別但畫面不動，看起來就像沒作用 —— 因此 768px 以下要
-`scrollToItemsOnMobile()` 自動捲到問答區。桌機左右並排則不捲。
+- 頂端搜尋跨全部類別。進入頁面或原類別已刪除時，預選第一個類別。清除搜尋回到原類別，直接選類別則離開搜尋。
+- 類別全部列出。桌機左側為可捲動的類別目錄，右側顯示問答。內容區寬度不超過 790px 時類別改為上方兩欄，問答在下方。管理模式顯示完整清單及新增、拖曳、編輯、刪除功能，未建立類別時直接顯示新增按鈕。
+- 問題列預設展開第一題，點題目可獨立展開完整答案，也可全部展開或收合。手機在展開該題後顯示編輯與刪除。搜尋結果逐題標示來源，暫停問答排序。
+- 五個彈窗沿用 admin-library 的置中與雙色模式，編輯表單可在內文區捲動。聊天室快速回覆面板獨立維護。
 
 ### 移除的舊實作
 
@@ -71,7 +72,7 @@
 ## 搜尋（編號 + 關鍵字）
 
 題庫從 85 題長到 130 幾題之後，要找某一題還得先想它在哪個類別 ——
-所以右欄加了搜尋框，**跨類別**過濾。
+所以頂端加了搜尋框，**跨類別**過濾。
 
 純前端實作：`ajax-list` 本來就一次把所有類別與題目載進 `categories`，
 再打一次後端只會更慢。
@@ -122,7 +123,8 @@
 - `app/Http/Requests/QuickReply/ReorderRequest.php`
 - `resources/views/admin/quick-reply/index.blade.php` — SortableJS 由 CDN 載入（與任務看板同一份）
 - `public/js/quick-reply-admin.js`
-- 樣式在 `public/css/app.css`（`.qr-drag-handle` / `.qr-drag-ghost`）
+- 版面與彈窗使用 `public/css/admin-library.css`、`public/css/quick-reply-admin.css`
+- 拖曳樣式在 `public/css/app.css`（`.qr-drag-handle` / `.qr-drag-ghost`）
 
 ## 注意事項
 
