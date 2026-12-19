@@ -1,0 +1,232 @@
+/* 聊天介面與移至 body 的文件選擇器共用色票。 */
+#telegram-chat-app, #modal-tg-shared-files {
+    --tg-paper: #fff;
+    --tg-canvas: #f5f3ee;
+    --tg-soft: #f7f6f3;
+    --tg-ink: #262521;
+    --tg-muted: #716d66;
+    --tg-edge: #e8e5de;
+    --tg-gold: #8c5606;
+    --tg-accent: #e2a42d;
+    --tg-tint: #fff2d4;
+    --tg-sent: #ffebbb;
+    --tg-danger: #b13647;
+    color: var(--tg-ink);
+    font-variant-numeric: tabular-nums;
+}
+[data-theme="dark"] :is(#telegram-chat-app,#modal-tg-shared-files) {
+    --tg-paper: #222329;
+    --tg-canvas: #191a1e;
+    --tg-soft: #2d2e35;
+    --tg-ink: #f6f4ee;
+    --tg-muted: #b7b5b1;
+    --tg-edge: #3c3c43;
+    --tg-gold: #ffcf73;
+    --tg-accent: #efbc56;
+    --tg-tint: #443722;
+    --tg-sent: #584325;
+    --tg-danger: #ff9fa9;
+    color-scheme: dark;
+}
+:is(#telegram-chat-app,#modal-tg-shared-files) button:focus-visible {
+    outline: 2px solid var(--tg-accent);
+    outline-offset: -2px;
+}
+#telegram-chat-app .app-inner-layout__wrapper { margin: 0; }
+#telegram-chat-app :is(.app-inner-layout__sidebar,.app-inner-layout__content,.app-inner-layout__top-pane,#tg-input) {
+    background: var(--tg-paper) !important;
+    color: var(--tg-ink);
+    box-shadow: none;
+    border: 0;
+    border-radius: 0;
+    min-width: 0;
+}
+#telegram-chat-app .app-inner-layout__sidebar { display: flex; flex-direction: column; overflow: hidden !important; }
+#telegram-chat-app .app-inner-layout__top-pane { padding: 0 !important; }
+@media (min-width:768px) {
+    #telegram-chat-app .app-inner-layout__wrapper {
+        display: grid;
+        grid-template-columns: clamp(280px, 27vw, 372px) minmax(0,1fr);
+        border: 1px solid var(--tg-edge);
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 6px 22px #35271108;
+        height: max(435px,calc(100dvh - 208px)) !important;
+    }
+    #telegram-chat-app .app-inner-layout__wrapper > .card { width: 100%; max-width: none; margin: 0; min-height: 0; }
+    #telegram-chat-app .app-inner-layout__sidebar { border-right: 1px solid var(--tg-edge); }
+}
+.tg-inbox-top, .tg-inbox-filter, .tg-chat-top, .tg-chat-top button { display: flex; align-items: center; }
+.tg-inbox-top { justify-content: space-between; padding: 18px 16px 12px; gap: 8px; font-size: 1.12rem; }
+.tg-inbox-filter { gap: 2px; background: var(--tg-soft); padding: 3px; border-radius: 12px; }
+.tg-inbox-filter button {
+    color: var(--tg-muted);
+    font-size: .84rem;
+    background: transparent;
+    border-radius: 9px;
+    border: none;
+    font-weight: 600;
+    padding: 6px 10px;
+}
+.tg-inbox-filter [aria-pressed="true"] { color: var(--tg-gold); background: var(--tg-paper); box-shadow: 0 1px 5px #37240418; }
+.tg-inbox-filter b { color: var(--tg-gold); }
+.tg-inbox-search { padding: 0 14px 12px; }
+.tg-inbox-search .input-group { border-radius: 13px; overflow: hidden; border: 1px solid var(--tg-edge); }
+.tg-inbox-search .input-group:focus-within { border-color: var(--tg-accent); }
+#telegram-chat-app .tg-inbox-search .input-group > * {
+    background: var(--tg-soft) !important;
+    color: var(--tg-muted) !important;
+    border: none !important;
+    box-shadow: none;
+    min-height: 39px;
+}
+#telegram-chat-app #tg-group-search { color: var(--tg-ink) !important; padding-left: 1px; font-size: .92rem; }
+#tg-group-list { flex: 1; overflow-y: auto; min-height: 0; padding: 0 8px 12px; scrollbar-width: thin; }
+#tg-group-list .tg-group-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 11px;
+    border: none;
+    border-radius: 14px;
+    background: transparent !important;
+    color: var(--tg-ink) !important;
+    padding: 13px 10px;
+    margin: 2px 0;
+    text-align: left;
+}
+#tg-group-list .tg-group-item:hover { background: var(--tg-soft) !important; }
+#tg-group-list .tg-group-item[aria-pressed="true"] { background: var(--tg-tint) !important; }
+.tg-face {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    font-weight: 700;
+    border-radius: 50%;
+    font-size: 1.05rem;
+    background: #f8dfab;
+    color: #754811;
+}
+.tg-tone-1 { color: #5d4785; background: #e7def7; }
+.tg-tone-2 { color: #325582; background: #d8e8fd; }
+.tg-tone-3 { color: #934538; background: #f8ded6; }
+.tg-tone-4 { color: #4d5768; background: #dee4ed; }
+[data-theme="dark"] .tg-face { filter: brightness(.89); }
+.tg-summary, .tg-trailing, .tg-chat-name { display: grid; min-width: 0; gap: 4px; }
+.tg-summary { flex: 1; }
+.tg-summary > *, .tg-chat-name > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tg-summary strong { font-size: .97rem; }
+.tg-summary span { color: var(--tg-muted); font-size: .87rem; }
+.tg-group-item:has(.tg-trailing b) .tg-summary span { color: var(--tg-ink); font-weight: 550; }
+.tg-summary small, .tg-chat-name small { color: var(--tg-gold); font-size: .79rem; }
+.tg-trailing { align-self: stretch; justify-items: end; align-content: space-between; color: var(--tg-muted); font-size: .75rem; }
+.tg-trailing b { border-radius: 20px; padding: 1px 6px; min-width: 21px; text-align: center; background: var(--tg-accent); color: #332200; }
+#telegram-chat-app #tg-header { border-color: var(--tg-edge) !important; }
+#tg-header:empty { display: none; }
+.tg-chat-top { width: 100%; min-width: 0; padding: 12px 18px; gap: 10px; }
+.tg-chat-name { flex: 1; font-size: 1.06rem; gap: 1px; }
+.tg-chat-name small i { margin-right: 6px; }
+.tg-chat-top button {
+    justify-content: center;
+    flex: none;
+    border-radius: 12px;
+    height: 38px;
+    width: 38px;
+    border: 1px solid var(--tg-edge);
+    background: var(--tg-paper);
+    color: var(--tg-muted);
+}
+.tg-chat-top button:hover { background: var(--tg-soft); color: var(--tg-gold); }
+#btn-tg-delete-conv:hover { color: var(--tg-danger); }
+#telegram-chat-app #tg-messages {
+    background-color: var(--tg-canvas) !important;
+    background-image: radial-gradient(color-mix(in srgb, var(--tg-muted) 11%,transparent) .8px, transparent 1px) !important;
+    background-size: 18px 18px;
+    padding: 16px clamp(12px,2vw,34px) !important;
+    scrollbar-width: thin;
+    min-width: 0;
+}
+.tg-welcome { display: grid; height: 100%; place-content: center; justify-items: center; gap: 15px; color: var(--tg-muted); }
+.tg-welcome i { display: grid; place-items: center; width: 76px; height: 76px; background: var(--tg-paper); color: var(--tg-gold); border-radius: 26px; font-size: 2rem; transform: rotate(-6deg); }
+.tg-day { display: flex; justify-content: center; margin: 6px auto 16px; }
+.tg-day span { padding: 4px 12px; font-size: .78rem; color: var(--tg-muted); border-radius: 20px; background: var(--tg-paper); border: 1px solid var(--tg-edge); }
+#tg-messages .chat-box-wrapper {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin: 0 0 16px;
+    padding: 0;
+    min-width: 0;
+}
+#tg-messages .chat-box-wrapper[data-mine] { justify-content: flex-end !important; text-align: right; }
+#tg-messages .tg-face { width: 33px; height: 33px; font-size: .87rem; margin-top: 19px; }
+#tg-messages .tg-message-body { max-width: min(78%, 650px); min-width: 0; }
+.tg-sender { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px; font-weight: 600; margin: 0 4px 4px; color: var(--tg-ink); font-size: .81rem; overflow-wrap: anywhere; }
+[data-mine] .tg-sender { justify-content: end; color: var(--tg-gold); }
+.tg-sender time { color: var(--tg-muted); font-size: .74rem; font-weight: 400; }
+#tg-messages .chat-box-wrapper .chat-box {
+    max-width: 100%;
+    text-align: left;
+    font-size: .97rem;
+    line-height: 1.62;
+    color: var(--tg-ink) !important;
+    background: var(--tg-paper) !important;
+    padding: 9px 14px;
+    border: 0;
+    border-radius: 5px 17px 17px;
+    box-shadow: 0 1px 3px #28170010;
+    overflow-wrap: anywhere;
+    margin: 0;
+}
+#tg-messages .chat-box-wrapper .tg-bubble-out { border-radius: 17px 5px 17px 17px; background: var(--tg-sent) !important; }
+#tg-messages .chat-box::after, #tg-messages .chat-box::before { content: none; }
+#tg-messages .chat-box a { color: var(--tg-gold); max-width: 100%; }
+#tg-messages .tg-quote-btn { color: var(--tg-gold); background: transparent; }
+#tg-messages .tg-quote-btn:hover { background: var(--tg-tint); }
+#telegram-chat-app #tg-input { border-color: var(--tg-edge) !important; padding: 4px 0 6px; }
+#telegram-chat-app #tg-input-tools .btn {
+    border-radius: 10px;
+    font-size: .86rem !important;
+    padding: 6px 10px !important;
+    color: var(--tg-ink) !important;
+    background: var(--tg-soft) !important;
+    border: 1px solid var(--tg-edge) !important;
+}
+#tg-input-tools .btn i { color: var(--tg-gold); }
+#telegram-chat-app #tg-input-tools .btn:hover { background: var(--tg-tint) !important; }
+#telegram-chat-app #tg-reply-text::placeholder { color: var(--tg-muted) !important; opacity: 1; }
+#telegram-chat-app #tg-auto-reply:not(:checked) { background-color: #dedbd5 !important; }
+#telegram-chat-app #tg-auto-reply:checked { background-color: #ae7109; border-color: #ae7109; }
+#telegram-chat-app #tg-reply-text {
+    border: 1px solid var(--tg-edge) !important;
+    border-radius: 18px !important;
+    color: var(--tg-ink) !important;
+    background: var(--tg-soft) !important;
+    padding: 11px 44px 11px 15px;
+    min-height: 46px;
+    line-height: 1.5;
+}
+#telegram-chat-app #tg-reply-text:focus { border-color: var(--tg-accent) !important; box-shadow: none; }
+#telegram-chat-app #btn-tg-send {
+    background: var(--tg-accent) !important;
+    color: #382404 !important;
+    width: 43px;
+    height: 43px;
+    flex: none;
+    border: 0;
+    box-shadow: none;
+}
+@media (max-width:767.98px) {
+    #telegram-chat-app .app-inner-layout__sidebar { height: auto !important; }
+    .tg-chat-top { padding: 9px 10px; gap: 7px; }
+    .tg-chat-top .tg-face { width: 36px; height: 36px; }
+    #btn-tg-back { border: 0; width: 29px; }
+    #telegram-chat-app #tg-group-search { font-size: 16px; }
+    #telegram-chat-app #tg-input { padding-bottom: env(safe-area-inset-bottom,0px); }
+    #telegram-chat-app #tg-input-tools .btn { padding: 6px !important; font-size: .81rem !important; }
+    #telegram-chat-app #tg-input-tools .form-check-label { font-size: .81rem !important; }
+    #tg-messages .tg-message-body { max-width: 84%; }
+    #tg-messages .chat-box-wrapper .chat-box { padding: 8px 11px; }
+}

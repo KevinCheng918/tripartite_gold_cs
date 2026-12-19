@@ -2,6 +2,8 @@
 
 namespace App\Repositories;
 
+use App\Criteria\Telegram\LatestGroupMessage;
+use App\Criteria\Telegram\MessagePreviewIds;
 use App\Models\TelegramGroup;
 use App\Models\TelegramMessage;
 use App\Models\User;
@@ -32,12 +34,33 @@ class TelegramRepository
      */
     public function getActiveGroups()
     {
+        // 依群組與時間索引取最後一則 ID，避免逐群組查詢或載入整段歷史。
+        $latest = (new LatestGroupMessage())->apply(TelegramMessage::query()->select('id'));
+
         return TelegramGroup::query()
             ->select(self::GROUP_COLUMNS)
-            ->with('assignedUser')
+            ->selectSub($latest, 'latest_message_id')
             ->where('status', config('constants.TELEGRAM.GROUP_STATUS.ACTIVE'))
             ->orderByDesc('last_message_at')
             ->get();
+    }
+
+    /**
+     * @param int[] $ids 啟用中對話各自最新的訊息 ID
+     * @return Collection 以訊息 ID 為鍵
+     */
+    public function getMessagePreviews(array $ids)
+    {
+        if (blank($ids)) {
+            return new Collection();
+        }
+
+        $query = (new MessagePreviewIds($ids))->apply(TelegramMessage::query());
+
+        return $query->select(['id', 'sender_name', 'recalled_at', 'media_name'])
+            ->selectRaw('SUBSTR(content, 1, 100) AS content')
+            ->get()
+            ->keyBy('id');
     }
 
     /**
@@ -257,6 +280,7 @@ class TelegramRepository
             ->with(['editedByUser', 'recalledByUser'])
             ->where('telegram_group_id', $groupId)
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
 

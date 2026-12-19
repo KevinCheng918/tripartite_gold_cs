@@ -53,7 +53,7 @@
     function buildMessageHtml(m) {
         var isOutbound = m.direction === 2;
         var time = m.created_at ? m.created_at.substring(11, 16) : '';
-        var initial = m.sender_name ? m.sender_name.substring(0, 1).toUpperCase() : '?';
+        var initial = Array.from(m.sender_name || '?')[0].toUpperCase();
 
         var mediaHtml = '';
         if (m.media_type === 'photo' && m.media_url) {
@@ -74,7 +74,7 @@
             // 卡片一律顯示檔名，不要用 content ——
             // content 是說明文字（或只有署名），拿來當檔名會把真正的檔名蓋掉
             var docLabel = docName || T.i18n.download_file;
-            mediaHtml = '<div class="mb-1"><a href="' + m.media_url + '" target="_blank" download="' + T.escapeHtml(docName || '') + '" class="d-inline-flex align-items-center gap-1 text-decoration-none" style="padding:6px 10px;border-radius:6px;background:rgba(0,0,0,0.05);font-size:0.875rem"><i class="fas fa-file-download" style="font-size:1rem"></i><span>' + T.escapeHtml(docLabel) + '</span></a></div>';
+            mediaHtml = '<div class="mb-1"><a href="' + m.media_url + '" target="_blank" download="' + T.escapeAttr(docName || '') + '" class="d-inline-flex align-items-center gap-1 text-decoration-none" style="padding:6px 10px;border-radius:6px;background:rgba(0,0,0,0.05);font-size:0.875rem"><i class="fas fa-file-download" style="font-size:1rem"></i><span>' + T.escapeHtml(docLabel) + '</span></a></div>';
         }
 
         var replyHtml = '';
@@ -195,13 +195,8 @@
          * 不要因為這裡不畫按鈕就把那幾個屬性一起拿掉。
          */
 
-        var reactBtn = '';
-
-        var avatarBg = isOutbound ? 'background:linear-gradient(135deg,#d4af37,#a67c00)' : 'background:#6c757d';
-        var avatar = '<div class="rounded-circle text-white d-flex align-items-center justify-content-center" style="width:36px;height:36px;' + avatarBg + ';font-size:0.8rem;font-weight:700">' + initial + '</div>';
-
-        var date = m.created_at ? m.created_at.substring(5, 10) : '';
-        var timeLabel = date + ' ' + time;
+        var avatar = '<span class="tg-face tg-tone-' + (initial.codePointAt(0) % 5) +
+            '" aria-hidden="true">' + T.escapeHtml(initial) + '</span>';
 
         // 這個人被設為不自動回覆時標出來，客服才知道這則要自己回、不用等系統
         var ignoredBadge = '';
@@ -210,10 +205,11 @@
                 T.escapeHtml(T.i18n.ignore_badge) + '</span>';
         }
 
-        var senderLabel = '<div style="font-size:0.8125rem;font-weight:600;margin-bottom:2px;color:' + (isOutbound ? '#a67c00' : '#495057') + '">' + T.escapeHtml(m.sender_name || '') + ignoredBadge + '</div>';
-        var timeHtml = '<small class="text-muted">' + timeLabel + '</small>';
-        var bubbleBg = isOutbound ? 'background:#e8f5e9' : 'background:#f5f5f5';
-        var darkBubbleBg = isOutbound ? 'tg-bubble-out' : 'tg-bubble-in';
+        var senderLabel = '<div class="tg-sender">' + T.escapeHtml(m.sender_name || '') + ignoredBadge +
+            '<time>' + T.escapeHtml(time) + '</time></div>';
+        var bubble = '<div class="chat-box ' + (isOutbound ? 'tg-bubble-out' : 'tg-bubble-in') + '">' +
+            replyHtml + mediaHtml + textHtml + quoteBtn + '</div>';
+        var day = T.escapeAttr((m.created_at || '').slice(0, 10));
 
         if (isOutbound) {
             return (
@@ -239,29 +235,21 @@
                 '" data-mine="' + (mine ? '1' : '0') +
                 // ⚠ 機器人的訊息誰都能動，長按選單也要看得到這個旗標
                 '" data-auto="' + (m.is_auto ? '1' : '0') +
-                '" style="display:flex;justify-content:flex-end">' +
-                '<div style="text-align:right">' +
-                senderLabel +
-                '<div class="chat-box ' + darkBubbleBg + '" style="' + bubbleBg + ';display:inline-block">' + replyHtml + mediaHtml + textHtml + reactBtn + quoteBtn + '</div>' +
-                reactHtml +
-                timeHtml +
-                '</div>' +
-                '<div class="ms-2 flex-shrink-0">' + avatar + '</div>' +
-                '</div>'
+                '" data-day="' + day + '">' +
+                '<div class="tg-message-body">' + senderLabel + bubble + reactHtml + '</div></div>'
             );
         }
 
-        return (
-            '<div class="chat-box-wrapper" data-msg-id="' + m.id + '">' +
-            '<div class="me-2 flex-shrink-0">' + avatar + '</div>' +
-            '<div>' +
-            senderLabel +
-            '<div class="chat-box ' + darkBubbleBg + '" style="' + bubbleBg + '">' + replyHtml + mediaHtml + textHtml + reactBtn + quoteBtn + '</div>' +
-            reactHtml +
-            timeHtml +
-            '</div>' +
-            '</div>'
-        );
+        return '<div class="chat-box-wrapper" data-msg-id="' + m.id + '" data-day="' + day + '">' +
+            avatar + '<div class="tg-message-body">' + senderLabel + bubble + reactHtml + '</div></div>';
+    }
+
+    function datedMessage(message, previousDay) {
+        var day = (message.created_at || '').slice(0, 10);
+        var separator = day && day !== previousDay
+            ? '<div class="tg-day"><span>' + T.escapeHtml(T.dayLabel(day)) + '</span></div>' : '';
+
+        return separator + buildMessageHtml(message);
     }
 
     /**
@@ -296,6 +284,7 @@
         T.apiFetch('/admin/telegram-chat/ajax-messages?group_id=' + groupId +
                    '&per_page=' + (perPage || PAGE_SIZE))
             .then(function (body) {
+                if (groupId !== T.selectedGroupId) { return; }
                 T.ignoredNames = body.ignored_names || [];
                 var messages = (body.data || []).reverse();
                 T.renderMessages(messages);
@@ -434,7 +423,10 @@
             return;
         }
 
-        container.innerHTML = messages.map(buildMessageHtml).join('');
+        container.innerHTML = messages.map(function (message, index) {
+            var previous = index ? messages[index - 1].created_at : '';
+            return datedMessage(message, (previous || '').slice(0, 10));
+        }).join('');
 
         requestAnimationFrame(function () {
             /*
@@ -481,7 +473,8 @@
          */
         var wasAtBottom = isAtBottom(container);
 
-        container.insertAdjacentHTML('beforeend', buildMessageHtml(msg));
+        var last = container.lastElementChild;
+        container.insertAdjacentHTML('beforeend', datedMessage(msg, last && last.dataset.day));
 
         /*
          * ⚠⚠ **往上捲在看舊訊息時，不要把人拉回底部。**

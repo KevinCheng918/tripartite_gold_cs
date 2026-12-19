@@ -101,11 +101,13 @@ class TelegramChatService
     /**
      * 取得所有啟用群組（含未讀數）
      *
-     * @return array
+     * @return array<int, array<string, mixed>> 預覽為 null、撤回旗標，或 sender 與 text。
      */
     public function getConversationList()
     {
         $groups = $this->telegramRepository->getActiveGroups();
+        $ids = $groups->pluck('latest_message_id')->filter()->all();
+        $previews = $this->telegramRepository->getMessagePreviews($ids);
         $onDutyUsers = $this->getOnDutyUsers();
 
         // 哪些對話的 AI 正在回覆 —— 一次取回整批，不要在下面的 map 裡逐一查快取
@@ -123,11 +125,22 @@ class TelegramChatService
          */
         $resumeAt = $this->resumeService->resumeAtByGroupIds($groups->pluck('id')->all());
 
-        return $groups->map(function ($group) use ($onDutyUsers, $runningIds, $unreadCounts, $resumeAt) {
+        return $groups->map(function ($group) use ($onDutyUsers, $runningIds, $unreadCounts, $resumeAt, $previews) {
+            $message = $previews->get($group->latest_message_id);
+            $preview = null;
+
+            if ($message) {
+                $preview = $message->isRecalled() ? ['recalled' => true] : [
+                    'sender' => $message->sender_name,
+                    'text'   => filled($message->content) ? $message->content : $message->media_name,
+                ];
+            }
+
             return [
                 'id'              => $group->id,
                 'chat_id'         => $group->chat_id,
                 'title'           => $group->title,
+                'preview'         => $preview,
                 'on_duty_users'   => $onDutyUsers,
                 'auto_reply'      => $group->isAutoReplyOn(),
                 // 重新整理或切對話時，Pusher 事件早就發完了，靠這個值還原畫面

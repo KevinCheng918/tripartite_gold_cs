@@ -8,6 +8,30 @@
     /**
      * 渲染主框架（Architect chat-layout 風格）
      */
+    var unreadOnly = false;
+    var inbox = T.i18n.inbox;
+
+    function avatar(group) {
+        var letter = Array.from(group.title || '?')[0].toUpperCase();
+        return '<span aria-hidden="true" class="tg-face tg-tone-' + (Number(group.id) % 5) + '">' +
+            T.escapeHtml(letter) + '</span>';
+    }
+
+    function previewText(group) {
+        var preview = group.preview;
+        if (!preview) { return T.i18n.no_messages; }
+        if (preview.recalled) { return T.i18n.recalled_badge; }
+
+        return (preview.sender ? preview.sender + ' · ' : '') + (preview.text || T.i18n.btn_attachment);
+    }
+
+    T.dayLabel = function (date) {
+        if (date === window.DateRange.today().from) { return inbox.today; }
+        if (date === window.DateRange.yesterday().from) { return inbox.yesterday; }
+
+        return date;
+    };
+
     T.renderLayout = function () {
         /*
          * ⚠ 先解鎖再畫：`tg-chat-locked` 會讓 `body` 不能捲，萬一殘留
@@ -20,11 +44,11 @@
             '<div class="app-inner-layout app-inner-layout-page chat-layout">' +
             '<div class="app-inner-layout__wrapper row g-0">' +
 
-            '<div class="app-inner-layout__sidebar card col-md-4 col-lg-3" style="border-radius:0">' +
+            '<div class="app-inner-layout__sidebar card col-md-4 col-lg-3">' +
             '<div class="app-inner-layout__top-pane">' +
-            '<div class="p-3 border-bottom fw-bold">' +
-            '<i class="fas fa-comments me-2 text-muted"></i>' + T.i18n.group_list +
-            '</div>' +
+            '<div class="tg-inbox-top"><strong>' + T.escapeHtml(T.i18n.group_list) + '</strong>' +
+            '<div class="tg-inbox-filter"><button type="button" aria-pressed="true">' + inbox.all + '</button>' +
+            '<button type="button" aria-pressed="false">' + inbox.unread + ' <b></b></button></div></div>' +
             /*
              * 對話搜尋（需求方 2026-12-09）。
              *
@@ -33,7 +57,7 @@
              * —— 搜尋框若長在裡面，使用者打到一半的字會被洗掉、游標也會跳走。
              * 放在 top-pane 裡只建一次，重畫列表碰不到它。
              */
-            '<div class="p-2 border-bottom">' +
+            '<div class="tg-inbox-search">' +
             '<div class="input-group input-group-sm">' +
             '<span class="input-group-text"><i class="fas fa-search"></i></span>' +
             /*
@@ -50,12 +74,12 @@
             '</div>' +
             '</div>' +
             '</div>' +
-            '<div class="scrollbar-container" id="tg-group-list" style="overflow-y:auto;flex:1"></div>' +
+            '<div class="scrollbar-container" id="tg-group-list"></div>' +
             '</div>' +
 
-            '<div class="app-inner-layout__content card col-md-8 col-lg-9" style="border-radius:0;display:flex;flex-direction:column">' +
+            '<div class="app-inner-layout__content card col-md-8 col-lg-9">' +
             '<div class="app-inner-layout__top-pane border-bottom" id="tg-header">' +
-            '<div class="p-3 text-muted">' + T.i18n.select_group + '</div>' +
+
             '</div>' +
             /*
              * ⚠ 外面多包一層 `position:relative` 的殼：
@@ -65,7 +89,7 @@
              */
             '<div style="flex:1;position:relative;display:flex;min-height:0">' +
             '<div class="chat-wrapper p-3" id="tg-messages" style="flex:1;overflow-y:auto">' +
-            '<div class="text-center text-muted py-5">' + T.i18n.select_group + '</div>' +
+            '<div class="tg-welcome"><i class="far fa-comments"></i><strong>' + inbox.empty + '</strong></div>' +
             '</div>' +
             '<button type="button" class="tg-to-bottom" id="tg-to-bottom" style="display:none" ' +
             'title="' + T.escapeAttr(T.i18n.to_bottom) + '">' +
@@ -92,6 +116,13 @@
          * 列表會被一個**畫面上看不到**的關鍵字篩掉。
          */
         groupKeyword = '';
+        unreadOnly = false;
+        T.root.querySelectorAll('.tg-inbox-filter button').forEach(function (button, index) {
+            button.addEventListener('click', function () {
+                unreadOnly = index === 1;
+                renderGroupList(T.groupsData);
+            });
+        });
         bindGroupSearch();
     };
 
@@ -214,6 +245,7 @@
         T.apiFetch('/admin/telegram-chat/ajax-groups')
             .then(function (body) {
                 T.groupsData = body;
+                if (T.selectedGroupId) { T.renderHeader(T.selectedGroupId); }
                 renderGroupList(body);
                 // 列表每 30 秒重載一次，順便讓提示自我修正 ——
                 // 萬一 broadcast 丟了，最多 30 秒畫面就會跟後端一致
@@ -332,64 +364,40 @@
          * 放在呼叫端就是五份一樣的過濾，漏掉哪一個，那個時機就會
          * 突然把整份清單倒回來、把使用者正在看的搜尋結果蓋掉。
          */
-        var rows = filterGroups(groups);
+        var unread = groups.filter(function (g) { return g.unread_count > 0; });
+        T.root.querySelector('.tg-inbox-filter b').textContent = unread.length || '';
+        T.root.querySelectorAll('.tg-inbox-filter button').forEach(function (button, index) {
+            button.setAttribute('aria-pressed', String(unreadOnly === (index === 1)));
+        });
+        var rows = filterGroups(unreadOnly ? unread : groups);
 
         if (rows.length === 0) {
             /*
              * ⚠ 「一個對話都沒有」與「搜不到」是兩件事 ——
              * 搜不到卻寫「目前沒有對話群組」會讓人以為資料不見了。
              */
-            var emptyText = groupKeyword ? T.i18n.group_search_empty : T.i18n.no_groups;
+            var emptyText = groupKeyword ? T.i18n.group_search_empty : (unreadOnly ? inbox.read : T.i18n.no_groups);
 
             container.innerHTML = '<div class="text-center text-muted py-4">' + T.escapeHtml(emptyText || '') + '</div>';
             return;
         }
 
         container.innerHTML = rows.map(function (g) {
-            var activeCls = g.id === T.selectedGroupId ? ' bg-light' : '';
-            var initial = g.title ? g.title.substring(0, 1).toUpperCase() : '?';
-            var time = g.last_message_at ? g.last_message_at.substring(11, 16) : '';
-            var unreadBadge = g.unread_count > 0
-                ? '<span class="badge bg-danger rounded-pill ms-auto">' + g.unread_count + '</span>'
-                : '';
+            var active = g.id === T.selectedGroupId;
+            var date = (g.last_message_at || '').slice(0, 10);
+            var time = date === window.DateRange.today().from ? g.last_message_at.slice(11, 16) : T.dayLabel(date);
+            var resume = resumeLabel(g);
+            var running = g.auto_reply_running;
+            var unread = Number(g.unread_count) || 0;
 
-            // AI 正在回覆這個對話 —— 客服在看別的對話時也要看得出來
-            var runningIcon = g.auto_reply_running
-                ? '<i class="fas fa-robot text-muted ms-2" title="' + T.escapeAttr(T.i18n.auto_reply_running) + '"></i>'
-                : '';
-
-            /*
-             * 轉人工且會自動勾回來的對話，寫出還有多久。
-             *
-             * 不寫的話，客服會遇到「我明明關了它怎麼自己開了」—— 而且看不出
-             * 自己剛剛選的是暫時還是永久（永久的沒有恢復時間，所以不顯示）。
-             */
-            var resumeText = resumeLabel(g);
-            var resumeLine = resumeText
-                ? '<small class="text-warning d-block text-truncate">' + T.escapeHtml(resumeText) + '</small>'
-                : '';
-
-            return (
-                '<div class="p-3 border-bottom d-flex align-items-center tg-group-item' + activeCls + '" data-id="' + g.id + '" style="cursor:pointer">' +
-                '<div class="widget-content-left me-3">' +
-                '<div class="rounded-circle text-white d-flex align-items-center justify-content-center" style="width:40px;height:40px;background:#6c757d;font-weight:700">' + initial + '</div>' +
-                '</div>' +
-                '<div class="widget-content-left flex-fill" style="min-width:0">' +
-                /*
-                 * ⚠⚠ **標題一定要跳脫。** 它是 Telegram 群組名稱 ——
-                 * **由群組管理員決定，不是我們產生的**。沒跳脫的話，
-                 * 把群組改名成 `<img src=x onerror=...>` 就能在每一位客服的
-                 * 後台執行程式碼，而客服只是打開對話列表而已。
-                 * 旁邊的 `resume_line`／`runningIcon` 本來就有跳脫，只有這一行漏了。
-                 */
-                '<div class="fw-bold text-truncate">' + T.escapeHtml(g.title || '') + '</div>' +
-                '<small class="text-muted">' + time + '</small>' +
-                resumeLine +
-                '</div>' +
-                runningIcon +
-                unreadBadge +
-                '</div>'
-            );
+            return '<button type="button" class="tg-group-item" data-id="' + Number(g.id) +
+                '" aria-pressed="' + active + '">' + avatar(g) +
+                '<span class="tg-summary"><strong>' + T.escapeHtml(g.title || '') + '</strong>' +
+                '<span>' + T.escapeHtml(running ? T.i18n.auto_reply_running : previewText(g)) + '</span>' +
+                (resume ? '<small>' + T.escapeHtml(resume) + '</small>' : '') + '</span>' +
+                '<span class="tg-trailing"><time>' + T.escapeHtml(time) + '</time>' +
+                (unread ? '<b>' + unread + '</b>' : (g.auto_reply ? '<i class="fas fa-robot" title="' +
+                    T.escapeAttr(T.i18n.auto_reply) + '"></i>' : '')) + '</span></button>';
         }).join('');
 
         container.querySelectorAll('.tg-group-item').forEach(function (el) {
@@ -407,6 +415,12 @@
         });
     }
 
+    function headerButton(id, icon, label, groupId) {
+        return '<button type="button" id="btn-tg-' + id + '" data-id="' + Number(groupId) +
+            '" title="' + T.escapeAttr(label) + '" aria-label="' + T.escapeAttr(label) +
+            '"><i class="fas fa-' + icon + '"></i></button>';
+    }
+
     /**
      * 渲染聊天標頭
      */
@@ -415,31 +429,14 @@
         var group = T.groupsData.filter(function (g) { return g.id === groupId; })[0];
         if (!group || !header) { return; }
 
-        var initial = group.title ? group.title.substring(0, 1).toUpperCase() : '?';
-
-        var deleteBtn = T.canDelete
-            ? '<button class="btn btn-sm btn-outline-secondary ms-auto" id="btn-tg-delete-conv" data-id="' + group.id + '" title="刪除對話紀錄" style="white-space:nowrap;flex-shrink:0"><i class="fas fa-trash-alt me-1"></i>刪除對話</button>'
-            : '';
-
-        // 忽略名單只有在這個對話開了自動回覆時才有意義，沒開就不佔標題列的位置
-        var ignoreBtn = (T.canIgnore && group.auto_reply)
-            ? '<button class="btn btn-sm btn-outline-secondary ms-auto me-2" id="btn-tg-ignore" data-id="' + group.id + '" title="' + T.escapeAttr(T.i18n.ignore_btn) + '" style="white-space:nowrap;flex-shrink:0"><i class="fas fa-bell-slash"></i></button>'
-            : '';
-
-        // 兩顆都在時，只讓第一顆把自己推到最右邊，否則會被擠開
-        if (ignoreBtn && deleteBtn) {
-            deleteBtn = deleteBtn.replace(' ms-auto', '');
-        }
-
+        var mode = group.auto_reply ? T.i18n.auto_reply : (resumeLabel(group) || inbox.manual);
         header.innerHTML =
-            '<div class="px-3 py-2 d-flex align-items-center">' +
-            '<button class="btn btn-link text-muted p-0 me-2 d-md-none" id="btn-tg-back"><i class="fas fa-arrow-left"></i></button>' +
-            '<div class="rounded-circle text-white d-flex align-items-center justify-content-center me-2" style="width:36px;height:36px;background:#6c757d;font-size:0.9rem;font-weight:700">' + initial + '</div>' +
-            '<div class="flex-fill" style="min-width:0"><span class="fw-bold text-truncate" style="font-size:1.0625rem">' + group.title + '</span></div>' +
-            ignoreBtn +
-            deleteBtn +
-            '</div>';
-
+            '<div class="tg-chat-top">' +
+            '<button class="d-md-none" id="btn-tg-back" aria-label="' + T.escapeAttr(inbox.back) + '"><i class="fas fa-arrow-left"></i></button>' +
+            avatar(group) + '<div class="tg-chat-name"><strong>' + T.escapeHtml(group.title || '') + '</strong>' +
+            '<small><i class="fas fa-' + (group.auto_reply ? 'robot' : 'headset') + '"></i>' + T.escapeHtml(mode) + '</small></div>' +
+            (T.canIgnore && group.auto_reply ? headerButton('ignore', 'bell-slash', T.i18n.ignore_btn, group.id) : '') +
+            (T.canDelete ? headerButton('delete-conv', 'trash-alt', inbox.delete, group.id) : '') + '</div>';
         // 忽略名單按鈕
         var ignoreButton = document.getElementById('btn-tg-ignore');
         if (ignoreButton && T.openIgnorePanel) {
@@ -459,13 +456,13 @@
         if (delBtn) {
             delBtn.addEventListener('click', function () {
                 var gid = parseInt(delBtn.dataset.id, 10);
-                if (!confirm('確定刪除此對話的所有紀錄？新訊息仍會繼續接收。')) { return; }
+                if (!confirm(inbox.confirm_delete)) { return; }
                 T.apiFetch('/admin/telegram-chat/ajax-delete-conversation/' + gid, { method: 'DELETE' })
                     .then(function (body) {
                         T.loadMessages(gid);
                         T.loadGroups();
                     })
-                    .catch(function () { alert('刪除失敗'); });
+                    .catch(function () { alert(inbox.delete_failed); });
             });
         }
     };

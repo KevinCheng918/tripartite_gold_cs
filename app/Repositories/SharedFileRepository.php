@@ -245,24 +245,24 @@ class SharedFileRepository
      * 只顯示末端名稱會讓不同層的同名資料夾分不出來。
      *
      * @param Collection $folders
-     * @return array
+     * @return array<int, array{parent_id: int|null, name: string, folder_id: int, folder_name: string, files: array}>
      */
     private function mapFoldersForTelegram($folders)
     {
+        // 限定在已授權的資料夾內批次載入，排序沿用 SharedFolder::files()。
+        $folders->load('files:id,folder_id,original_name,file_size,mime_type');
         $nameById = $folders->pluck('name', 'id')->all();
         $parentById = $folders->pluck('parent_id', 'id')->all();
         $result = [];
 
         foreach ($folders as $folder) {
-            $files = $this->getFilesByFolder($folder->id);
-            if ($files->isEmpty()) {
-                continue;
-            }
-
+            // 沒有直屬檔案的資料夾仍是導覽節點，不能略過。
             $result[] = [
+                'parent_id'   => $folder->parent_id,
+                'name'        => $folder->name,
                 'folder_id'   => $folder->id,
                 'folder_name' => $this->buildFolderPath($folder->id, $nameById, $parentById),
-                'files'       => $files->map(function ($f) {
+                'files'       => $folder->files->map(function ($f) {
                     return [
                         'id'            => $f->id,
                         'original_name' => $f->original_name,

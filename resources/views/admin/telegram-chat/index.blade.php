@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', trans('telegram_chat.page_title'))
+@section('title', trans('telegram_chat.nav_label'))
 @section('icon', 'comments')
 @section('subtitle', trans('telegram_chat.subtitle'))
 
@@ -10,9 +10,14 @@
          （第一版踩到：編輯器變成沒有樣式的 static 區塊，長在頁面最底下看不到）。
          比照 shared-file 與 task-board，樣式表載在 content 開頭。 --}}
     <link rel="stylesheet"
+          href="{{ asset('css/telegram-chat.css') }}?v={{ filemtime(public_path('css/telegram-chat.css')) }}">
+    <link rel="stylesheet"
           href="{{ asset('css/telegram-chat-image-editor.css') }}?v={{ filemtime(public_path('css/telegram-chat-image-editor.css')) }}">
     <link rel="stylesheet"
           href="{{ asset('css/telegram-chat-mention.css') }}?v={{ filemtime(public_path('css/telegram-chat-mention.css')) }}">
+
+    <link rel="stylesheet"
+          href="{{ asset('css/telegram-chat-files.css') }}?v={{ filemtime(public_path('css/telegram-chat-files.css')) }}">
 
     <div id="telegram-chat-app"
          {{-- JSON_HEX_APOS：語系若出現單引號（英文縮寫），會提早結束這個 data 屬性 --}}
@@ -43,6 +48,40 @@
         <p>Loading…</p>
     </div>
 
+    <div class="modal fade" id="modal-tg-shared-files" tabindex="-1" aria-labelledby="tg-doc-title">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="tg-doc-emblem"><i class="fas fa-folder-open" aria-hidden="true"></i></span>
+                    <div>
+                        <h5 class="modal-title" id="tg-doc-title">{{ trans('telegram_chat.documents.title') }}</h5>
+                        <div class="tg-doc-target">{{ trans('telegram_chat.documents.to') }} <strong></strong></div>
+                    </div>
+                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="{{ trans('telegram_chat.documents.close') }}"></button>
+                </div>
+                <div class="tg-doc-toolbar">
+                    <div class="tg-doc-spaces" role="group" aria-label="{{ trans('telegram_chat.documents.title') }}">
+                        @foreach(['shared' => 'users', 'personal' => 'user'] as $space => $icon)
+                            <button type="button" data-space="{{ $space }}" aria-pressed="{{ $space === 'shared' ? 'true' : 'false' }}">
+                                <i class="fas fa-{{ $icon }}" aria-hidden="true"></i>{{ trans("telegram_chat.documents.{$space}") }}
+                            </button>
+                        @endforeach
+                    </div>
+                    <div class="tg-doc-search">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <input type="search" autocomplete="off" aria-label="{{ trans('telegram_chat.documents.search') }}" placeholder="{{ trans('telegram_chat.documents.search') }}">
+                        <button type="button" data-clear hidden aria-label="{{ trans('telegram_chat.documents.clear') }}"><i class="fas fa-times"></i></button>
+                    </div>
+                </div>
+                <div class="tg-doc-error" role="alert" hidden></div>
+                <nav class="tg-doc-path" aria-label="{{ trans('telegram_chat.documents.folders') }}" aria-live="polite"></nav>
+                <div class="tg-doc-browser">
+                    <section class="tg-doc-folders" hidden></section>
+                    <section class="tg-doc-files"></section>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @section('scripts')
@@ -57,6 +96,7 @@
     <script src="{{ asset('js/telegram-chat/image-editor.js') }}?v={{ filemtime(public_path('js/telegram-chat/image-editor.js')) }}"></script>
     {{-- 同樣要排在 input.js 之前：輸入區建好時要能呼叫 T.bindMention --}}
     <script src="{{ asset('js/telegram-chat/mention.js') }}?v={{ filemtime(public_path('js/telegram-chat/mention.js')) }}"></script>
+    <script src="{{ asset('js/telegram-chat/file-picker.js') }}?v={{ filemtime(public_path('js/telegram-chat/file-picker.js')) }}"></script>
     <script src="{{ asset('js/telegram-chat/input.js') }}?v={{ filemtime(public_path('js/telegram-chat/input.js')) }}"></script>
     <script src="{{ asset('js/telegram-chat/quick-reply.js') }}?v={{ filemtime(public_path('js/telegram-chat/quick-reply.js')) }}"></script>
     {{-- 必須排在 main.js 之前：renderHeader 實際執行時要看得到 T.openIgnorePanel --}}

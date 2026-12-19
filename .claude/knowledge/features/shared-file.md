@@ -53,7 +53,9 @@
 刪父層會把整棵子樹一起帶走且不可逆，因此確認視窗會加上
 「（含 N 個子資料夾及其檔案）」。N 由前端從已載入的樹算出，不另打 API。
 
-### Telegram 選檔顯示完整路徑
+### Telegram 選檔逐層瀏覽（v4.54，2026-12-20）
+
+`SharedFileRepository::getFilesForTelegram()` 保留共用及本人個人空間的所有資料夾，包含沒有直屬檔案的父層。以 `folder_id`、`parent_id`、`name` 建立導覽，批次載入各層直屬檔案。只有子資料夾時隱藏檔案區，兩者皆無才顯示空目錄提示。
 
 有了子資料夾之後，只顯示末端名稱會讓不同層的同名資料夾分不出來，
 `getFilesForTelegram()` 的 `folder_name` 改為 `父 / 子 / 孫`。

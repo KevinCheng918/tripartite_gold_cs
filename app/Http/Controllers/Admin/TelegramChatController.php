@@ -16,6 +16,8 @@ use App\Models\TelegramMessage;
 use App\Http\Resources\GroupMemberResource;
 use App\Http\Resources\MentionCandidateResource;
 use App\Http\Resources\StaffIgnoreResource;
+use App\Http\Resources\TelegramConversationResource;
+use App\Http\Resources\TelegramFolderResource;
 use App\Http\Resources\TelegramMessageResource;
 use App\Services\AutoReplyResumeService;
 use App\Services\AutoReplyService;
@@ -268,7 +270,7 @@ class TelegramChatController extends Controller
     {
         $groups = $this->chatService->getConversationList();
 
-        return response()->json($groups);
+        return response()->json(TelegramConversationResource::collection($groups));
     }
 
     /**
@@ -670,7 +672,10 @@ class TelegramChatController extends Controller
     {
         $files = $this->sharedFileService->getFilesForTelegram(Auth::id());
 
-        return response()->json($files);
+        return response()->json([
+            'shared'   => TelegramFolderResource::collection($files['shared']),
+            'personal' => TelegramFolderResource::collection($files['personal']),
+        ]);
     }
 
     /**

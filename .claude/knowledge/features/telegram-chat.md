@@ -15,6 +15,12 @@
   **2026-10-06 移除**（需求方「換方法」）。改由求助單的超時提醒接手，
   見 [[remind-escalation]] —— 但兩者的判斷依據不同，差異與留下的缺口寫在那份文件裡。
 
+## 對話列表與文件選擇器（v4.54，2026-12-20）
+
+- 頁首和側欄共用 `telegram_chat.nav_label`。桌機雙欄，手機在列表和對話間切換。列表可依名稱搜尋、篩選未讀。訊息依日期分段，客服靠右，保留長按與滑動引用用的屬性。
+- `TelegramRepository::getActiveGroups()` 依 created_at、id 倒序找各群最新訊息，`getMessagePreviews()` 批次取前 100 字。已撤回的預覽僅回傳撤回旗標。
+- 文件視窗由 Blade 和 `public/js/telegram-chat/file-picker.js` 處理，樣式見 `public/css/telegram-chat.css`、`telegram-chat-files.css`。共用及個人文件各自逐層瀏覽，搜尋涵蓋當前空間的完整路徑與檔名，清除搜尋回到原層級。送出前核對原對話與回覆狀態。資料格式見 [[shared-file]]。
+
 ## 已實作功能
 
 | 功能 | 說明 |
