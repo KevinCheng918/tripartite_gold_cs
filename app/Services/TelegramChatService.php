@@ -1811,7 +1811,16 @@ class TelegramChatService
             $content = file_get_contents($remoteUrl);
 
             if ($content === false) {
-                Log::warning('Telegram 檔案下載失敗', ['url' => $remoteUrl]);
+                /*
+                 * ⚠⚠ **一定要遮**：`getFileUrl()` 回的是
+                 * `api.telegram.org/file/bot<完整 token>/<path>` ——
+                 * 下載網址裡有 token，整條寫進 log 等於把 bot 交出去。
+                 * （2026-12-20 查傳檔失敗時發現的，同一類問題的第二處。）
+                 */
+                Log::warning('Telegram 檔案下載失敗', [
+                    'url' => $this->botService->maskToken($remoteUrl),
+                ]);
+
                 return null;
             }
 

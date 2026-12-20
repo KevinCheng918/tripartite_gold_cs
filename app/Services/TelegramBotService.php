@@ -76,7 +76,39 @@ class TelegramBotService
      */
     private function safeMessage(\Throwable $e)
     {
-        return (string) preg_replace('#/bot\d+:[A-Za-z0-9_-]+#', '/bot<token>', $e->getMessage());
+        return $this->maskToken($e->getMessage());
+    }
+
+    /**
+     * 把文字裡的 bot token 遮掉
+     *
+     * ⚠⚠ **token 會出現在兩種形狀的網址裡，兩種都要遮**：
+     *
+     * | 形狀 | 來源 |
+     * |---|---|
+     * | `api.telegram.org/bot<TOKEN>/sendXxx` | 例外訊息（Guzzle 會把請求網址寫進去）|
+     * | `api.telegram.org/file/bot<TOKEN>/<path>` | `getFileUrl()` 回傳的**下載**網址 |
+     *
+     * ⚠ pattern **不要**寫成一定要前面有 `/`（原本是 `#/bot\d+:...#`）——
+     * 那樣只蓋得到網址形狀，哪天有人直接 `Log::error(..., ['token' => $token])`
+     * 就會靜默漏掉。改成用**長度**把關：真 token 的冒號後面是 35 字元左右，
+     * 要求 `{20,}` 既蓋得到裸 token，也不會去誤傷 `robot12:x` 這種字。
+     *
+     * ⚠ 公開給 `TelegramChatService` 用 —— 它會把下載網址寫進 log。
+     * **不要在那邊自己再寫一次 pattern**：pattern 要跟著 token 的格式走，
+     * 散成兩份以後只會改到一份。
+     *
+     * ✅ 2026-12-20 實測確認的範圍：**只有網址裡的憑證會洩漏**，
+     * 放在 header（`TronGridService` 的 api_key）或 POST body
+     * （`GmailCredentialService` 的 client_secret）的都不會進例外訊息。
+     * 所以只有 Telegram 這一支需要遮。
+     *
+     * @param string|null $text
+     * @return string
+     */
+    public function maskToken($text)
+    {
+        return (string) preg_replace('#bot\d+:[A-Za-z0-9_-]{20,}#', 'bot<token>', (string) $text);
     }
 
     /**

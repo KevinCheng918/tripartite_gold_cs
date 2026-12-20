@@ -1,6 +1,7 @@
 # 對話傳送文件一律失敗：上傳型請求共用了 10 秒的 timeout
 
-> **狀態：已修（v4.57，2026-12-20）。⚠ 上傳那一段只有正式機驗得到。**
+> **狀態：逾時已修（v4.57）、金鑰外洩已修（v4.57 + v4.58 補第二處，2026-12-20）。
+> ⚠ 上傳那一段只有正式機驗得到。**
 
 ## 症狀（需求方 2026-12-20 貼的正式機 log）
 
@@ -104,12 +105,70 @@ private function safeMessage(\Throwable $e)
 沒有 token 的訊息不會被動到、而且 **`timed out after 10000` 這類診斷資訊
 完整保留** —— 遮的是憑證不是線索。
 
-⚠ **其他 Service 也有同樣的毛病**（`TelegramChatService`、`AutoReplyService`、
-`TelegramBroadcastService`、`TelegramGroupMemberService`、`StaffIgnoreService`、
-`AutoReply/StrangerReplyWriter`、`AutoReply/WaitDetector` 都有 `getMessage()`）。
-這次**只修了 `TelegramBotService`** —— 它是唯一真的帶 token 打 HTTP 的那一層，
-其他幾支記的是自己拋的 `RuntimeException`。
-**上線後要再掃一遍確認沒有漏網的。**
+### ⚠⚠ 第二處洩漏：**檔案下載網址裡也有 token**（v4.58 補）
+
+v4.57 只遮了例外訊息，**漏掉一處**。`getFileUrl()` 回傳的是：
+
+```
+https://api.telegram.org/file/bot<完整 token>/documents/xxx.pdf
+```
+
+而 `TelegramChatService::1814` 原本把它**整條**寫進 log：
+
+```php
+Log::warning('Telegram 檔案下載失敗', ['url' => $remoteUrl]);   // ← 含 token
+```
+
+⚠ **這條的觸發情境跟原災情一模一樣** —— 下載失敗、客服截 log 貼工單。
+
+⇒ 把遮罩抽成 `TelegramBotService::maskToken()`（公開），`safeMessage()` 改成
+呼叫它，`TelegramChatService` 也呼叫它。
+⚠ **不要在 ChatService 自己再寫一次 pattern** —— pattern 要跟著 token 格式走，
+散成兩份以後只會改到一份。
+
+### ⚠ pattern 不要求前面有 `/`
+
+v4.57 原本是 `#/bot\d+:[A-Za-z0-9_-]+#`，**只蓋得到網址形狀**；
+哪天有人寫 `Log::error(..., ['token' => $token])` 就會**靜默**漏掉
+（安全控制失效是看不出來的）。改成用**長度**把關：
+
+```php
+'#bot\d+:[A-Za-z0-9_-]{20,}#'   // 真 token 冒號後約 35 字元
+```
+
+✅ 7 種情境實測全過：API 網址、檔案下載網址、一行兩把（多 Bot）、裸 token、
+無 token、`null`、以及**不誤傷** `robot12:ab` / `bot9:short`。
+
+### ✅ 全系統清查結果：**只有 Telegram 需要遮**
+
+⚠⚠ 關鍵前提是實測出來的，不是推測 —— 丟一個同時把密鑰放在
+**網址 / POST body / header** 三個位置的請求，看 Guzzle 例外訊息含哪些：
+
+| 密鑰放哪 | 會不會進例外訊息 |
+|---|---|
+| **網址** | **✗ 會** |
+| POST body | ✓ 不會 |
+| header | ✓ 不會 |
+
+所以判準很單純：**只有「把憑證放在網址上」的 API 需要遮**。
+
+| Service | 憑證位置 | 要不要遮 |
+|---|---|---|
+| `TelegramBotService` | **網址** | **要**（已修）|
+| `MainSystemApiService` | header | 不用 |
+| `TronGridService` | header（`TRON-PRO-API-KEY`）| 不用 |
+| `GmailCredentialService` | POST body（`client_secret`）| 不用 |
+| `UsdtRateService` | 無憑證 | 不用 |
+
+其他有 `getMessage()` 的 Service（`AutoReplyService`、`TelegramBroadcastService`、
+`StaffIgnoreService`、`AutoReply/*` 等）記的是**自己拋的 `RuntimeException`**，
+不帶網址。
+
+✅ 另外確認過乾淨的兩處（grep 會掃到但其實沒問題）：
+- `Handler.php:75` 記的是 **CSRF** token 過期，context 只有帳號與 IP
+- `TelegramChatService:1786` 記的是 `bot_id`（**冒號前的數字**，不是密鑰）—— 刻意挑的
+- `TelegramSetWebhookCommand` 用 `http_errors => false`（不拋 Guzzle 例外），
+  且 CLI 印 token 時已自己 `substr(..., 0, 10) . '...'`
 
 ## 順手補的 log 欄位
 
@@ -159,3 +218,7 @@ sendDocument() → null（寫 log）
 **請在正式機用當初失敗的那個 PDF 再傳一次。**
 還是失敗的話，看新的 log 裡的 `size_kb` —— 如果連 120 秒都傳不完，
 那就是頻寬本身的問題，要走方案 2 或檢查主機的對外網路。
+
+⚠⚠ **那把已經外洩的 token 建議去 BotFather `/revoke` 換掉。**
+它已經出現在正式機 log、也出現在 2026-12-20 的對話紀錄裡 ——
+**遮罩只防未來，不會把已經流出去的那串收回來。**
