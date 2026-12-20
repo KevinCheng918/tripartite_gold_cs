@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'btn_preview' => '预览',
+    'btn_close' => '关闭',
     'nav_label'  => '备忘录',
     'page_title' => '备忘录',
     'subtitle'   => '个人工作笔记，可设定提醒',

@@ -50,6 +50,23 @@
     text-underline-offset: 4px;
     overflow-wrap: anywhere;
 }
+.sf-path .sf-up {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    margin-right: 6px;
+    padding: 7px 13px;
+    border-radius: 11px;
+    border: 1px solid #dda534;
+    background: var(--paper);
+    color: var(--gold);
+    text-decoration: none;
+    font-weight: 650;
+}
+.sf-path .sf-up i { color: inherit; font-size: .86rem; }
+.sf-path .sf-up:is(:hover,:focus-visible) { color: #392503; background: #ffdc86; }
+.sf-path [aria-current] { overflow-wrap: anywhere; }
 .sf-current { flex: 1 1 310px; flex-wrap: nowrap; gap: 15px; }
 .sf-current > i {
     flex: 0 0 52px;

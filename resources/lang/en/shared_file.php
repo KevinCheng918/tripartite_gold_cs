@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'up_one_level' => 'Up one level',
     'owner'             => 'Owner',
     'everyone'          => 'All members',
     'creator'           => 'Created by',

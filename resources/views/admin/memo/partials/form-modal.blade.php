@@ -6,7 +6,7 @@
     而只有其中一個會生效。
 --}}
 <div class="modal fade" id="modal-memo" aria-labelledby="modal-memo-title" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="modal-memo-title">{{ trans('memo.btn_add') }}</h5>
@@ -25,7 +25,7 @@
 
                     <div class="mb-3">
                         <label class="form-label" for="memo-content">{{ trans('memo.field_content') }}</label>
-                        <textarea class="form-control" id="memo-content" rows="5"
+                        <textarea class="form-control" id="memo-content" rows="3"
                                   maxlength="{{ (int) config('rules.MEMO_CONTENT_MAX') }}"
                                   placeholder="{{ trans('memo.content_ph') }}"></textarea>
                     </div>

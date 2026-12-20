@@ -164,8 +164,17 @@ $(function () {
         if (personal) { selectedPersonalFolder = id; } else { selectedSharedFolder = id; }
 
         var $path = $panel.find('.sf-path').empty().prop('hidden', !folder);
+        var path = ancestors(type, id);
+        if (folder) {
+            var parent = path.length > 1 ? path[path.length - 2] : null;
+            $('<button type="button" class="sf-up"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>')
+                .val(parent ? parent.id : '')
+                .attr('title', parent ? parent.name : label)
+                .append(document.createTextNode(i18n.up_one_level))
+                .appendTo($path);
+        }
         $('<button type="button">').text(label).appendTo($path);
-        ancestors(type, id).forEach(function (item) {
+        path.forEach(function (item) {
             $('<i class="fas fa-chevron-right" aria-hidden="true">').appendTo($path);
             var $part = item.id === id ? $('<span aria-current="page">') : $('<button type="button">').val(item.id);
             $part.text(item.name).appendTo($path);

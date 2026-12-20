@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'btn_preview' => 'Preview',
+    'btn_close' => 'Close',
     'nav_label'  => 'Memos',
     'page_title' => 'Memos',
     'subtitle'   => 'Personal work notes with optional reminders',

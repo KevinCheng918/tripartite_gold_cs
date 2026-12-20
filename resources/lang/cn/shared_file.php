@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'up_one_level' => '返回上一级',
     'owner'             => '所有者',
     'everyone'          => '全部成员',
     'creator'           => '创建者',

@@ -112,7 +112,10 @@
     function renderCard(memo, readonly) {
         var html = '<div class="memo-card" data-id="' + memo.id + '">';
 
-        html += '<div>' + remindBadge(memo) + '</div>';
+        html += '<div class="memo-card__top">' + remindBadge(memo)
+            + '<button type="button" class="js-memo-preview" aria-haspopup="dialog" aria-label="' +
+            escapeAttr(I18N.btn_preview + ' · ' + memo.title) + '"><i class="fas fa-eye"></i>' +
+            escapeHtml(I18N.btn_preview) + '</button></div>';
         html += '<div class="memo-card__title">' + escapeHtml(memo.title) + '</div>';
 
         if (memo.content) {
@@ -128,12 +131,9 @@
             html += '</div>';
         }
 
-        if ((memo.recipients || []).length) {
-            html += '<div class="memo-card__meta">' + escapeHtml(I18N.field_recipient) + '：'
-                + memo.recipients.map(function (r) {
-                    return escapeHtml(r.name) + (r.disabled ? escapeHtml(I18N.recipient_disabled) : '');
-                }).join('、')
-                + '</div>';
+        var recipients = recipientText(memo);
+        if (recipients) {
+            html += '<div class="memo-card__meta">' + escapeHtml(recipients) + '</div>';
         }
 
         html += '<div class="memo-card__footer">';
@@ -246,6 +246,18 @@
             return;
         }
 
+        // 只使用當前分頁可見的資料，管理者的全部列表維持唯讀。
+        el.onclick = function (event) {
+            var card = event.target.closest('.memo-card');
+            if (!card || event.target.closest('.memo-actions')) { return; }
+            var selection = window.getSelection();
+            if (!event.target.closest('button') && selection && !selection.isCollapsed && card.contains(selection.anchorNode)) {
+                return;
+            }
+            var memo = visible.find(function (item) { return String(item.id) === card.dataset.id; });
+            if (memo) { previewMemo(memo, readonly, card.querySelector('.js-memo-preview')); }
+        };
+
         el.innerHTML = visible.map(function (m) { return renderCard(m, readonly); }).join('');
     }
 
@@ -346,6 +358,86 @@
     // ---------------------------------------------------------------
     //  表單
     // ---------------------------------------------------------------
+
+    function recipientText(memo) {
+        if (!memo.recipients || !memo.recipients.length) { return ''; }
+        return I18N.field_recipient + ' · ' + memo.recipients.map(function (person) {
+            return person.name + (person.disabled ? I18N.recipient_disabled : '');
+        }).join('、');
+    }
+
+    /**
+     * 使用既有清單的完整內容，不初始化表單或送出請求。
+     *
+     * @param {Object} memo 目前分頁可見的備忘錄
+     * @param {boolean} readonly 全部分頁只提供閱讀
+     * @param {HTMLButtonElement} trigger 關閉預覽後恢復焦點的位置
+     */
+    function previewMemo(memo, readonly, trigger) {
+        var dialog = document.getElementById('memo-preview');
+        var edit = document.getElementById('memo-preview-edit');
+        var images = document.getElementById('memo-preview-images');
+        var meta = readonly ? [I18N.field_owner + ' · ' + (memo.owner_name || '-')] : [];
+        if (memo.updated_at) { meta.push(I18N.field_updated + ' · ' + memo.updated_at); }
+        document.getElementById('memo-preview-title').textContent = memo.title;
+        document.getElementById('memo-preview-reminder').innerHTML = remindBadge(memo);
+        document.getElementById('memo-preview-meta').textContent = meta.join('　');
+        document.getElementById('memo-preview-text').textContent = memo.content || '';
+        document.getElementById('memo-preview-people').textContent = recipientText(memo);
+        images.textContent = '';
+        (memo.images || []).forEach(function (image) {
+            if (!image.url) { return; }
+            var link = document.createElement('a');
+            link.href = image.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            var thumb = document.createElement('img');
+            thumb.src = image.url;
+            thumb.alt = image.name || I18N.field_images;
+            thumb.loading = 'lazy';
+            link.appendChild(thumb);
+            images.appendChild(link);
+        });
+
+        var editing = false;
+        edit.hidden = readonly;
+        edit.onclick = readonly ? null : function () {
+            editing = true;
+            bootstrapModal(dialog.id).hide();
+        };
+        dialog.addEventListener('shown.bs.modal', function () {
+            dialog.querySelector('.modal-body').scrollTop = 0;
+        }, { once: true });
+        dialog.addEventListener('hidden.bs.modal', function () {
+            edit.onclick = null;
+            if (editing) { openModal(memo); return; }
+            trigger.focus({ preventScroll: true });
+        }, { once: true });
+        bootstrapModal(dialog.id).show();
+    }
+
+    var content = document.getElementById('memo-content');
+    var formModal = document.getElementById('modal-memo');
+
+    // 不支援 field-sizing 的瀏覽器，以實際換行後高度計算。保留視窗捲動位置。
+    function fitContent() {
+        if (!content.clientWidth) { return; }
+        var body = formModal.querySelector('.modal-body');
+        var top = body.scrollTop;
+        var borders = content.offsetHeight - content.clientHeight;
+        content.style.height = 'auto';
+        content.style.height = (content.scrollHeight + borders) + 'px';
+        body.scrollTop = top;
+    }
+
+    if (!window.CSS || !CSS.supports('field-sizing', 'content')) {
+        content.addEventListener('input', fitContent);
+        window.addEventListener('resize', fitContent);
+        formModal.addEventListener('shown.bs.modal', fitContent);
+    }
+    formModal.addEventListener('shown.bs.modal', function () {
+        formModal.querySelector('.modal-body').scrollTop = 0;
+    });
 
     /**
      * 開視窗
