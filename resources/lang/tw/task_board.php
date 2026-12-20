@@ -1,6 +1,32 @@
 <?php
 
 return [
+    'detail' => [
+        'history' => '異動紀錄',
+        'comments' => '留言',
+        'write' => '輸入留言…',
+        'empty' => '還沒有留言',
+        'send' => '送出',
+        'before' => '修改前',
+        'after' => '修改後',
+        'none' => '未設定',
+        'archive' => '封存',
+        'created' => '建立任務',
+        'updated' => '更新內容',
+        'moved' => '變更狀態',
+        'archived' => '封存任務',
+        'restored' => '還原任務',
+        'deleted' => '刪除任務',
+        'image' => '查看原圖',
+        'title' => '任務標題',
+        'description' => '任務描述',
+        'no_history' => '尚無異動紀錄',
+        'close' => '關閉',
+        'emoji' => '表情符號',
+        'failed' => '無法載入異動紀錄',
+        'page' => '第 :page / :total 頁，共 :count 筆',
+    ],
+
     'nav_label'     => '任務看板',
     'page_title'    => '任務看板',
     'subtitle'      => '管理工作任務',

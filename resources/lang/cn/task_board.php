@@ -1,6 +1,32 @@
 <?php
 
 return [
+    'detail' => [
+        'history' => '异动记录',
+        'comments' => '留言',
+        'write' => '输入留言…',
+        'empty' => '还没有留言',
+        'send' => '发送',
+        'before' => '修改前',
+        'after' => '修改后',
+        'none' => '未设置',
+        'archive' => '归档',
+        'created' => '创建任务',
+        'updated' => '更新内容',
+        'moved' => '更改状态',
+        'archived' => '归档任务',
+        'restored' => '恢复任务',
+        'deleted' => '删除任务',
+        'image' => '查看原图',
+        'title' => '任务标题',
+        'description' => '任务描述',
+        'no_history' => '暂无变更记录',
+        'close' => '关闭',
+        'emoji' => '表情符号',
+        'failed' => '无法加载变更记录',
+        'page' => '第 :page / :total 页，共 :count 条',
+    ],
+
     'nav_label'     => '任务看板',
     'page_title'    => '任务看板',
     'subtitle'      => '管理工作任务',

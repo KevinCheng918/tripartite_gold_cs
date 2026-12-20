@@ -1,6 +1,32 @@
 <?php
 
 return [
+    'detail' => [
+        'history' => 'History',
+        'comments' => 'Comments',
+        'write' => 'Write a comment…',
+        'empty' => 'No comments yet',
+        'send' => 'Send',
+        'before' => 'Before',
+        'after' => 'After',
+        'none' => 'Not set',
+        'archive' => 'Archive',
+        'created' => 'Created task',
+        'updated' => 'Updated task',
+        'moved' => 'Changed status',
+        'archived' => 'Archived task',
+        'restored' => 'Restored task',
+        'deleted' => 'Deleted task',
+        'image' => 'View image',
+        'title' => 'Task title',
+        'description' => 'Description',
+        'no_history' => 'No changes yet',
+        'close' => 'Close',
+        'emoji' => 'Emoji',
+        'failed' => 'Could not load history',
+        'page' => 'Page :page of :total · :count entries',
+    ],
+
     'nav_label'     => 'Task Board',
     'page_title'    => 'Task Board',
     'subtitle'      => 'Manage work tasks',

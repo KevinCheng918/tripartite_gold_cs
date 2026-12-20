@@ -320,11 +320,61 @@
         </div>
     </div>
 
+    <template id="td-actions-template">
+        <button type="button" class="btn" id="td-jump">
+            <i class="fas fa-comments"></i>{{ trans('task_board.detail.comments') }}<b></b>
+        </button>
+        <button type="button" class="btn" id="btn-show-activities">
+            <i class="fas fa-history"></i>{{ trans('task_board.detail.history') }}
+        </button>
+        @if(Auth::user()->hasPermission('task_board.delete'))
+            <button type="button" class="btn" id="btn-panel-archive" aria-label="{{ trans('task_board.detail.archive') }}" title="{{ trans('task_board.detail.archive') }}">
+                <i class="fas fa-archive"></i>
+            </button>
+        @endif
+        <button type="button" class="btn-close" aria-label="{{ trans('task_board.detail.close') }}" id="btn-close-panel-inner"></button>
+    </template>
+
+    <template id="td-discussion-template">
+        <section class="td-discussion">
+            <h6><i class="fas fa-comments"></i>{{ trans('task_board.detail.comments') }}<b></b></h6>
+            <div class="td-compose">
+                <textarea id="panel-comment-input" class="form-control" rows="2" aria-label="{{ trans('task_board.detail.comments') }}" placeholder="{{ trans('task_board.detail.write') }}"></textarea>
+                <div class="d-flex gap-2 align-items-center flex-wrap">
+                    <div class="position-relative">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-comment-emoji" aria-label="{{ trans('task_board.detail.emoji') }}">
+                            <i class="fas fa-smile"></i>
+                        </button>
+                        <div id="comment-emoji-picker"><div id="emoji-grid"></div></div>
+                    </div>
+                    <label class="btn btn-sm btn-outline-secondary mb-0" for="panel-comment-images">
+                        <i class="fas fa-paperclip me-1"></i>{{ trans('task_board.field_attachment') }}
+                    </label>
+                    {{-- 附件類型由後端 HasAttachmentRules 驗證。 --}}
+                    <input type="file" class="d-none" id="panel-comment-images" multiple>
+                    <div id="panel-comment-image-previews" class="d-flex gap-1 flex-wrap"></div>
+                    <button type="button" class="btn btn-sm btn-primary ms-auto" id="btn-send-comment">
+                        <i class="fas fa-paper-plane me-1"></i>{{ trans('task_board.detail.send') }}
+                    </button>
+                </div>
+            </div>
+            <div id="panel-comments" aria-live="polite"></div>
+        </section>
+    </template>
+
+    <template id="td-editor-template">
+        <textarea aria-label="{{ trans('task_board.field_description') }}"></textarea>
+        <div class="td-edit-actions">
+            <button type="button" class="btn btn-outline-secondary js-edit-cancel">{{ trans('task_board.action_cancel') }}</button>
+            <button type="button" class="btn btn-primary js-edit-confirm">{{ trans('task_board.action_save') }}</button>
+        </div>
+    </template>
+
     {{-- 側邊面板 --}}
-    <div id="task-side-panel" style="display:none;position:fixed;top:60px;right:0;max-width:90%;height:calc(100vh - 60px);z-index:1050;overflow-y:auto;box-shadow:-4px 0 20px rgba(0,0,0,0.15);transition:transform 0.3s ease;transform:translateX(100%)">
+    <div id="task-side-panel" data-labels="{{ json_encode(trans('task_board.detail')) }}" style="display:none;position:fixed;top:60px;right:0;max-width:90%;height:calc(100vh - 60px);z-index:1050;overflow-y:auto;box-shadow:-4px 0 20px rgba(0,0,0,0.15);transition:transform 0.3s ease;transform:translateX(100%)">
         <div id="side-panel-resize" style="position:absolute;left:0;top:0;width:5px;height:100%;cursor:col-resize;z-index:2"></div>
         <div style="min-height:100%;padding:1.5rem" id="side-panel-inner">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="td-bar">
                 <div id="side-panel-project-badge"></div>
                 <div class="d-flex gap-3 align-items-center" id="side-panel-actions"></div>
             </div>
@@ -337,7 +387,7 @@
     {{-- 刪除確認 Modal --}}
     {{-- 屬性編輯 Modal --}}
     <div class="modal fade" id="modal-prop-edit" tabindex="-1">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title" id="prop-edit-title">編輯</h5>
@@ -353,12 +403,15 @@
     </div>
 
     {{-- 異動紀錄 Modal --}}
-    <div class="modal fade" id="modal-task-activities" tabindex="-1">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal fade" id="modal-task-activities" tabindex="-1" aria-labelledby="td-history-title">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="fas fa-history me-2"></i>異動紀錄</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <div>
+                        <h5 class="modal-title" id="td-history-title"><i class="fas fa-history me-2"></i>{{ trans('task_board.detail.history') }}</h5>
+                        <div id="td-history-task"></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ trans('task_board.detail.close') }}"></button>
                 </div>
                 <div class="modal-body" id="activity-modal-body"></div>
             </div>
@@ -498,9 +551,12 @@
 @endsection
 
 @section('scripts')
+<script src="{{ asset('js/task-detail.js') }}?v={{ filemtime(public_path('js/task-detail.js')) }}"></script>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
 <script>
 $(function () {
+    var detail = window.TaskDetail;
+    var labels = detail.labels;
     var csrfToken = $('meta[name="csrf-token"]').attr('content');
 
     /*
@@ -552,7 +608,6 @@ $(function () {
     }
     var canCreate = {{ Auth::user()->hasPermission('task_board.create') ? 'true' : 'false' }};
     var canUpdate = {{ Auth::user()->hasPermission('task_board.update') ? 'true' : 'false' }};
-    var canDelete = {{ Auth::user()->hasPermission('task_board.delete') ? 'true' : 'false' }};
     var canDeleteComment = {{ Auth::user()->hasPermission('task_board.delete_comment') ? 'true' : 'false' }};
 
     function showMsg(msg) {
@@ -1083,7 +1138,7 @@ $(function () {
     }
 
     // 側邊面板寬度（localStorage 記憶）
-    var panelWidth = parseInt(localStorage.getItem('taskPanelWidth'), 10) || 480;
+    var panelWidth = parseInt(localStorage.getItem('taskPanelWidth'), 10) || 690;
     $('#task-side-panel').css('width', panelWidth + 'px');
 
     // 拖曳調整寬度
@@ -1123,6 +1178,7 @@ $(function () {
         setTimeout(function () { $('#task-side-panel').addClass('open'); }, 10);
     }
     function closePanel() {
+        detail.endEdit();
         $('#task-side-panel').removeClass('open');
         setTimeout(function () { $('#task-side-panel').hide(); $('#task-side-overlay').hide(); }, 300);
         currentTaskId = null;
@@ -1149,6 +1205,7 @@ $(function () {
         currentTaskId = taskId;
 
         if (!silent) {
+            $('#side-panel-actions, #side-panel-project-badge').empty();
             $('#side-panel-body').html('<p class="text-center py-3 text-muted">Loading...</p>');
             openPanel();
         }
@@ -1158,69 +1215,28 @@ $(function () {
             headers: { 'X-CSRF-TOKEN': csrfToken },
             success: function (body) {
                 var t = body.data || body;
-                var pColor = getProjectColor(t.project);
-
-                // 頂部：狀態 + 優先順序 + 按鈕列
+                if (currentTaskId !== taskId) { return; }
                 var assigneeDisplay = peopleDisplay(t.assignees, '{{ trans("task_board.assignee_empty") }}');
                 var participantDisplay = peopleDisplay(t.participants, '{{ trans("task_board.participant_empty") }}');
 
-                $('#side-panel-project-badge').html(
-                    '<span class="badge" style="background:' + pColor + ';color:#fff;border-radius:9999px;padding:0.3em 0.8em">' + t.project + '</span> ' +
-                    (statusLabels[t.status] ? '<span class="badge bg-secondary ms-1">' + statusLabels[t.status] + '</span>' : '') + ' ' +
-                    (priorityLabel[t.priority] || '')
-                );
-
-                var actionsHtml = '<button class="btn" id="btn-show-activities" style="background:linear-gradient(135deg,#d4af37,#a67c00);color:#fff;border:none"><i class="fas fa-history me-1"></i>異動紀錄</button>';
-                if (canDelete) {
-                    actionsHtml += '<button class="btn btn-outline-secondary" id="btn-panel-archive" data-id="' + t.id + '"><i class="fas fa-archive me-1"></i>封存</button>';
-                }
-                actionsHtml += '<button type="button" class="btn-close" id="btn-close-panel-inner"></button>';
-                $('#side-panel-actions').html(actionsHtml);
-
+                $('#side-panel-project-badge').text('#' + t.id);
+                $('#side-panel-actions').html($('#td-actions-template').html());
+                $('#btn-panel-archive').attr('data-id', t.id);
                 $('#btn-close-panel-inner').on('click', closePanel);
 
                 var html = '';
 
-                // 標題
-                /*
-                 * 卡片編號（2026-11-01 需求方：「卡片應該要有編號」）。
-                 *
-                 * ⚠ **擺在標題外面**，不要塞進 `.field-value` ——
-                 * 那一格的 innerHTML 會被原樣存回 `title`，編號會被寫進
-                 * 卡片名稱裡（描述的進度文字當初就是為同一個原因擺在標題旁邊，
-                 * 見 features/task-board.md）。
-                 */
-                html += '<div class="text-muted" style="font-size:0.8125rem;padding-top:0.5rem">#' + t.id + '</div>';
-                html += '<div class="side-field" data-field="title" data-type="text"><div class="field-value" style="font-size:1.375rem;font-weight:bold;padding:0.5rem 0">' + t.title + '</div></div>';
-
-                // 屬性區（集中在上面，虛線邊框）
-                html += '<div class="border rounded p-2 mb-3" style="border-style:dashed !important;background:rgba(0,0,0,0.015);font-size:0.8125rem">';
-                var stationDisplay = t.station ? (t.system ? t.system + ' / ' : '') + t.station : '<span class="text-muted">未選擇</span>';
-
-                html += '<div class="row g-1">';
-                html += '<div class="col-3"><div class="side-prop js-prop-edit" data-field="project_id"><label style="font-size:0.75rem;color:#6c757d">專案</label><div style="font-size:0.9375rem"><i class="fas fa-folder me-1 text-muted"></i>' + t.project + '</div></div></div>';
-                html += '<div class="col-3"><div class="side-prop js-prop-edit" data-field="station_id"><label style="font-size:0.75rem;color:#6c757d">站台</label><div style="font-size:0.9375rem"><i class="fas fa-server me-1 text-muted"></i>' + stationDisplay + '</div></div></div>';
-                html += '<div class="col-6"><div class="side-prop js-prop-edit" data-field="assignee_ids"><label style="font-size:0.75rem;color:#6c757d">{{ trans("task_board.field_assignee") }}</label><div style="font-size:0.9375rem"><i class="fas fa-users me-1 text-muted"></i>' + assigneeDisplay + '</div></div></div>';
-                /*
-                 * 參與人（需求方 2026-10-30）—— 刻意放在指派人員的**下一行**
-                 * 且佔半排：兩個人員欄位上下相鄰才看得出差別，各佔 3 的話
-                 * 三個人以上名字就會被截斷成「王小明, 李…」。
-                 *
-                 * ⚠ 總覽卡片一行都不加（需求明講），只有這裡看得到。
-                 */
-                html += '<div class="col-6"><div class="side-prop js-prop-edit" data-field="participant_ids"><label style="font-size:0.75rem;color:#6c757d">{{ trans("task_board.field_participant") }}</label><div style="font-size:0.9375rem"><i class="fas fa-user-group me-1 text-muted"></i>' + participantDisplay + '</div></div></div>';
-                html += '<div class="col-3"><div class="side-field" data-field="status" data-type="select"><label style="font-size:0.75rem;color:#6c757d">{{ trans("task_board.field_status") }}</label><div class="field-value" style="font-size:0.9375rem">' + (statusLabels[t.status] || '-') + '</div></div></div>';
-                html += '<div class="col-3"><div class="side-field" data-field="priority" data-type="select"><label style="font-size:0.75rem;color:#6c757d">{{ trans("task_board.field_priority") }}</label><div class="field-value" style="font-size:0.9375rem">' + (priorityLabel[t.priority] || '-') + '</div></div></div>';
-                html += '<div class="col-6"><div class="side-field" data-field="due_date" data-type="date"><label style="font-size:0.75rem;color:#6c757d">{{ trans("task_board.field_due_date") }}</label><div class="field-value" style="font-size:0.9375rem"><i class="fas fa-calendar me-1 text-muted"></i>' + (t.due_date || '<span class="text-muted">未設定</span>') + '</div></div></div>';
-                html += '</div>';
-                html += '</div>';
-
+                // 編號與編輯提示留在 field-value 外，避免寫回標題。
+                html += '<div class="side-field td-title" data-field="title" data-type="text"><div class="field-value">' +
+                    escapeHtml(t.title) + '</div>' + (canUpdate ? '<button class="btn" aria-label="{{ trans("task_board.action_edit") }}"><i class="fas fa-pen"></i></button>' : '') + '</div>';
+                html += detail.properties(t, propFieldLabels, statusLabels[t.status], priorityNames[t.priority],
+                    assigneeDisplay, participantDisplay, canUpdate);
 
                 // 描述（中間主要區域）
                 // 描述不像其他欄位點一下就進編輯 —— 平常要留給勾選清單用，改由右上角的編輯鈕觸發
                 html += '<div class="side-field" data-field="description" data-type="richtext">';
                 html += '<div class="d-flex align-items-center justify-content-between">';
-                html += '<label class="fw-bold mb-0">{{ trans("task_board.field_description") }}</label>';
+                html += '<h6><i class="fas fa-align-left"></i>{{ trans("task_board.field_description") }}</h6>';
                 if (canUpdate) {
                     html += '<button type="button" class="btn btn-sm btn-outline-secondary js-edit-description">'
                         + '<i class="fas fa-pen me-1"></i>{{ trans("task_board.action_edit") }}</button>';
@@ -1256,22 +1272,12 @@ $(function () {
                     html += '</div>';
                 }
 
-                // 留言區（底部）
-                html += '<hr><h6><i class="fas fa-comments me-1"></i>留言</h6>';
-                html += '<div id="panel-comments"><p class="text-muted" style="font-size:0.8125rem">Loading...</p></div>';
-                html += '<div class="mt-2"><textarea id="panel-comment-input" class="form-control" rows="2" placeholder="輸入留言..."></textarea>';
-                html += '<div class="d-flex gap-2 align-items-center mt-1">';
-                html += '<div class="position-relative"><button class="btn btn-sm btn-outline-secondary" id="btn-comment-emoji" type="button"><i class="fas fa-smile"></i></button>';
-                html += '<div id="comment-emoji-picker" style="display:none;position:absolute;bottom:100%;left:0;z-index:1060;background:#fff;border:1px solid #dee2e6;border-radius:0.5rem;padding:0.5rem;width:280px;box-shadow:0 4px 12px rgba(0,0,0,0.15);margin-bottom:0.25rem">';
-                html += '<div style="display:flex;flex-wrap:wrap;gap:4px;max-height:200px;overflow-y:auto" id="emoji-grid"></div></div></div>';
-                // 不限圖片：accept 不設限，後端用 HasAttachmentRules 擋可執行檔
-                html += '<label class="btn btn-sm btn-outline-secondary mb-0" for="panel-comment-images"><i class="fas fa-paperclip me-1"></i>附件</label>';
-                html += '<input type="file" class="d-none" id="panel-comment-images" multiple>';
-                html += '<div id="panel-comment-image-previews" class="d-flex gap-1 flex-wrap"></div>';
-                html += '<button class="btn btn-sm btn-primary ms-auto" id="btn-send-comment">送出</button>';
-                html += '</div></div>';
+                html += $('#td-discussion-template').html();
 
+                detail.endEdit();
                 $('#side-panel-body').html(html);
+                if (!silent) { $('#task-side-panel').scrollTop(0); }
+                $('#td-jump').on('click', detail.focusComments);
 
                 // 儲存原始資料供 inline edit
                 $('#side-panel-body').data('task', t);
@@ -1283,6 +1289,7 @@ $(function () {
 
                 // 異動紀錄按鈕
                 $('#btn-show-activities').on('click', function () {
+                    $('#td-history-task').text('#' + t.id + ' · ' + t.title);
                     $('#activity-modal-body').html('<p class="text-center py-3 text-muted">Loading...</p>');
                     showBsModal('modal-task-activities');
                     loadActivities(taskId);
@@ -1466,7 +1473,7 @@ $(function () {
      * @param {Object} $desc jQuery 物件
      */
     function renderChecklistProgress($desc) {
-        var $label = $desc.closest('.side-field').find('label').first();
+        var $label = $desc.closest('.side-field').find('h6').first();
         $label.find('.js-checklist-progress').remove();
 
         var $items = $desc.find('.tb-checklist li');
@@ -1540,10 +1547,12 @@ $(function () {
             if (fieldType === 'richtext') {
                 var val = t[fieldName] || '';
                 var editorId = 'panel-editor-' + Date.now();
-                $valueDiv.html('<textarea id="' + editorId + '">' + val + '</textarea><div class="d-flex gap-2 mt-1">' + editConfirmBtn + editCancelBtn + '</div>');
-                // TinyMCE 是 async 載入的，可能還沒到位
+                $valueDiv.html($('#td-editor-template').html());
+                $valueDiv.find('textarea').attr('id', editorId).val(val);
+                detail.beginEdit(editorId, $field[0]);
                 whenTinyReady(function () {
-                    tinymce.init(getTinyConfig({ selector: '#' + editorId, height: 250 }));
+                    if (!document.getElementById(editorId)) { return; }
+                    tinymce.init(getTinyConfig({ selector: '#' + editorId, height: detail.editorHeight() }));
                 });
 
                 $valueDiv.find('.js-edit-confirm').on('click', function (e) {
@@ -1551,13 +1560,12 @@ $(function () {
                     var editor = window.tinymce ? tinymce.get(editorId) : null;
                     // 編輯器沒起來時退回讀 textarea 的原值，至少不會存成空字串
                     saveField(fieldName, editor ? editor.getContent() : $('#' + editorId).val());
-                    if (editor) editor.remove();
                 });
                 $valueDiv.find('.js-edit-cancel').on('click', function (e) {
                     e.stopPropagation();
-                    var editor = window.tinymce ? tinymce.get(editorId) : null;
-                    if (editor) editor.remove();
+                    detail.endEdit();
                     $valueDiv.html(originalHtml);
+                    bindChecklist(t.id);
                 });
                 return;
             } else if (fieldType === 'textarea') {
@@ -1833,14 +1841,14 @@ $(function () {
 
     // 屬性 Modal 編輯
     var propEditField = null;
-    var propFieldLabels = { project_id: '專案', station_id: '站台', assignee_ids: '{{ trans("task_board.field_assignee") }}', participant_ids: '{{ trans("task_board.field_participant") }}', status: '{{ trans("task_board.field_status") }}', priority: '{{ trans("task_board.field_priority") }}', due_date: '{{ trans("task_board.field_due_date") }}' };
+    var propFieldLabels = { project_id: '{{ trans("task_board.field_project") }}', station_id: '{{ trans("task_board.field_station") }}', assignee_ids: '{{ trans("task_board.field_assignee") }}', participant_ids: '{{ trans("task_board.field_participant") }}', status: '{{ trans("task_board.field_status") }}', priority: '{{ trans("task_board.field_priority") }}', due_date: '{{ trans("task_board.field_due_date") }}' };
     var priorityNames = { 1: '{{ trans("task_board.priority_low") }}', 2: '{{ trans("task_board.priority_medium") }}', 3: '{{ trans("task_board.priority_high") }}', 4: '{{ trans("task_board.priority_urgent") }}' };
 
     function bindPropEdit(t) {
         if (!canUpdate) return;
         $('.js-prop-edit').off('click').on('click', function () {
             propEditField = $(this).data('field');
-            $('#prop-edit-title').text('編輯 - ' + (propFieldLabels[propEditField] || propEditField));
+            $('#prop-edit-title').text(@json(trans('task_board.action_edit')) + ' · ' + (propFieldLabels[propEditField] || propEditField));
             var html = '';
 
             if (propEditField === 'project_id') {
@@ -1951,8 +1959,6 @@ $(function () {
         hideBsModal(document.getElementById('modal-prop-edit'));
     });
 
-    var actionLabels = { created: '建立任務', updated: '更新內容', moved: '移動狀態', archived: '封存任務', restored: '還原任務', deleted: '刪除任務' };
-
     var activityPageSize = 10;
     var activityAllData = [];
     var activityPage = 1;
@@ -1962,9 +1968,14 @@ $(function () {
             url: '/admin/task-board/ajax-activities/' + taskId,
             headers: { 'X-CSRF-TOKEN': csrfToken },
             success: function (body) {
+                if (currentTaskId !== taskId) { return; }
                 activityAllData = body.data || body;
                 activityPage = 1;
                 renderActivities();
+            },
+            error: function (xhr) {
+                console.error(labels.failed, xhr.status);
+                if (currentTaskId === taskId) { $('#activity-modal-body').text(labels.failed); }
             }
         });
     }
@@ -1973,7 +1984,7 @@ $(function () {
         var $container = $('#activity-modal-body');
         var list = activityAllData;
         if (!list || list.length === 0) {
-            $container.html('<p class="text-muted text-center py-3">暫無紀錄</p>');
+            $container.html('<p class="text-muted text-center py-3">' + labels.no_history + '</p>');
             return;
         }
 
@@ -1981,41 +1992,7 @@ $(function () {
         var start = (activityPage - 1) * activityPageSize;
         var pageData = list.slice(start, start + activityPageSize);
 
-        var html = '<div class="table-responsive"><table class="table table-hover table-striped align-middle mb-0" style="font-size:0.9375rem;white-space:nowrap">';
-        html += '<thead class="table-light"><tr class="text-center"><th style="width:70px">操作人</th><th style="width:80px">動作</th><th style="width:60px">欄位</th><th>修改前</th><th>修改後</th><th style="width:130px">時間</th></tr></thead><tbody class="text-center">';
-        pageData.forEach(function (a) {
-            var changeRows = [];
-            if (a.changes) {
-                Object.keys(a.changes).forEach(function (key) {
-                    var c = a.changes[key];
-                    if (typeof c === 'object' && c.from !== undefined) {
-                        var fromVal = Array.isArray(c.from) ? c.from.join(', ') : (c.from || '-');
-                        var toVal = Array.isArray(c.to) ? c.to.join(', ') : (c.to || '-');
-                        if (key === '狀態') {
-                            fromVal = statusLabels[c.from] || fromVal;
-                            toVal = statusLabels[c.to] || toVal;
-                        }
-                        changeRows.push({ field: key, from: fromVal, to: toVal });
-                    } else {
-                        changeRows.push({ field: key, from: '-', to: c });
-                    }
-                });
-            }
-            if (changeRows.length === 0) {
-                changeRows.push({ field: '-', from: '-', to: '-' });
-            }
-            changeRows.forEach(function (cr) {
-                html += '<tr>';
-                html += '<td class="text-center"><strong>' + a.user + '</strong></td>';
-                html += '<td class="text-center">' + (actionLabels[a.action] || a.action) + '</td>';
-                html += '<td class="text-center">' + cr.field + '</td>';
-                html += '<td class="text-center"><span class="text-danger">' + cr.from + '</span></td>';
-                html += '<td class="text-center"><span class="text-success">' + cr.to + '</span></td>';
-                html += '<td class="text-center"><small class="text-muted">' + a.created_at + '</small></td>';
-                html += '</tr>';
-            });
-        });
-        html += '</tbody></table></div>';
+        var html = detail.activities(pageData, statusLabels, priorityNames, propFieldLabels);
 
         // 分頁
         if (totalPages > 1) {
@@ -2026,10 +2003,10 @@ $(function () {
             }
             html += '<li class="page-item' + (activityPage >= totalPages ? ' disabled' : '') + '"><a class="page-link js-act-page" href="javascript:void(0)" data-page="' + (activityPage + 1) + '">›</a></li>';
             html += '</ul></nav>';
-            html += '<div class="text-center text-muted mt-1" style="font-size:0.8125rem">共 ' + list.length + ' 筆，第 ' + activityPage + ' / ' + totalPages + ' 頁</div>';
+            html += '<div class="text-center text-muted mt-1 td-caption">' + labels.page.replace(':count', list.length).replace(':page', activityPage).replace(':total', totalPages) + '</div>';
         }
 
-        $container.html(html);
+        $container.html(html).scrollTop(0);
 
         $('.js-act-page').on('click', function () {
             var p = parseInt($(this).data('page'), 10);
@@ -2065,9 +2042,11 @@ $(function () {
             url: '/admin/task-board/ajax-comments/' + taskId,
             headers: { 'X-CSRF-TOKEN': csrfToken },
             success: function (body) {
+                if (currentTaskId !== taskId) { return; }
                 var list = body.data || body;
-                if (!list || list.length === 0) {
-                    $('#panel-comments').html('<p class="text-muted" style="font-size:0.8125rem">尚無留言</p>');
+                $('#td-jump b, .td-discussion h6 b').text(list.length);
+                if (!list.length) {
+                    $('#panel-comments').html('<p class="text-muted td-caption">' + labels.empty + '</p>');
                     return;
                 }
                 var html = '';
