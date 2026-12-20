@@ -23,6 +23,23 @@ class TelegramBotService
     private $migratedChatId = null;
 
     private $client;
+
+    /**
+     * 上傳檔案專用的 client（逾時較長）
+     *
+     * ⚠⚠ **不要跟 `$client` 共用。** Guzzle 的 `timeout` 是「整個請求完成」
+     * 的上限 —— 走 `multipart` 的那三支（`sendDocument`／`sendPhoto`／
+     * `sendMediaGroup`）要**把整個檔案上傳完**才會開始收回應，
+     * 10 秒對 20MB 的文件根本不夠（2026-12-20 正式機的實際災情：
+     * `cURL error 28 … with 0 bytes received`）。
+     *
+     * ⚠ 反過來也一樣重要：**純文字那一條不能跟著放寬** —— `sendMessage`
+     * 走在 webhook 與排程裡，等到 120 秒會把 webhook 塞住。
+     *
+     * @var Client
+     */
+    private $uploadClient;
+
     private $apiBase;
     private $defaultToken;
 
@@ -30,7 +47,36 @@ class TelegramBotService
     {
         $this->defaultToken = config('telegram.bot_token');
         $this->apiBase = config('telegram.api_base');
-        $this->client = new Client(['timeout' => 10]);
+        $this->client = new Client(['timeout' => (int) config('telegram.timeout', 10)]);
+        $this->uploadClient = new Client(['timeout' => (int) config('telegram.upload_timeout', 120)]);
+    }
+
+    /**
+     * 把例外訊息裡的 bot token 遮掉再寫進 log
+     *
+     * ⚠⚠ **Guzzle 的例外訊息含完整請求網址，而我們的網址裡有 bot token。**
+     *
+     * 2026-12-20 需求方貼來查傳檔失敗的那段正式機 log 就長這樣：
+     *
+     * > cURL error 28 … for https://api.telegram.org/bot<完整 token>/sendDocument
+     *
+     * **拿到那串就等於拿到這隻 bot** —— 可以冒名發訊息給所有客戶群、
+     * 讀對話、甚至 `deleteWebhook` 把我們的系統斷線。而 log 會被貼進工單、
+     * 傳給同事、備份到別的機器。
+     *
+     * ⚠ 一定要在**這一層**遮。每個 catch 自己處理的話，15 處只要漏一處就白做，
+     * 而且新增的 API 又會漏。
+     *
+     * ⚠ 連**預設 token 以外**的也要遮：`switchBotToken()` 會換成各群組自己的
+     * token，只比對 `config('telegram.bot_token')` 會漏掉那些。
+     * 所以用 pattern 比對 `/bot<數字>:<字串>/` 這個形狀。
+     *
+     * @param \Throwable $e
+     * @return string
+     */
+    private function safeMessage(\Throwable $e)
+    {
+        return (string) preg_replace('#/bot\d+:[A-Za-z0-9_-]+#', '/bot<token>', $e->getMessage());
     }
 
     /**
@@ -154,7 +200,7 @@ class TelegramBotService
         } catch (\Exception $e) {
             Log::error('Telegram sendMessage 失敗', [
                 'chat_id' => $chatId,
-                'error'   => $e->getMessage(),
+                'error'   => $this->safeMessage($e),
             ]);
 
             $this->logMigration($chatId, $e);
@@ -274,7 +320,7 @@ class TelegramBotService
                 'chat_id'     => $chatId,
                 'message_id'  => $messageId,
                 'description' => $description,
-                'error'       => $e->getMessage(),
+                'error'       => $this->safeMessage($e),
             ]);
 
             return ['ok' => false, 'description' => $description];
@@ -325,7 +371,7 @@ class TelegramBotService
                 'chat_id'     => $chatId,
                 'count'       => count($messageIds),
                 'description' => $description,
-                'error'       => $e->getMessage(),
+                'error'       => $this->safeMessage($e),
             ]);
 
             return ['ok' => false, 'description' => $description];
@@ -379,7 +425,7 @@ class TelegramBotService
         } catch (\Exception $e) {
             Log::error('Telegram answerCallbackQuery 失敗', [
                 'callback_query_id' => $callbackQueryId,
-                'error'             => $e->getMessage(),
+                'error'             => $this->safeMessage($e),
             ]);
 
             return null;
@@ -410,7 +456,7 @@ class TelegramBotService
 
             return json_decode($response->getBody()->getContents(), true);
         } catch (\Exception $e) {
-            Log::error('Telegram setWebhook 失敗', ['error' => $e->getMessage()]);
+            Log::error('Telegram setWebhook 失敗', ['error' => $this->safeMessage($e)]);
 
             return null;
         }
@@ -471,7 +517,7 @@ class TelegramBotService
             Log::error('Telegram sendPhoto 失敗', [
                 'chat_id' => $chatId,
                 'photo'   => $photoUrl,
-                'error'   => $e->getMessage(),
+                'error'   => $this->safeMessage($e),
             ]);
 
             return null;
@@ -564,7 +610,8 @@ class TelegramBotService
             $multipart[] = ['name' => 'parse_mode', 'contents' => 'HTML'];
         }
 
-        $response = $this->client->post("{$this->getBaseUrl()}/{$method}", [
+        // ⚠ 走 uploadClient：圖片要整個上傳完才會收到回應，10 秒不夠
+        $response = $this->uploadClient->post("{$this->getBaseUrl()}/{$method}", [
             'multipart' => $multipart,
         ]);
 
@@ -612,7 +659,8 @@ class TelegramBotService
                 $files
             );
 
-            $response = $this->client->post("{$this->getBaseUrl()}/sendMediaGroup", [
+            // ⚠ 走 uploadClient：相簿是「多張圖一次傳」，比單張更需要時間
+            $response = $this->uploadClient->post("{$this->getBaseUrl()}/sendMediaGroup", [
                 'multipart' => $multipart,
             ]);
 
@@ -620,7 +668,7 @@ class TelegramBotService
         } catch (\Exception $e) {
             Log::error('Telegram sendMediaGroup 失敗', [
                 'chat_id' => $chatId,
-                'error'   => $e->getMessage(),
+                'error'   => $this->safeMessage($e),
             ]);
 
             return null;
@@ -654,16 +702,29 @@ class TelegramBotService
                 $multipart[] = ['name' => 'parse_mode', 'contents' => 'HTML'];
             }
 
-            $response = $this->client->post("{$this->getBaseUrl()}/sendDocument", [
+            /*
+             * ⚠⚠ 走 `uploadClient`（120 秒）而不是 `client`（10 秒）。
+             *
+             * 2026-12-20 正式機傳 PDF 全部失敗就是因為這裡用了 10 秒的那一個：
+             * `cURL error 28 … with 0 bytes received` —— 檔案還沒傳完就被切斷。
+             */
+            $response = $this->uploadClient->post("{$this->getBaseUrl()}/sendDocument", [
                 'multipart' => $multipart,
             ]);
 
             return json_decode($response->getBody()->getContents(), true);
         } catch (\Exception $e) {
+            /*
+             * ⚠ 把**檔案大小**也記下來。2026-12-20 那次查了好一陣子才確定是
+             * 「傳不完」而不是「Telegram 拒收」—— 當時 log 裡只有路徑，
+             * 得自己跑去機器上 `ls -l` 才知道多大。
+             */
             Log::error('Telegram sendDocument 失敗', [
                 'chat_id' => $chatId,
                 'file'    => $filePath,
-                'error'   => $e->getMessage(),
+                'size_kb' => file_exists($filePath) ? (int) round(filesize($filePath) / 1024) : null,
+                'timeout' => (int) config('telegram.upload_timeout', 120),
+                'error'   => $this->safeMessage($e),
             ]);
 
             return null;
@@ -697,7 +758,7 @@ class TelegramBotService
                 'chat_id'    => $chatId,
                 'message_id' => $messageId,
                 'emoji'      => $emoji,
-                'error'      => $e->getMessage(),
+                'error'      => $this->safeMessage($e),
             ]);
 
             return null;
@@ -731,7 +792,7 @@ class TelegramBotService
 
             return "https://api.telegram.org/file/bot{$this->defaultToken}/{$filePath}";
         } catch (\Exception $e) {
-            Log::error('Telegram getFile 失敗', ['file_id' => $fileId, 'error' => $e->getMessage()]);
+            Log::error('Telegram getFile 失敗', ['file_id' => $fileId, 'error' => $this->safeMessage($e)]);
 
             return null;
         }
@@ -798,7 +859,7 @@ class TelegramBotService
 
             return filled($username) ? (string) $username : null;
         } catch (\Exception $e) {
-            Log::error('Telegram getMe 失敗', ['error' => $e->getMessage()]);
+            Log::error('Telegram getMe 失敗', ['error' => $this->safeMessage($e)]);
 
             return null;
         }
@@ -819,7 +880,7 @@ class TelegramBotService
 
             return json_decode($response->getBody()->getContents(), true);
         } catch (\Exception $e) {
-            Log::error('Telegram getUpdates 失敗', ['error' => $e->getMessage()]);
+            Log::error('Telegram getUpdates 失敗', ['error' => $this->safeMessage($e)]);
 
             return null;
         }
@@ -837,7 +898,7 @@ class TelegramBotService
 
             return json_decode($response->getBody()->getContents(), true);
         } catch (\Exception $e) {
-            Log::error('Telegram getWebhookInfo 失敗', ['error' => $e->getMessage()]);
+            Log::error('Telegram getWebhookInfo 失敗', ['error' => $this->safeMessage($e)]);
 
             return null;
         }
@@ -855,7 +916,7 @@ class TelegramBotService
 
             return json_decode($response->getBody()->getContents(), true);
         } catch (\Exception $e) {
-            Log::error('Telegram deleteWebhook 失敗', ['error' => $e->getMessage()]);
+            Log::error('Telegram deleteWebhook 失敗', ['error' => $this->safeMessage($e)]);
 
             return null;
         }
