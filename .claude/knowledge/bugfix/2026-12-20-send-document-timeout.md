@@ -72,11 +72,16 @@ $this->uploadClient = new Client(['timeout' => config('telegram.upload_timeout')
 
 ## ⚠⚠ 查這個問題時發現的第二件事：**log 裡有完整的 bot token**
 
-需求方貼來的那段 log 自己就是證據：
+需求方貼來的那段 log 自己就是證據，長這樣（**token 這裡刻意不照抄**）：
 
 ```
-… for https://api.telegram.org/bot8727345486:AAE2SK49Kjl_fTX2GwmR4qqpcgFbfXjOakY/sendDocument
+… for https://api.telegram.org/bot<10 碼數字>:<35 碼英數>/sendDocument
 ```
+
+⚠⚠ **寫這類文件時不要把真 token 貼進來** —— 2026-12-21 需求方就是來要求
+拿掉的。知識庫是給人看的、會進版控、會被複製走，**它跟 log 是同一類載體**；
+在講「不要讓 token 流出去」的文件裡貼一份真的出去，等於自己再洩漏一次。
+要舉例就用形狀（如上）或假值。
 
 **Guzzle 的例外訊息含完整請求網址，而我們的網址裡有 bot token**，
 而 15 處 catch 全都 `$e->getMessage()` 原樣寫進 log。
