@@ -759,6 +759,10 @@ $(function () {
         var name = $(this).data('name');
         var url = '/storage/' + path;
 
+        if (previewKind(name) === 'image' && window.MobileImageViewer && window.MobileImageViewer.open(url, this, name)) {
+            return;
+        }
+
         $('#sf-preview-title').text(name);
         renderPreview(url, name);
         showBsModal('modal-sf-preview');

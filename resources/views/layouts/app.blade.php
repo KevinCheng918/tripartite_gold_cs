@@ -43,6 +43,8 @@
 
     <link rel="stylesheet" href="{{ asset('css/sidebar.css') }}?v={{ filemtime(public_path('css/sidebar.css')) }}">
 
+    <link rel="stylesheet" href="{{ asset('css/mobile-image-viewer.css') }}?v={{ filemtime(public_path('css/mobile-image-viewer.css')) }}">
+
     <style>
         body .app-container { opacity: 1 !important; visibility: visible !important; }
         .app-sidebar__inner { opacity: 0; transition: opacity 0.3s ease-in-out !important; }
@@ -703,6 +705,21 @@
         </div>
     </div>
 
+    <dialog id="mobile-image-viewer" aria-label="{{ trans('common.image_viewer.title') }}">
+        <div class="miv-bar">
+            <button type="button" data-miv-close autofocus>
+                <i class="fas fa-arrow-left" aria-hidden="true"></i>{{ trans('common.image_viewer.back') }}
+            </button>
+            <button type="button" data-miv-close>
+                <i class="fas fa-times" aria-hidden="true"></i>{{ trans('common.image_viewer.close') }}
+            </button>
+        </div>
+        <div class="miv-stage">
+            <img alt="">
+            <span role="status" hidden>{{ trans('common.image_viewer.failed') }}</span>
+        </div>
+    </dialog>
+
     {{-- ==================== Scripts ==================== --}}
     {{-- Architect UI 核心 --}}
     <script src="{{ asset('vendors/architect-ui/vendors/jquery/dist/jquery.min.js') }}"></script>
@@ -712,6 +729,8 @@
     <script src="{{ asset('vendors/architect-ui/js/app.js') }}"></script>
     <script src="{{ asset('vendors/architect-ui/js/scrollbar.js') }}"></script>
     <script src="{{ asset('vendors/architect-ui/js/bs5-modal-to-body.js') }}"></script>
+
+    <script src="{{ asset('js/mobile-image-viewer.js') }}?v={{ filemtime(public_path('js/mobile-image-viewer.js')) }}"></script>
 
     {{-- 全站共用行為（數字欄位停用滾輪改值等） --}}
     <script src="{{ asset('js/common.js') }}?v={{ filemtime(public_path('js/common.js')) }}"></script>

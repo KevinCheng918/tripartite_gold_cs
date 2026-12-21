@@ -1285,7 +1285,10 @@ $(function () {
 
         // 查看繳款證明
         $('.js-view-proof').off('click').on('click', function () {
-            $('#view-proof-img').attr('src', $(this).data('img'));
+            var url = $(this).data('img');
+            if (window.MobileImageViewer && window.MobileImageViewer.open(url, this)) { return; }
+
+            $('#view-proof-img').attr('src', url);
             showBsModal('modal-view-proof');
         });
 

@@ -8,6 +8,13 @@
  */
 
 return [
+    'image_viewer' => [
+        'title'  => 'Image preview',
+        'back'   => 'Back',
+        'close'  => 'Close',
+        'failed' => 'Unable to load image',
+    ],
+
     // Placeholder while data is still on its way
     'loading' => 'Loading…',
 

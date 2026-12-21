@@ -500,6 +500,8 @@
     document.addEventListener('click', function (e) {
         if (!e.target.classList.contains('tg-photo-preview')) return;
         var src = e.target.src;
+        if (window.MobileImageViewer && window.MobileImageViewer.open(src, e.target)) { return; }
+
         var overlay = document.createElement('div');
         overlay.className = 'tg-lightbox';
         overlay.innerHTML = '<img src="' + src + '">';

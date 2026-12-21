@@ -1238,6 +1238,8 @@ $(function () {
      * @param {Object} item {name, url}
      */
     function openImagePreview(item) {
+        if (window.MobileImageViewer && window.MobileImageViewer.open(item.url, document.activeElement, item.name)) { return; }
+
         $('#tpl-image-title').text(item.name);
         $('#tpl-image-full').attr('src', item.url).attr('alt', item.name);
 

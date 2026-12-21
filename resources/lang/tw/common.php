@@ -8,6 +8,13 @@
  */
 
 return [
+    'image_viewer' => [
+        'title'  => '圖片預覽',
+        'back'   => '返回',
+        'close'  => '關閉',
+        'failed' => '圖片無法載入',
+    ],
+
     // 資料還在路上時的佔位字
     'loading' => '載入中…',
 
