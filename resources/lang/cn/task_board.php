@@ -137,6 +137,8 @@ return [
         'checklist_update_failed' => '勾选更新失败',
         'file_required'      => '请选择档案',
         'file_too_large'     => '档案不可超过 :value MB',
+        // 一则留言可以附多个档，但限制是看总量（PHP 的 post_max_size）
+        'files_total_too_large' => '这一则留言的附件总共不可超过 :value MB，请分次传送',
         'file_type_blocked'  => '不支援此档案类型',
         'file_upload_failed' => '档案上传失败',
     ],

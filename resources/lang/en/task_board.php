@@ -137,6 +137,8 @@ return [
         'checklist_update_failed' => 'Failed to update checklist',
         'file_required'      => 'Please select a file',
         'file_too_large'     => 'File must not exceed :value MB',
+        // A comment may carry several files, but the cap is on the TOTAL (PHP post_max_size)
+        'files_total_too_large' => 'Attachments on one comment must not exceed :value MB in total. Please send them separately.',
         'file_type_blocked'  => 'This file type is not supported',
         'file_upload_failed' => 'File upload failed',
     ],

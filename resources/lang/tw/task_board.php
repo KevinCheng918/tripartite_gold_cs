@@ -188,6 +188,13 @@ return [
         'checklist_update_failed' => '勾選更新失敗',
         'file_required'      => '請選擇檔案',
         'file_too_large'     => '檔案不可超過 :value MB',
+
+        /*
+         * 一則留言可以附多個檔，但限制是看**總量**（PHP 的 post_max_size）。
+         * ⚠ 要講「這一則總共」，不要只說「檔案太大」—— 不然附了三個小檔被擋，
+         * 對方會以為是最後那個檔有問題，而不是總和超過。
+         */
+        'files_total_too_large' => '這一則留言的附件總共不可超過 :value MB，請分次傳送',
         'file_type_blocked'  => '不支援此檔案類型',
         'file_upload_failed' => '檔案上傳失敗',
     ],

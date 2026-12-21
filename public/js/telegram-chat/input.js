@@ -8,8 +8,19 @@
     // 後端 ajax-send-image 限制 max:5120（KB）
     var MAX_IMAGE_BYTES = 5120 * 1024;
 
-    // 後端 SendFileRequest::$maxKb 限制 51200（KB），即 Telegram Bot API 的上傳上限
-    var MAX_FILE_MB = 50;
+    /*
+     * 後端 SendFileRequest::$maxKb 限制 20480（KB）。
+     *
+     * ⚠⚠ **這個數字的真正上限是 PHP 不是 Telegram**（2026-12-21 查出來的）：
+     * Telegram Bot API 允許到 50MB，以前這裡也寫 50 —— 但檔案要先上傳到
+     * 我們的伺服器，而 PHP 的 `upload_max_filesize` 擋在更前面。
+     * 需求方裁示統一拉到 20MB（與文件區、任務卡留言附件一致）。
+     *
+     * ⚠ 改這裡時要同步三個地方，不然會出現「前端放行、後端擋掉」：
+     *   `SendFileRequest::$maxKb`、`php.ini` 的 upload_max_filesize、
+     *   以及 nginx 的 client_max_body_size。
+     */
+    var MAX_FILE_MB = 20;
     var MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 
     // 輸入框與功能鈕共用同一個字級

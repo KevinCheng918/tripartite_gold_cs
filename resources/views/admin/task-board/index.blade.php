@@ -2149,10 +2149,44 @@ $(function () {
 
     var commentImageFiles = [];
 
+    /*
+     * 留言附件的大小上限（需求方 2026-12-21 拉到 20MB）。
+     *
+     * ⚠⚠ **單檔與總量都要擋，而且總量這關非擋不可。**
+     * 留言可以一次附多個檔，但 PHP 的 `post_max_size`（24M）是看**整個請求**；
+     * 一旦超過，PHP 會把整個 POST body 丟掉 —— CSRF token 也在裡面，
+     * 所以畫面會跳「頁面過期」，完全看不出是檔案太大（這是 2026-12-21 查出來的）。
+     * ⇒ 與其讓請求送出去換一個看不懂的錯，不如在這裡就講清楚。
+     *
+     * ⚠ 數字直接從後端那條規則推導，不要在這裡另外寫一個 ——
+     * 前後端各寫一份遲早會漂移成「前端放行、後端擋掉」。
+     * PHP 的 `upload_max_filesize` 與 nginx 的 `client_max_body_size`
+     * 則要人工對齊（它們不在 PHP 程式裡）。
+     */
+    var COMMENT_FILE_MB = {{ \App\Http\Requests\TaskBoard\StoreCommentRequest::$attachmentMaxKb / 1024 }};
+    var COMMENT_FILE_BYTES = COMMENT_FILE_MB * 1024 * 1024;
+
     $(document).on('change', '#panel-comment-images', function () {
+        var total = commentImageFiles.reduce(function (sum, f) { return sum + f.size; }, 0);
+
         for (var i = 0; i < this.files.length; i++) {
-            commentImageFiles.push(this.files[i]);
+            var file = this.files[i];
+
+            if (file.size > COMMENT_FILE_BYTES) {
+                showMsg(@json(trans('task_board.msg.file_too_large', ['value' => \App\Http\Requests\TaskBoard\StoreCommentRequest::$attachmentMaxKb / 1024])));
+                continue;
+            }
+
+            // 總量：已經挑好的 ＋ 這次要加的
+            if (total + file.size > COMMENT_FILE_BYTES) {
+                showMsg(@json(trans('task_board.msg.files_total_too_large', ['value' => \App\Http\Requests\TaskBoard\StoreCommentRequest::$attachmentMaxKb / 1024])));
+                continue;
+            }
+
+            total += file.size;
+            commentImageFiles.push(file);
         }
+
         this.value = '';
         renderCommentImagePreviews();
     });
