@@ -371,9 +371,9 @@
     </template>
 
     {{-- 側邊面板 --}}
-    <div id="task-side-panel" data-labels="{{ json_encode(trans('task_board.detail')) }}" style="display:none;position:fixed;top:60px;right:0;max-width:90%;height:calc(100vh - 60px);z-index:1050;overflow-y:auto;box-shadow:-4px 0 20px rgba(0,0,0,0.15);transition:transform 0.3s ease;transform:translateX(100%)">
-        <div id="side-panel-resize" style="position:absolute;left:0;top:0;width:5px;height:100%;cursor:col-resize;z-index:2"></div>
-        <div style="min-height:100%;padding:1.5rem" id="side-panel-inner">
+    <div id="task-side-panel" data-labels="{{ json_encode(trans('task_board.detail')) }}">
+        <div id="side-panel-resize"></div>
+        <div id="side-panel-inner">
             <div class="td-bar">
                 <div id="side-panel-project-badge"></div>
                 <div class="d-flex gap-3 align-items-center" id="side-panel-actions"></div>

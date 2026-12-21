@@ -98,12 +98,15 @@
 /* header 背景長到螢幕最頂端，但文字內容推到瀏海下方，不然標題會被瀏海壓住。
    需搭配 viewport meta 的 viewport-fit=cover，否則 env() 一律是 0。
    桌機與沒有瀏海的裝置 env() 就是 0，等同沒有這段。 */
+.fixed-header {
+    --app-header-height: calc(60px + env(safe-area-inset-top, 0px));
+}
 .fixed-header .app-header {
-    height: calc(60px + env(safe-area-inset-top, 0px));
+    height: var(--app-header-height);
     padding-top: env(safe-area-inset-top, 0px);
 }
 .fixed-header .app-main {
-    padding-top: calc(60px + env(safe-area-inset-top, 0px));
+    padding-top: var(--app-header-height);
 }
 
 /* ---- 聊天 RWD（手機版） ---- */
