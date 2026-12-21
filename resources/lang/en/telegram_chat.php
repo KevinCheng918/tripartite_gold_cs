@@ -258,6 +258,11 @@ return [
         'qr_load_failed'   => 'Failed to load quick replies',
         'image_send_failed' => 'Failed to send image',
         'file_required'     => 'Please select a file',
+
+        // Forwarding an existing file from the shared-file area (lang added 2026-12-21)
+        'document_not_found'   => 'That file is no longer in the shared-file area. Please pick another one.',
+        'document_sent'        => 'File sent',
+        'document_send_failed' => 'The file was not sent this time. Please try again in a moment.',
         'file_too_large'    => 'File must not exceed :value MB',
         'file_type_blocked' => 'This file type is not supported',
         'file_send_failed'  => 'Failed to send file',

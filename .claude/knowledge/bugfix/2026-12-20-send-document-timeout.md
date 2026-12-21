@@ -200,8 +200,33 @@ sendDocument() → null（寫 log）
 | 群發公告附件（`TelegramBroadcastService`）| `$allOk = false; continue;` |
 
 ⚠ 但訊息很籠統（「傳送失敗」），看不出是逾時 —— 而且 Controller 那句是
-**寫死的中文**（PROMPTS 要求走語系）。沒有一起改：那是另一件事，
-而且這次的重點是讓它**不要失敗**。
+**寫死的中文**（PROMPTS 要求走語系）。
+
+### ✅ 這條在 v4.61 補掉了（按 PROMPTS 稽核時處理）
+
+`ajaxSendDocument()` 本來是整個 Controller 裡的**脫隊者** —— 同一支
+Controller 已經用了 8 個 FormRequest、`telegram_chat.php` 語系檔也早就在，
+只有它用行內 `$request->validate()` 加寫死中文。
+⚠ 所以這不是「本專案慣例如此」，是這一支沒跟上。
+
+| 違反 | 改成 |
+|---|---|
+| 行內 `validate()` | `SendDocumentRequest`（照 `SendFileRequest` 的樣式）|
+| 寫死中文 ×3 | `trans('telegram_chat.msg.document_*')`，tw→cn→en 三語同步 |
+| `$params['caption'] ?? null` | `Arr::get($params, 'caption')` |
+
+⚠ **訊息改成「請稍候再試一次」而不是「傳送失敗」** —— 現在上限拉到 2 分鐘，
+講「失敗」會讓客服在**還在傳的時候**一直重按。
+
+✅ 順手補 `exists:` 兩條（原本只有 `integer`）：檔案若已被人從文件區刪掉，
+現在立刻擋下並說清楚，不用等到逾時。
+✅ 確認過 `shared_file` **沒有**軟刪除，所以 `exists` 不會放行已刪的檔案。
+✅ 確認過前端是直接顯示 `xhr.responseJSON.message`，**沒有比對中文字面值**，
+改成 `trans()` 不會壞。
+
+⚠ **同一支 Controller 的 `ajaxDeleteConversation()` 還有兩句寫死中文**
+（`'刪除失敗'`、`"已刪除 {$count} 筆對話紀錄"`）。**沒有一起改** ——
+那是刪除對話那個功能，不在這次傳檔的範圍內。
 
 ## ⚠ 這次沒做的（需求方 2026-12-20 的裁示）
 

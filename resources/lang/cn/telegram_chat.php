@@ -252,6 +252,11 @@ return [
         'qr_load_failed'   => '快速回复选单载入失败',
         'image_send_failed' => '图片传送失败',
         'file_required'     => '请选择档案',
+
+        // 从文件区挑既有档案转传（2026-12-21 补语系，原本是写死中文）
+        'document_not_found'   => '这个档案已经不在文件区了，请重新选择',
+        'document_sent'        => '档案已送出',
+        'document_send_failed' => '档案这次没有送出去，请稍候再试一次',
         'file_too_large'    => '档案不可超过 :value MB',
         'file_type_blocked' => '不支援此档案类型',
         'file_send_failed'  => '档案传送失败',

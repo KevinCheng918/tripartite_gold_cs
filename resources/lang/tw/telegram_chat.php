@@ -266,6 +266,17 @@ return [
         'qr_load_failed'   => '快速回覆選單載入失敗',
         'image_send_failed' => '圖片傳送失敗',
         'file_required'     => '請選擇檔案',
+
+        /*
+         * 從文件區挑既有檔案轉傳（2026-12-21 補語系，原本是寫死中文）。
+         *
+         * ⚠ 大檔案可能要等到 2 分鐘才會有結果（見 config/telegram.php 的
+         * upload_timeout），所以失敗訊息要請對方「稍候再試」而不是直接說失敗，
+         * 不然客服會在還沒傳完的時候一直重按。
+         */
+        'document_not_found'   => '這個檔案已經不在文件區了，請重新選擇',
+        'document_sent'        => '檔案已送出',
+        'document_send_failed' => '檔案這次沒有送出去，請稍候再試一次',
         'file_too_large'    => '檔案不可超過 :value MB',
         'file_type_blocked' => '不支援此檔案類型',
         'file_send_failed'  => '檔案傳送失敗',

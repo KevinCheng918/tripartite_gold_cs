@@ -8,6 +8,7 @@ use App\Http\Requests\TelegramChat\EditSentRequest;
 use App\Http\Requests\TelegramChat\MentionCandidateRequest;
 use App\Http\Requests\TelegramChat\MessageListRequest;
 use App\Http\Requests\TelegramChat\ReplyRequest;
+use App\Http\Requests\TelegramChat\SendDocumentRequest;
 use App\Http\Requests\TelegramChat\SendFileRequest;
 use App\Http\Requests\TelegramChat\SendQuickReplyRequest;
 use App\Http\Requests\TelegramChat\ToggleAutoReplyRequest;
@@ -696,31 +697,27 @@ class TelegramChatController extends Controller
      * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function ajaxSendDocument(Request $request)
+    public function ajaxSendDocument(SendDocumentRequest $request)
     {
-        $params = $request->validate([
-            'group_id' => 'required|integer',
-            'file_id'  => 'required|integer',
-            'caption'  => 'nullable|string|max:1024',
-        ]);
+        $params = $request->validated();
 
         try {
             $result = $this->chatService->sendDocumentFromSharedFile(
-                (int) $params['group_id'],
-                (int) $params['file_id'],
-                $params['caption'] ?? null,
+                (int) Arr::get($params, 'group_id'),
+                (int) Arr::get($params, 'file_id'),
+                Arr::get($params, 'caption'),
                 Auth::id()
             );
 
             if (!$result) {
-                return response()->json(['message' => '傳送失敗'], 500);
+                return response()->json(['message' => trans('telegram_chat.msg.document_send_failed')], 500);
             }
 
-            return response()->json(['message' => '檔案已傳送']);
+            return response()->json(['message' => trans('telegram_chat.msg.document_sent')]);
         } catch (\Exception $e) {
             Log::error('Telegram 傳送文件失敗', ['error' => $e->getMessage()]);
 
-            return response()->json(['message' => '傳送失敗'], 500);
+            return response()->json(['message' => trans('telegram_chat.msg.document_send_failed')], 500);
         }
     }
 }
