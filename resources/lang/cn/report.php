@@ -44,10 +44,22 @@ return [
     'sc_unit_hour'       => ':value 小时',
     'sc_empty'           => '这段期间没有请假或班别异动',
 
+    // 请假与异动的重点带。⚠ 前三项只算已核准、「待审核」三种异动全算，标签要写明
+    'sc_kpi_leave'   => '请假（已核准）',
+    'sc_kpi_cover'   => '代班（已核准）',
+    'sc_kpi_swap'    => '换班（已核准）',
+    'sc_kpi_pending' => '待审核',
+
     // 期间：自己选起讫，底下一排快捷钮（今日／昨日／本周／上周／本月／上月）
     'date_from' => '开始日期',
     'date_to'   => '结束日期',
     'search'    => '查询',
+
+    // 筛选列右端那一句（2026-12-22 改版）：它是筛选器的回馈，不是表格的标题
+    'range_label' => '目前显示',
+
+    // 重点带（2026-12-22 改版）。⚠ 数字一律由后端算，前端不要拿列表自己加总
+    'kpi_people' => '统计人数',
 
     // 打卡报表
     'att_user'      => '同事',
@@ -64,14 +76,24 @@ return [
     'leave_unclassified' => '未分类',
     'att_overtime'  => '加班',
     'att_detail_hint' => '点一行可以看那位同事的出勤明细。',
+    // 表格那一块面板的标题（2026-12-22 改版：每一张表各自是一块面板）
+    'att_table_title' => '依同事',
 
-    // 超时提醒统计
-    'remind_summary'   => '共 :tickets 题被提醒、累计 :times 次，其中 :escalated 题催超过 :escalate_at 次',
+    /*
+     * 超时提醒统计
+     *
+     * ⚠ 原本那句文字摘要（`remind_summary`）与「还有 N 题仍未处理」／
+     * 「都已经处理完了」两句，2026-12-22 改版由重点带取代，三个 key 一起移除
+     */
 
-    // 还没人处理的那几题：摘要后面接一句，列上另外标红
+    // 还没人处理的那几题，列上标红用
     'remind_pending_badge'   => '仍未处理',
-    'remind_pending_summary' => '还有 :n 题仍未处理',
-    'remind_pending_none'    => '被提醒过的都已经处理完了',
+    // 超时提醒的重点带。⚠ 「仍未处理」> 0 才转红，0 的时候保持灰色
+    'remind_kpi_tickets'   => '被提醒题数',
+    'remind_kpi_times'     => '累计催次',
+    'remind_kpi_escalated' => '催超过 :n 次',
+    'remind_kpi_pending'   => '仍未处理',
+
     'remind_by_ticket' => '依题目',
     'remind_by_user'   => '依人员',
     'remind_question'  => '问题',
@@ -100,6 +122,8 @@ return [
     'unit_hour'  => ':n 小时',
     'unit_day'   => ':n 天',
     'unit_times' => ':n 次',
+    // 代班／换班的重点带用「件」—— 一次异动是一件事，不是一个人次
+    'unit_case'  => ':n 件',
 
     'msg' => [
         'load_failed'     => '加载失败，请稍后再试',

@@ -184,6 +184,53 @@ class AttendanceReportService
     }
 
     /**
+     * 報表頁最上面那條「重點帶」的整期合計（需求方 2026-12-22）
+     *
+     * ⚠⚠ **一定要由後端算**（`public/js/report.js` 開頭那條既有規則）。
+     * 前端拿 `rows` 自己加總的話，同一份報表就會有兩套答案 ——
+     * 而這裡的數字跟主管在 Telegram 收到的那份是同一組。
+     *
+     * ⚠ 吃的是 `forPage()` 的產出而不是再 `collect()` 一次：
+     * `collect()` 會重跑整段期間的查詢，為了一排合計多打一次 DB 不划算，
+     * 而且兩次查詢之間若有人補了打卡，表格與合計就會對不起來。
+     *
+     * ⚠ `leave_days` 是浮點數（半天假 0.5），加總後要 `round` ——
+     * 不然 0.1 + 0.2 那種誤差會讓重點帶出現「3.0000000000000004 天」。
+     *
+     * @param array[] $rows forPage() 的產出
+     * @return array{people: int, late_count: int, late_minutes: int, early_count: int, early_minutes: int, absent_count: int, amend_count: int, leave_days: float, overtime_minutes: int}
+     */
+    public function totalsOf(array $rows)
+    {
+        $totals = [
+            'people'       => count($rows),
+            'late_count'   => 0,
+            'late_minutes' => 0,
+            'early_count'  => 0,
+            'early_minutes' => 0,
+            'absent_count' => 0,
+            'amend_count'  => 0,
+            'leave_days'   => 0.0,
+            'overtime_minutes' => 0,
+        ];
+
+        foreach ($rows as $row) {
+            $totals['late_count'] += (int) Arr::get($row, 'late_count');
+            $totals['late_minutes'] += (int) Arr::get($row, 'late_minutes');
+            $totals['early_count'] += (int) Arr::get($row, 'early_count');
+            $totals['early_minutes'] += (int) Arr::get($row, 'early_minutes');
+            $totals['absent_count'] += (int) Arr::get($row, 'absent_count');
+            $totals['amend_count'] += (int) Arr::get($row, 'amend_count');
+            $totals['leave_days'] += (float) Arr::get($row, 'leave_days');
+            $totals['overtime_minutes'] += (int) Arr::get($row, 'overtime_minutes');
+        }
+
+        $totals['leave_days'] = round($totals['leave_days'], 1);
+
+        return $totals;
+    }
+
+    /**
      * 把依假別的分鐘數換成小時
      *
      * ⚠ **時數為 0 的假別不要列出來**：改版前的舊假單 `minutes` 是 0，

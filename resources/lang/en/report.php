@@ -45,10 +45,22 @@ return [
     'sc_unit_hour'       => ':value h',
     'sc_empty'           => 'No leave or shift changes in this period',
 
+    // Highlights strip. ⚠ The first three count approved only; "Pending" counts all three change types
+    'sc_kpi_leave'   => 'Leave (approved)',
+    'sc_kpi_cover'   => 'Covers (approved)',
+    'sc_kpi_swap'    => 'Swaps (approved)',
+    'sc_kpi_pending' => 'Pending review',
+
     // Period: pick your own range, with shortcut buttons underneath
     'date_from' => 'From',
     'date_to'   => 'To',
     'search'    => 'Search',
+
+    // Sits at the right end of the filter bar (2026-12-22) — it describes the filter, not the table
+    'range_label' => 'Showing',
+
+    // Highlights strip (2026-12-22). ⚠ Totals come from the backend; never sum the rows in JS
+    'kpi_people' => 'People',
 
     // Attendance report
     'att_user'      => 'Staff',
@@ -65,14 +77,24 @@ return [
     'leave_unclassified' => 'Unclassified',
     'att_overtime'  => 'Overtime',
     'att_detail_hint' => 'Click a row to see that person\'s attendance detail.',
+    // Title of the panel the table sits in (2026-12-22: every table is its own panel now)
+    'att_table_title' => 'By person',
 
-    // Overdue reminder summary
-    'remind_summary'   => ':tickets tickets reminded, :times reminders in total; :escalated of them were chased more than :escalate_at times',
+    /*
+     * Overdue reminders
+     *
+     * ⚠ The prose summary (`remind_summary`) and its two trailing sentences were
+     * replaced by the highlights strip on 2026-12-22; all three keys were removed.
+     */
 
-    // The ones nobody has dealt with: appended to the summary, flagged on the row too
+    // The ones nobody has dealt with — flags the row
     'remind_pending_badge'   => 'Still open',
-    'remind_pending_summary' => ':n still unhandled',
-    'remind_pending_none'    => 'Everything that was chased has been dealt with',
+    // Highlights strip. ⚠ "Still open" turns red only when > 0; grey at zero
+    'remind_kpi_tickets'   => 'Tickets reminded',
+    'remind_kpi_times'     => 'Reminders sent',
+    'remind_kpi_escalated' => 'Chased > :n times',
+    'remind_kpi_pending'   => 'Still open',
+
     'remind_by_ticket' => 'By ticket',
     'remind_by_user'   => 'By person',
     'remind_question'  => 'Question',
@@ -101,6 +123,8 @@ return [
     'unit_hour'  => ':n h',
     'unit_day'   => ':n d',
     'unit_times' => ':n',
+    // Covers / swaps are counted as cases, not head-counts
+    'unit_case'  => ':n',
 
     'msg' => [
         'load_failed'     => 'Failed to load, please try again',

@@ -77,6 +77,7 @@ class ShiftChangeReportService
      * @param array $range start / end（都是 Y-m-d）
      * @return array{
      *     range: array{start: string, end: string},
+     *     totals: array{people: int, leave_days: float, leave_hours: float, cover_count: int, swap_count: int, pending: int},
      *     summary: array<array{user_id: int, name: string, leave_days: float, leave_hours: float, cover_requested: int, cover_served: int, swap_started: int, swap_received: int}>,
      *     leaves: array<array{id: int, start_date: string, end_date: string, user: string, type: string, is_full_day: bool, minutes: int, status: int, reviewer: string|null}>,
      *     covers: array<array{id: int, date: string|null, requester: string, cover_user: string, status: int}>,
@@ -92,13 +93,98 @@ class ShiftChangeReportService
         $covers = $this->coverRepository->getAllByDateRange($start, $end);
         $swaps = $this->assignmentRepository->getSwapsByDateRange($start, $end);
 
+        $summary = $this->summarise($leaves, $covers, $swaps, $start, $end);
+        $leaveRows = $this->leaveRows($leaves);
+        $coverRows = $this->coverRows($covers);
+        $swapRows = $this->swapRows($swaps);
+
         return [
             'range'   => ['start' => $start, 'end' => $end],
-            'summary' => $this->summarise($leaves, $covers, $swaps, $start, $end),
-            'leaves'  => $this->leaveRows($leaves),
-            'covers'  => $this->coverRows($covers),
-            'swaps'   => $this->swapRows($swaps),
+            // 畫面最上面那條重點帶（需求方 2026-12-22）
+            'totals'  => $this->totals($summary, $leaveRows, $coverRows, $swapRows),
+            'summary' => $summary,
+            'leaves'  => $leaveRows,
+            'covers'  => $coverRows,
+            'swaps'   => $swapRows,
         ];
+    }
+
+    /**
+     * 重點帶的整期合計（需求方 2026-12-22）
+     *
+     * ⚠⚠ **這一排裡面混了兩種口徑，標籤一定要講清楚是哪一種**
+     * —— 跟彙總／明細那兩張表是同一個坑（見本檔開頭的裁示表）：
+     *
+     * | 指標 | 口徑 | 跟誰對得起來 |
+     * |---|---|---|
+     * | 請假天數／時數 | **只算已核准** | 彙總表 |
+     * | 代班／換班件數 | **只算已核准** | 彙總表（兩欄相加的一半，一件算一次）|
+     * | 待審核 | **三種異動全算** | 明細表 |
+     *
+     * 所以語系的標籤寫成「已核准代班」「待審核」，不是光寫「代班」「待辦」。
+     *
+     * ⚠ 件數吃的是明細列（一件一列），不是彙總的 `cover_requested + cover_served`
+     * —— 後者一件會被算兩次（請的人一次、代的人一次），那是**刻意**的
+     * （不然幫人代班的那個人整列都是 0），但當成「發生幾件」用就錯了。
+     *
+     * ⚠ `leave_days` 是浮點數（半天假 0.5），加總後要 `round`，
+     * 否則重點帶會出現「3.0000000000000004 天」。
+     *
+     * @param array[] $summary   每人一列的彙總（只含已核准）
+     * @param array[] $leaveRows 請假明細（全部狀態）
+     * @param array[] $coverRows 代班明細（全部狀態）
+     * @param array[] $swapRows  換班明細（全部狀態）
+     * @return array{people: int, leave_days: float, leave_hours: float, cover_count: int, swap_count: int, pending: int}
+     */
+    private function totals(array $summary, array $leaveRows, array $coverRows, array $swapRows)
+    {
+        $leaveDays = 0.0;
+        $leaveHours = 0.0;
+
+        foreach ($summary as $row) {
+            $leaveDays += (float) Arr::get($row, 'leave_days');
+            $leaveHours += (float) Arr::get($row, 'leave_hours');
+        }
+
+        $details = array_merge($leaveRows, $coverRows, $swapRows);
+        $pending = 0;
+
+        foreach ($details as $row) {
+            if ((int) Arr::get($row, 'status') === LeaveRequest::STATUS_PENDING) {
+                $pending++;
+            }
+        }
+
+        return [
+            'people'      => count($summary),
+            'leave_days'  => round($leaveDays, 1),
+            'leave_hours' => round($leaveHours, 1),
+            'cover_count' => $this->countApproved($coverRows),
+            'swap_count'  => $this->countApproved($swapRows),
+            'pending'     => $pending,
+        ];
+    }
+
+    /**
+     * 明細列裡已核准的有幾件
+     *
+     * ⚠ 三種異動**共用同一組狀態碼**（代班的兩道狀態已經由 `coverStatus()`
+     * 合成一個），所以這裡一支就夠，不必為代班另寫一份。
+     *
+     * @param array[] $rows
+     * @return int
+     */
+    private function countApproved(array $rows)
+    {
+        $count = 0;
+
+        foreach ($rows as $row) {
+            if ((int) Arr::get($row, 'status') === LeaveRequest::STATUS_APPROVED) {
+                $count++;
+            }
+        }
+
+        return $count;
     }
 
     /**

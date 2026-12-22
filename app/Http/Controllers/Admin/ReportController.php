@@ -103,10 +103,18 @@ class ReportController extends Controller
 
         try {
             $range = $this->rangeOf($params);
+            $rows = $this->attendanceReport->forPage($range);
 
+            /*
+             * `totals` 是畫面最上面那條重點帶（需求方 2026-12-22）。
+             *
+             * ⚠ 合計由 Service 算、吃的是同一份 `$rows` —— 前端自己加總的話
+             * 同一份報表會有兩套答案，而這裡的數字跟 Telegram 那份是同一組。
+             */
             return response()->json([
-                'range' => $range,
-                'rows'  => $this->attendanceReport->forPage($range),
+                'range'  => $range,
+                'rows'   => $rows,
+                'totals' => $this->attendanceReport->totalsOf($rows),
             ]);
         } catch (\Exception $e) {
             Log::error('打卡報表載入失敗', ['error' => $e->getMessage(), 'user_id' => Auth::id()]);

@@ -1,0 +1,550 @@
+/* 團隊統計（團隊管理 → 團隊統計）
+   ------------------------------------------------------------------
+   2026-12-22 版面重整。需求方：「三個 tab 版面樣式都不好看，而且資訊
+   有點雜亂，反而不好看到重點」，**前提是不更改主題配色**。
+
+   ⚠⚠ **色票一個都沒有新增。** 底下那組 token 是從
+   `public/css/attendance.css`（打卡出勤那一頁）原封不動搬過來的 ——
+   這一頁改的是版面、層級與間距，不是顏色。要調色請去改那一頁，
+   兩邊一起改，不要只動這裡。
+
+   ⚠ 整份檔案都 scope 在 `#report-app` 之內。`.data-table` 是**全站 14 個
+   後台頁面共用**的（見 .claude/knowledge/features/admin-table-layout.md），
+   在這裡覆寫它的外觀時一定要帶 `#report-app` 前綴，不然會波及其他頁。 */
+
+#report-app {
+    --paper: #fff;
+    --ink: #292822;
+    --dim: #706d65;
+    --edge: #eae7e1;
+    --sand: #f7f6f2;
+    --tint: #fff4d8;
+    --gold: #946009;
+    --line: #d0a047;
+    --red: #a13f39;
+    --rose: #fff0ec;
+    color: var(--ink);
+    font-size: 14px;
+    /* 報表整頁都是數字，等寬數字讓同一欄的位數對得起來
+       （`.col-num` 置中之後尤其重要，見 admin-table-layout.md）*/
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+[data-theme="dark"] #report-app {
+    --paper: #202124;
+    --ink: #f2efe9;
+    --dim: #b9b5ab;
+    --edge: #38393d;
+    --sand: #292a2e;
+    --tint: #403421;
+    --gold: #f6ce80;
+    --line: #e7b652;
+    --red: #ffada5;
+    --rose: #442927;
+}
+
+/* ==================================================================
+   分頁列
+   ==================================================================
+
+   ⚠⚠ **HTML 結構一個字都不要改**（仍然是 `ul.nav.nav-tabs > li.nav-item
+   > a.nav-link`）。Bootstrap 5 的 Tab 在 `show()` 裡用
+   `closest('.nav, .list-group')` 找容器，再從裡面挑出前一個 `.active`
+   把它關掉 —— **容器少了 `.nav` 就找不到前一個分頁，結果是兩個分頁同時
+   active**。這跟 blade 裡 `$activeTab` 那段註解講的是同一個症狀
+   （分頁列畫得出來、底下兩塊內容疊在一起），只是成因在 JS 這邊。
+
+   所以這裡純粹只換外觀，做成跟「打卡出勤」一樣的膠囊 tabs。 */
+
+#report-app .rp-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    width: fit-content;
+    max-width: 100%;
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    border-bottom: 1px solid var(--edge);
+    border-radius: 16px;
+    padding: 4px;
+    gap: 4px;
+    margin: 0 0 16px;
+    list-style: none;
+    /* 手機上分頁放不下時橫向捲，不換行也不縮字 */
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+#report-app .rp-tabs::-webkit-scrollbar { display: none; }
+
+#report-app .rp-tabs > li { flex: 0 0 auto; }
+
+#report-app .rp-tabs .nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    padding: 10px 20px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--dim);
+    font-weight: 600;
+    transition: background-color .15s, color .15s;
+}
+
+#report-app .rp-tabs .nav-link i { font-size: 13px; }
+
+#report-app .rp-tabs .nav-link:hover {
+    color: var(--gold);
+    background-color: var(--sand);
+}
+
+/* 選中：淡金底 ＋ 金字 ＋ 一圈內描邊。
+   ⚠ `box-shadow` 而不是 `border` —— border 會讓選中的那顆比旁邊高 2px，
+   整排分頁跟著抖一下。 */
+#report-app .rp-tabs .nav-link.active {
+    color: var(--gold);
+    background: var(--tint);
+    box-shadow: inset 0 0 0 1px #ca942c45;
+}
+
+#report-app .rp-tabs .nav-link:focus-visible {
+    outline: 2px solid var(--line);
+    outline-offset: 2px;
+}
+
+/* ==================================================================
+   篩選列
+   ==================================================================
+
+   原本日期、查詢鈕、六顆快捷鈕三組東西平鋪在卡片頂端，跟底下的表格在
+   同一個平面。收進一塊有邊界的工具列之後，「這是篩選器」才讀得出來。 */
+
+#report-app .rp-bar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 12px 16px;
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    padding: 14px 18px;
+    margin-bottom: 14px;
+}
+
+#report-app .rp-bar__fields {
+    grid-column: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+#report-app .rp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+}
+
+#report-app .rp-field > span {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    color: var(--dim);
+}
+
+#report-app .rp-field input {
+    width: 170px;
+    max-width: 100%;
+    padding: 7px 10px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+#report-app .rp-field input:focus {
+    outline: 2px solid var(--line);
+    outline-offset: 1px;
+    border-color: var(--line);
+}
+
+/* 查詢鈕：金色留著（這一區唯一的主要動作），但**不再 `w-100`**。
+   原本掛在 `col-md-3` 上滿版拉開，是整頁最亮的東西 —— 它只是工具。 */
+#report-app .rp-search {
+    padding: 7px 22px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+/* 日期快捷鈕。
+   ⚠⚠ **刻意不用 `btn btn-outline-secondary`。** 深色模式下
+   `custom.css` 有一條 `[data-theme="dark"] .btn-outline-secondary
+   { background: transparent !important }` —— `!important` 贏過特異性，
+   連 `#report-app` 的 id 都蓋不過去，於是 chip 在深色下會變成透明的方框
+   （見 .claude/knowledge/features/feedback-ui-style.md）。
+   用自己的 class 就完全不會碰到那條規則。 */
+#report-app .rp-bar__quick {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#report-app .rp-chip {
+    padding: 5px 14px;
+    border: 1px solid var(--edge);
+    border-radius: 999px;
+    background: var(--sand);
+    color: var(--dim);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    cursor: pointer;
+    transition: background-color .15s, color .15s, border-color .15s;
+}
+
+#report-app .rp-chip:hover {
+    background: var(--tint);
+    border-color: var(--line);
+    color: var(--gold);
+}
+
+#report-app .rp-chip:focus-visible {
+    outline: 2px solid var(--line);
+    outline-offset: 2px;
+}
+
+/* 目前顯示的期間。
+   原本是一個獨立的金色 h5 浮在篩選器與表格中間 —— 既不是標題也不是資料。
+   移進篩選列右端、壓成灰色小字之後，它明確是**篩選器的回饋**。 */
+#report-app .rp-bar__range {
+    grid-column: 2;
+    justify-self: end;
+    margin: 0;
+    text-align: right;
+    font-size: 12.5px;
+    color: var(--dim);
+}
+
+#report-app .rp-bar__range b {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+/* 載入失敗時 JS 會把期間清成空字串。整行留著會變成一個沒有值的「目前顯示」，
+   看起來像壞掉 —— 沒有值就整行收起來。 */
+#report-app .rp-bar__range:has(b:empty) { visibility: hidden; }
+
+/* ==================================================================
+   重點帶
+   ==================================================================
+
+   需求方 2026-12-22：「資訊有點雜亂，反而不好看到重點」。
+   每個分頁最上面一排整期合計，版面比照「打卡出勤 → 我的出勤」那條指標帶。
+
+   ⚠⚠ **數字一律由後端算**（Service 的 `totals`），這裡只負責畫。
+   前端拿列表自己加總的話，同一份報表會有兩套答案。 */
+
+#report-app .rp-metrics {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    background: var(--tint);
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+    padding: 14px 0;
+    margin-bottom: 14px;
+}
+
+/* 還沒查到資料（剛進頁、或載入失敗被清空）時整條收起來 ——
+   不然畫面上會先出現一條空的奶油色橫槓，看起來像沒載完 */
+#report-app .rp-metrics:empty { display: none; }
+
+#report-app .rp-metric {
+    padding-inline: clamp(14px, 1.6vw, 24px);
+    min-width: 0;
+}
+
+/* 分隔線用 `border-left` 而不是 gap ＋ 背景切片：指標數量是三到六個不等，
+   切片要為每一種數量各算一次寬度。 */
+#report-app .rp-metric + .rp-metric { border-left: 1px solid var(--edge); }
+
+#report-app .rp-metric__label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#report-app .rp-metric__label i { color: var(--gold); font-size: 12px; }
+
+#report-app .rp-metric__value {
+    display: block;
+    margin-top: 4px;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -.02em;
+    line-height: 1.2;
+    color: var(--ink);
+}
+
+#report-app .rp-metric__sub {
+    margin-left: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--dim);
+}
+
+/* ⚠⚠ **中等寬度要改成三欄。**
+   六個指標擠在一列時，每格只剩一百出頭的寬度，「430 分鐘」會折成
+   「430 分／鐘」兩行、整條指標帶的高度跟著變兩倍（820px 實測）。
+
+   ⚠ 上限抓到 1300px 而不是 1100：這一頁的左邊有固定側邊欄（約 230px），
+   **媒體查詢量的是視窗寬、不是內容寬** —— 用內容寬去估斷點，
+   實際套用時會早一步就爆版。
+
+   ⚠ 第一欄的左框線要用 `nth-child(3n+1)` 關掉（第 1、4 個）。
+   只寫 `+ .rp-metric` 的話換行後第 4 個還是會畫一條，
+   變成網格中間多一條對不齊的短線。 */
+@media (min-width: 769px) and (max-width: 1300px) {
+    #report-app .rp-metrics {
+        grid-auto-flow: row;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px 0;
+    }
+
+    #report-app .rp-metric:nth-child(3n+1) { border-left: 0; }
+}
+
+/* 異常項（曠工／待審核／仍未處理）。
+   ⚠⚠ **只有 > 0 的時候才上色**，0 的時候走下面的 `.is-zero`。
+   永遠紅著的話，紅色就不再是訊號了 —— 而這是全頁唯一的強調色，
+   重點能不能浮出來全靠它。 */
+#report-app .rp-metric.is-alert .rp-metric__value { color: var(--red); }
+#report-app .rp-metric.is-alert .rp-metric__label { color: var(--red); }
+#report-app .rp-metric.is-alert .rp-metric__label i { color: var(--red); }
+
+/* 0 壓淡。
+   ⚠ 用 `opacity` 而不是 `color`：深色模式的
+   `[data-theme="dark"] .table > tbody > tr > td { color: #e0e0e0 !important }`
+   會蓋掉任何 color，`!important` 連 id 都贏不了。opacity 不在那條的範圍內，
+   兩個模式都吃得到。 */
+#report-app .rp-metric.is-zero .rp-metric__value,
+#report-app .rp-metric.is-zero .rp-metric__sub { opacity: .4; }
+
+/* ==================================================================
+   面板
+   ==================================================================
+
+   原本「彙總／明細」「依題目／依人員」只是兩個 0.8125rem 的灰字 h6 ——
+   比表頭還小，兩張表看起來是黏在一起的一大塊。各自成為一塊面板之後，
+   「這是兩件事」不必靠讀字就知道。 */
+
+#report-app .rp-panel {
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    margin-bottom: 14px;
+    /* 表格的第一列要被圓角裁掉，不然方角會戳出面板外面。
+       ⚠ 這不影響表格內的 `position: sticky`：sticky 認的是最近的**捲動**
+       祖先（`.table-responsive`），不是任何 overflow 不為 visible 的祖先。 */
+    overflow: hidden;
+}
+
+#report-app .rp-panel:last-child { margin-bottom: 0; }
+
+#report-app .rp-panel > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    min-height: 54px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--edge);
+}
+
+#report-app .rp-panel__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+#report-app .rp-panel__title i { color: var(--gold); font-size: 14px; }
+
+#report-app .rp-panel__note {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--dim);
+}
+
+/* 沒有說明文字時不要留一塊空的（例如看不到出勤明細的人，提示是空字串）*/
+#report-app .rp-panel__note:empty { display: none; }
+
+/* 載入失敗時 JS 會把整塊換成一段紅字，那時候沒有表格可以撐邊距 */
+#report-app .rp-panel__body { padding: 16px 20px; }
+#report-app .rp-panel__body:empty { display: none; }
+
+/* ==================================================================
+   表格
+   ==================================================================
+
+   `.data-table` 的全站規則（置中、`col-num` 等寬數字、`col-actions` 靠左、
+   `is-pending` 的左紅條、空狀態）**全部留著**，這裡只換表頭的外觀。 */
+
+/* 表頭由 `.thead-gold` 的滿版金改成淡砂底 ＋ 細下框線（需求方 2026-12-22
+   確認）。金色集中在分頁與查詢鈕兩處 —— 超時提醒那個分頁有兩張表，
+   原本一頁會出現三條金色橫槓互相搶。
+
+   ⚠ 色票沒有新增，`--sand` 就是「打卡出勤 → 我的出勤」那張表的表頭底色。
+   ⚠ `.thead-gold` 的 `th { color: #7a5c00 !important }` 蓋不掉，所以
+   **report.js 產生的表頭不要再掛 `thead-gold`**，不是靠這裡覆寫。 */
+#report-app .table.data-table > thead > tr > th {
+    background: var(--sand);
+    color: var(--dim);
+    border-bottom: 1px solid var(--edge);
+}
+
+#report-app .table.data-table > tbody > tr > td { border-bottom-color: var(--edge); }
+
+/* 0 壓淡、非 0 維持墨色 —— 解決「滿頁都是 0，重點掃不出來」最直接的手法，
+   而且完全不需要新顏色。
+
+   ⚠ 同樣用 `opacity` 而不是 `color`，理由見上面重點帶那段。
+   ⚠ 只掛在數字欄，第一欄（同仁／問題／日期）永遠不會是 0。 */
+#report-app .table.data-table > tbody > tr > td.rp-zero { opacity: .4; }
+
+/* 非 0 的曠工 —— **整張表唯一會上色的數字**。
+   重點帶給的是「這期間共幾次」，這一格回答的是「是誰」。
+
+   ⚠⚠ 一定要 `!important`：`custom.css` 的
+   `[data-theme="dark"] .table > tbody > tr > td { color: #e0e0e0 !important }`
+   會把深色模式的字色鎖死，連 id 選擇器都贏不了特異性以外的 `!important`
+   （見 .claude/knowledge/features/feedback-ui-style.md 那條通則）。
+
+   ⚠ 0 不會走到這裡 —— `numCell()` 的 0 一律是 `.rp-zero`。
+   永遠紅著的欄位等於沒有訊號。 */
+#report-app .table.data-table > tbody > tr > td.rp-alert {
+    color: var(--red) !important;
+    font-weight: 700;
+}
+
+/* 次要資訊（遲到的分鐘數、請假的假別）。`.cell-stack__sub` 是全站的，
+   這裡只把顏色接到 token 上。 */
+#report-app .cell-stack__sub { color: var(--dim); }
+
+#report-app .table-responsive { margin: 0; }
+
+/* ==================================================================
+   手機（≤ 768px）
+   ================================================================== */
+
+@media (max-width: 768px) {
+    #report-app .rp-tabs { width: 100%; }
+
+    #report-app .rp-bar {
+        grid-template-columns: 1fr;
+        padding: 12px 14px;
+    }
+
+    #report-app .rp-bar__fields { gap: 10px; }
+
+    /* 兩個日期各半、查詢鈕自己一行拉滿 —— 手機上它是這一區唯一要按的東西 */
+    #report-app .rp-field { flex: 1 1 calc(50% - 5px); }
+    #report-app .rp-field input { width: 100%; }
+    #report-app .rp-search { flex: 1 1 100%; }
+
+    /* 手機上改成「篩選 → 快捷鈕 → 目前顯示」。
+       期間是查詢結果的回饋，擺在這一區最後面才接得上底下的重點帶；
+       夾在輸入框與快捷鈕中間會把一組操作切成兩半。 */
+    #report-app .rp-bar__quick { order: 2; }
+
+    #report-app .rp-bar__range {
+        order: 3;
+        grid-column: 1;
+        justify-self: start;
+        text-align: left;
+    }
+
+    /* 六個指標排一列在手機上每格只剩 60px，數字會折行 */
+    #report-app .rp-metrics {
+        grid-auto-flow: row;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px 0;
+        padding: 14px 0;
+    }
+
+    #report-app .rp-metric + .rp-metric { border-left: 0; }
+    /* 右欄才有左框線 —— 用 `+ .rp-metric` 的話第三、第五個（左欄）
+       也會畫一條，變成網格中間多兩條斷線 */
+    #report-app .rp-metric:nth-child(even) { border-left: 1px solid var(--edge); }
+    #report-app .rp-metric__value { font-size: 22px; }
+
+    #report-app .rp-panel > header { padding: 10px 14px; }
+    #report-app .rp-panel__body { padding: 14px; }
+
+    /* ⚠⚠ 第一欄釘在左邊（需求方 2026-12-22 選的做法）。
+       報表是數字矩陣，八、九欄一定要橫向捲 —— 不釘的話捲到右邊就
+       不知道這一列是誰。
+
+       ⚠ 捲動容器是 `.table-responsive`（`overflow-x: auto`），
+       sticky 認的就是它。
+       ⚠ 一定要給不透明底色，不然底下那幾欄會從字縫裡透出來。
+       ⚠ `z-index` 要同時給 th 與 td：表頭若沒有，捲動時欄名會被資料蓋掉。 */
+    #report-app .table.data-table > thead > tr > th:first-child,
+    #report-app .table.data-table > tbody > tr > td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: var(--paper);
+        border-right: 1px solid var(--edge);
+    }
+
+    #report-app .table.data-table > thead > tr > th:first-child { background: var(--sand); }
+
+    /* ⚠⚠ 第一欄一定要給 `min-width`。
+       表格寬度是 100%，欄位沒有下限時瀏覽器會把姓名欄壓到一個字寬 ——
+       「陳怡君」會變成直的三行，整列高度跟著爆掉（390px 實測）。
+       `max-width` 是給超時提醒那張表的：第一欄是客人的問題，不設上限的話
+       釘住的那一欄會寬到蓋住整個畫面。 */
+    #report-app .table.data-table > thead > tr > th:first-child,
+    #report-app .table.data-table > tbody > tr > td:first-child {
+        min-width: 7.5rem;
+        max-width: 11rem;
+        /* 第一欄是唯一允許換行的 —— 超時提醒那張表的第一欄是客人的問題，
+           不換行就會長到沒有盡頭 */
+        white-space: normal;
+    }
+
+    /* ⚠⚠ **除了第一欄，其餘儲存格一律不換行。**
+       `#report-app` 有 `overflow-wrap: anywhere`（中文本來就能斷在任何地方），
+       而表格寬度是 100% —— 390px 實測的結果是「42 分鐘」折成「42／分／鐘」
+       三行、「吳建宏」變成直書。欄位撐開之後整張表交給 `.table-responsive`
+       橫向捲，第一欄釘著不動，本來就是這樣設計的。 */
+    #report-app .table.data-table > tbody > tr > td { white-space: nowrap; }
+
+    /* ⚠ 「仍未處理」那幾列的淡紅底是**半透明**的
+       （`rgba(220,53,69,0.06)`，疊在底下的白紙上）。釘住的那一格必須是
+       不透明底色，於是會把它整個蓋掉 —— 整列紅、第一格白，看起來像壞掉。
+       補一條用 `--rose`（同一組 token 裡本來就有的淡紅）畫成不透明版。 */
+    #report-app .table.data-table > tbody > tr.is-pending > td:first-child {
+        background: var(--rose);
+    }
+}

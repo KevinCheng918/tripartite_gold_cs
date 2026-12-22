@@ -5,6 +5,7 @@
 @section('subtitle', trans('report.subtitle'))
 
 @section('content')
+    <link rel="stylesheet" href="{{ asset('css/report.css') }}?v={{ filemtime(public_path('css/report.css')) }}">
 
     @php
         $canAttendance = Auth::user()->hasPermission('report.attendance');
@@ -37,6 +38,19 @@
             'thisMonth' => 'this_month',
             'lastMonth' => 'last_month',
         ];
+
+        /*
+         * 三個分頁的篩選列長得一模一樣，只有 id／class 的前綴不同
+         * （att／sc／rmd，跟 report.js 的 `bindPeriod()` 對應）。
+         *
+         * ⚠ 前綴是**前端元素的命名約定**，不是資料 —— 改這裡就要同步改
+         * `public/js/report.js` 的三個 `bindPeriod()` 呼叫。
+         */
+        $periodTabs = [
+            'attendance'   => 'att',
+            'shift-change' => 'sc',
+            'remind'       => 'rmd',
+        ];
     @endphp
 
     {{-- 權限與語系由 data-* 帶給 public/js/report.js --}}
@@ -55,25 +69,34 @@
               沒有的人連那一欄都不會出現 --}}
          data-can-handle="{{ Auth::user()->hasPermission('report.remind_handle') ? '1' : '0' }}">
 
-        <ul class="nav nav-tabs mb-3" role="tablist">
+        {{--
+            分頁列（2026-12-22 改成膠囊樣式）
+
+            ⚠⚠ **`ul.nav` 與 `li.nav-item`／`a.nav-link` 的 class 一個都不能拿掉。**
+            Bootstrap 5 的 Tab 在 `show()` 裡用 `closest('.nav, .list-group')`
+            找容器，再從裡面挑出前一個 `.active` 關掉它 —— 少了 `.nav`
+            會變成**兩個分頁同時 active**（兩塊內容疊在一起）。
+            `rp-tabs` 只是外觀，樣式全在 public/css/report.css。
+        --}}
+        <ul class="nav rp-tabs" role="tablist">
             @if($canAttendance)
             <li class="nav-item">
                 <a class="nav-link {{ $activeTab === 'attendance' ? 'active' : '' }}" data-bs-toggle="tab" href="#tab-report-attendance" role="tab">
-                    <i class="fas fa-user-clock me-1"></i>{{ trans('report.tab_attendance') }}
+                    <i class="fas fa-user-clock"></i>{{ trans('report.tab_attendance') }}
                 </a>
             </li>
             @endif
             @if($canShiftChange)
             <li class="nav-item">
                 <a class="nav-link {{ $activeTab === 'shift-change' ? 'active' : '' }}" data-bs-toggle="tab" href="#tab-report-shift-change" role="tab">
-                    <i class="fas fa-plane-departure me-1"></i>{{ trans('report.tab_shift_change') }}
+                    <i class="fas fa-plane-departure"></i>{{ trans('report.tab_shift_change') }}
                 </a>
             </li>
             @endif
             @if($canRemind)
             <li class="nav-item">
                 <a class="nav-link {{ $activeTab === 'remind' ? 'active' : '' }}" data-bs-toggle="tab" href="#tab-report-remind" role="tab">
-                    <i class="fas fa-bell me-1"></i>{{ trans('report.tab_remind') }}
+                    <i class="fas fa-bell"></i>{{ trans('report.tab_remind') }}
                 </a>
             </li>
             @endif
@@ -82,39 +105,21 @@
         <div class="tab-content">
             @if($canAttendance)
             <div class="tab-pane fade {{ $activeTab === 'attendance' ? 'show active' : '' }}" id="tab-report-attendance" role="tabpanel">
-                <div class="main-card mb-3 card">
-                    <div class="card-body">
-                        {{-- 期間：起訖日期 + 快捷鈕，版面比照補點紀錄 --}}
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-3 col-6">
-                                <label class="form-label fw-bold" for="att-date-from">{{ trans('report.date_from') }}：</label>
-                                <input type="date" class="form-control" id="att-date-from">
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <label class="form-label fw-bold" for="att-date-to">{{ trans('report.date_to') }}：</label>
-                                <input type="date" class="form-control" id="att-date-to">
-                            </div>
-                            <div class="col-md-3 col-6 d-flex align-items-end">
-                                <button type="button" class="btn btn-primary w-100 js-att-search">
-                                    <i class="fas fa-search me-1"></i>{{ trans('report.search') }}
-                                </button>
-                            </div>
-                            {{-- gap-2 而不是 gap-1：六顆小按鈕排在一起，0.25rem 會黏成一條 --}}
-                            <div class="col-12 mt-2">
-                                <div class="d-flex flex-wrap gap-2">
-                                    @foreach($dateRanges as $range => $langKey)
-                                        <button type="button" class="btn btn-sm btn-outline-secondary js-att-range"
-                                                data-range="{{ $range }}">{{ trans("common.date_range.{$langKey}") }}</button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        </div>
+                @include('admin.report.partials.period-bar', ['prefix' => $periodTabs['attendance'], 'dateRanges' => $dateRanges])
 
-                        <h5 class="card-title" id="att-range"></h5>
-                        <div class="table-responsive" id="att-table"></div>
-                        <p class="text-muted mb-0 mt-2" style="font-size:0.875rem" id="att-hint"></p>
-                    </div>
-                </div>
+                {{-- 重點帶：整期合計，數字由後端 `totals` 給（見 report.js）--}}
+                <div class="rp-metrics" id="att-metrics"></div>
+
+                <section class="rp-panel">
+                    <header>
+                        <h2 class="rp-panel__title">
+                            <i class="fas fa-users"></i>{{ trans('report.att_table_title') }}
+                        </h2>
+                        {{-- 「點一列可以看明細」—— 沒有 attendance.report 權限的人這裡是空的 --}}
+                        <p class="rp-panel__note" id="att-hint"></p>
+                    </header>
+                    <div class="table-responsive" id="att-table"></div>
+                </section>
             </div>
             @endif
 
@@ -131,78 +136,38 @@
             --}}
             @if($canShiftChange)
             <div class="tab-pane fade {{ $activeTab === 'shift-change' ? 'show active' : '' }}" id="tab-report-shift-change" role="tabpanel">
-                <div class="main-card mb-3 card">
-                    <div class="card-body">
-                        {{-- 期間：起訖日期 + 快捷鈕，跟另外兩個分頁同一套（前綴 sc）--}}
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-3 col-6">
-                                <label class="form-label fw-bold" for="sc-date-from">{{ trans('report.date_from') }}：</label>
-                                <input type="date" class="form-control" id="sc-date-from">
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <label class="form-label fw-bold" for="sc-date-to">{{ trans('report.date_to') }}：</label>
-                                <input type="date" class="form-control" id="sc-date-to">
-                            </div>
-                            <div class="col-md-3 col-6 d-flex align-items-end">
-                                <button type="button" class="btn btn-primary w-100 js-sc-search">
-                                    <i class="fas fa-search me-1"></i>{{ trans('report.search') }}
-                                </button>
-                            </div>
-                            <div class="col-12 mt-2">
-                                <div class="d-flex flex-wrap gap-2">
-                                    @foreach($dateRanges as $range => $langKey)
-                                        <button type="button" class="btn btn-sm btn-outline-secondary js-sc-range"
-                                                data-range="{{ $range }}">{{ trans("common.date_range.{$langKey}") }}</button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        </div>
+                @include('admin.report.partials.period-bar', ['prefix' => $periodTabs['shift-change'], 'dateRanges' => $dateRanges])
 
-                        <h5 class="card-title" id="sc-range"></h5>
+                <div class="rp-metrics" id="sc-metrics"></div>
 
-                        <h6 class="text-muted mt-3 mb-2" style="font-size:0.8125rem">{{ trans('report.sc_summary_title') }}</h6>
-                        <div class="table-responsive" id="sc-summary"></div>
+                <section class="rp-panel">
+                    <header>
+                        <h2 class="rp-panel__title">
+                            <i class="fas fa-layer-group"></i>{{ trans('report.sc_summary_title') }}
+                        </h2>
+                    </header>
+                    <div class="table-responsive" id="sc-summary"></div>
+                </section>
 
-                        <h6 class="text-muted mt-4 mb-2" style="font-size:0.8125rem">{{ trans('report.sc_detail_title') }}</h6>
-                        <div class="table-responsive" id="sc-detail"></div>
-                    </div>
-                </div>
+                <section class="rp-panel">
+                    <header>
+                        <h2 class="rp-panel__title">
+                            <i class="fas fa-list-ul"></i>{{ trans('report.sc_detail_title') }}
+                        </h2>
+                    </header>
+                    <div class="table-responsive" id="sc-detail"></div>
+                </section>
             </div>
             @endif
 
             @if($canRemind)
             <div class="tab-pane fade {{ $activeTab === 'remind' ? 'show active' : '' }}" id="tab-report-remind" role="tabpanel">
-                <div class="main-card mb-3 card">
-                    <div class="card-body">
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-3 col-6">
-                                <label class="form-label fw-bold" for="rmd-date-from">{{ trans('report.date_from') }}：</label>
-                                <input type="date" class="form-control" id="rmd-date-from">
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <label class="form-label fw-bold" for="rmd-date-to">{{ trans('report.date_to') }}：</label>
-                                <input type="date" class="form-control" id="rmd-date-to">
-                            </div>
-                            <div class="col-md-3 col-6 d-flex align-items-end">
-                                <button type="button" class="btn btn-primary w-100 js-rmd-search">
-                                    <i class="fas fa-search me-1"></i>{{ trans('report.search') }}
-                                </button>
-                            </div>
-                            <div class="col-12 mt-2">
-                                <div class="d-flex flex-wrap gap-2">
-                                    @foreach($dateRanges as $range => $langKey)
-                                        <button type="button" class="btn btn-sm btn-outline-secondary js-rmd-range"
-                                                data-range="{{ $range }}">{{ trans("common.date_range.{$langKey}") }}</button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        </div>
+                @include('admin.report.partials.period-bar', ['prefix' => $periodTabs['remind'], 'dateRanges' => $dateRanges])
 
-                        <h5 class="card-title" id="rmd-range"></h5>
-                        <p class="mb-3" id="rmd-summary"></p>
-                        <div id="rmd-body"></div>
-                    </div>
-                </div>
+                <div class="rp-metrics" id="rmd-metrics"></div>
+
+                {{-- 兩塊面板（依題目／依人員）整個由 report.js 畫 --}}
+                <div id="rmd-body"></div>
             </div>
             @endif
         </div>

@@ -1,10 +1,14 @@
 /**
- * 報表頁（內務管理 → 報表）
+ * 團隊統計（團隊管理 → 團隊統計）
  *
- * 兩個分頁各自一組「起訖日期 ＋ 快捷鈕」，版面與行為比照補點紀錄。
+ * 三個分頁（打卡報表／請假與異動／超時提醒統計）各自一組「起訖日期 ＋ 快捷鈕」，
+ * 版面與行為比照補點紀錄。篩選列的 markup 在
+ * `resources/views/admin/report/partials/period-bar.blade.php`，
+ * 樣式在 `public/css/report.css`。
  *
  * ⚠ **數字一律由後端算**，這裡只負責畫。打卡報表與超時統計的統計邏輯
  * 跟 Telegram 通知共用同一支 Service —— 前端再算一次就會有兩套答案。
+ * **2026-12-22 加的重點帶也吃後端的 `totals`，不是拿列表加總。**
  *
  * ⚠ 快捷鈕走共用的 `window.DateRange`（common.js），不要自己算週一是哪天：
  * 補點紀錄、財務、這一頁各寫一份的話，「本週」遲早會有三種答案。
@@ -120,6 +124,106 @@ $(function () {
     }
 
     /**
+     * 重點帶（2026-12-22 改版）
+     *
+     * 需求方：「資訊有點雜亂，反而不好看到重點」。每個分頁最上面一排整期合計。
+     *
+     * ⚠⚠ **數字一律由後端算**（Service 的 `totals`），這裡只負責畫。
+     * 拿列表自己加總的話，同一份報表會有兩套答案 —— 跟檔頭那條規則同一件事。
+     *
+     * ⚠ `alert` 只在 **> 0 時**才轉紅。永遠紅著的話紅色就不再是訊號，
+     * 而這是全頁唯一的強調色，重點能不能浮出來全靠它。
+     *
+     * ⚠ `text` 與 `sub` 是**已經組好的字串**（語系檔的 `:n 次` 之類），
+     * 不會再跑一次 escape —— 跟表格那邊的 `numCell()` 一樣是信任語系檔。
+     *
+     * @param {string} elId 容器 id
+     * @param {Array<{icon: string, label: string, value: number, text: ?string, sub: ?string, alert: ?boolean}>} items
+     * @returns {void}
+     */
+    function renderMetrics(elId, items) {
+        var el = document.getElementById(elId);
+
+        if (!el) { return; }
+
+        el.innerHTML = items.map(function (item) {
+            var value = Number(item.value);
+            var css = 'rp-metric';
+
+            if (item.alert && value > 0) { css += ' is-alert'; }
+
+            if (value === 0) { css += ' is-zero'; }
+
+            return '<div class="' + css + '">' +
+                '<span class="rp-metric__label"><i class="fas ' + item.icon + '"></i>' +
+                escapeHtml(item.label) + '</span>' +
+                '<b class="rp-metric__value">' + (item.text || value) +
+                (item.sub ? '<span class="rp-metric__sub">' + item.sub + '</span>' : '') +
+                '</b></div>';
+        }).join('');
+    }
+
+    /**
+     * 數字欄：**0 壓淡、非 0 維持墨色**
+     *
+     * 這是解決「滿頁都是 0、重點掃不出來」最直接的手法，而且不需要新顏色
+     * （`.rp-zero` 用的是 opacity，見 public/css/report.css）。
+     *
+     * ⚠ 判斷用的是 `raw`（原始數字），不是顯示文字 —— 顯示的是
+     * 「0 分鐘」這種組好的字串，拿它去判斷永遠不會等於 0。
+     *
+     * ⚠ `text` 與 `sub` **不會被 escape**：它們是語系檔組出來的字串或
+     * `leaveTypeText()` 那種已經含標籤的 HTML。要放使用者輸入的內容時
+     * 請自己先 `escapeHtml()`。
+     *
+     * ⚠ `alert` 是給「非 0 就該被看見」的欄位用的（目前只有曠工）。
+     * **0 永遠走 `rp-zero`，`alert` 只在非 0 時才生效** —— 跟重點帶同一條原則。
+     *
+     * ⚠ 參數用 options 物件而不是一路往後加：這支有 text／sub／extra／alert
+     * 四種可選，位置參數會寫出 `numCell(n, null, null, null, true)` 這種
+     * 看不出在講什麼的呼叫。
+     *
+     * @param {number} raw 用來判斷是不是 0 的原始數字
+     * @param {?{text: ?string, sub: ?string, extra: ?string, alert: ?boolean}} [options]
+     *        text  顯示文字，省略時直接印 raw
+     *        sub   次要資訊（遲到分鐘數、請假時數），會自己包一層 `.cell-stack__sub`
+     *        extra 已經自己包好標籤的補充（`leaveTypeText()` 回的那一行假別），
+     *              原樣接在 sub 後面 —— 包第二層會多縮排一次
+     *        alert 非 0 時標紅
+     * @returns {string}
+     */
+    function numCell(raw, options) {
+        options = options || {};
+
+        var css = 'col-num';
+
+        if (Number(raw) === 0) {
+            css += ' rp-zero';
+        } else if (options.alert) {
+            css += ' rp-alert';
+        }
+
+        return '<td class="' + css + '">' + (options.text || raw) +
+            (options.sub ? '<div class="cell-stack__sub">' + options.sub + '</div>' : '') +
+            (options.extra || '') + '</td>';
+    }
+
+    /**
+     * 載入失敗時塞進面板的那段紅字
+     *
+     * ⚠ 要自己帶內距：它取代的是表格，而內距本來是表格的 cell padding 給的，
+     * 少了的話那行字會貼在面板邊框上。
+     *
+     * @param {Object} body    後端回的 JSON
+     * @param {string} [fallback]
+     * @returns {string}
+     */
+    function errorBlock(body, fallback) {
+        return '<p class="rp-panel__body text-danger mb-0">' +
+            escapeHtml(errorText(body, fallback)) + '</p>';
+    }
+
+    /**
      * 顯示訊息（不用 alert）
      *
      * @param {string} message
@@ -194,9 +298,9 @@ $(function () {
             .then(renderShiftChange)
             .catch(function (body) {
                 document.getElementById('sc-range').textContent = '';
+                document.getElementById('sc-metrics').innerHTML = '';
                 document.getElementById('sc-summary').innerHTML = '';
-                document.getElementById('sc-detail').innerHTML =
-                    '<p class="text-danger mb-0">' + escapeHtml(errorText(body)) + '</p>';
+                document.getElementById('sc-detail').innerHTML = errorBlock(body);
             });
     }
 
@@ -248,23 +352,62 @@ $(function () {
      */
     function renderShiftChange(body) {
         var range = body.range || {};
+        var totals = body.totals || {};
         document.getElementById('sc-range').textContent = range.start + ' ～ ' + range.end;
+
+        /*
+         * ⚠⚠ **重點帶裡混了兩種口徑，標籤已經在語系檔寫明。**
+         * 請假／代班／換班只算已核准（對得起彙總表），待審核則三種異動全算
+         * （對得起明細表）—— 跟彙總與明細本來就不一樣是同一回事。
+         */
+        renderMetrics('sc-metrics', [
+            { icon: 'fa-users', label: i18n.kpi_people, value: totals.people },
+            {
+                icon: 'fa-umbrella-beach',
+                label: i18n.sc_kpi_leave,
+                value: totals.leave_days,
+                text: trans(i18n.sc_unit_day, { value: totals.leave_days }),
+                sub: trans(i18n.sc_unit_hour, { value: totals.leave_hours })
+            },
+            {
+                icon: 'fa-hands-helping',
+                label: i18n.sc_kpi_cover,
+                value: totals.cover_count,
+                text: trans(i18n.unit_case, { n: totals.cover_count })
+            },
+            {
+                icon: 'fa-exchange-alt',
+                label: i18n.sc_kpi_swap,
+                value: totals.swap_count,
+                text: trans(i18n.unit_case, { n: totals.swap_count })
+            },
+            {
+                icon: 'fa-hourglass-half',
+                label: i18n.sc_kpi_pending,
+                value: totals.pending,
+                text: trans(i18n.unit_case, { n: totals.pending }),
+                // 沒人審的單是現在要行動的事 —— 全頁唯一的紅色留給它
+                alert: true
+            }
+        ]);
 
         // ── 彙總（只算已核准）──
         var summaryRows = (body.summary || []).map(function (r) {
             return '<tr>' +
                 '<td><span class="cell-stack__main">' + escapeHtml(r.name) + '</span></td>' +
-                '<td class="col-num">' + trans(i18n.sc_unit_day, { value: r.leave_days }) +
-                '<div class="cell-stack__sub">' + trans(i18n.sc_unit_hour, { value: r.leave_hours }) + '</div></td>' +
-                '<td class="col-num">' + r.cover_requested + '</td>' +
-                '<td class="col-num">' + r.cover_served + '</td>' +
-                '<td class="col-num">' + r.swap_started + '</td>' +
-                '<td class="col-num">' + r.swap_received + '</td>' +
+                numCell(r.leave_days, {
+                    text: trans(i18n.sc_unit_day, { value: r.leave_days }),
+                    sub: trans(i18n.sc_unit_hour, { value: r.leave_hours })
+                }) +
+                numCell(r.cover_requested) +
+                numCell(r.cover_served) +
+                numCell(r.swap_started) +
+                numCell(r.swap_received) +
                 '</tr>';
         }).join('');
 
         document.getElementById('sc-summary').innerHTML =
-            '<table class="table table-hover align-middle data-table"><thead class="thead-gold"><tr>' +
+            '<table class="table table-hover align-middle data-table"><thead><tr>' +
             '<th>' + escapeHtml(i18n.sc_user) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.sc_leave_days) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.sc_cover_requested) + '</th>' +
@@ -343,7 +486,7 @@ $(function () {
         }).join('');
 
         document.getElementById('sc-detail').innerHTML =
-            '<table class="table table-hover align-middle data-table"><thead class="thead-gold"><tr>' +
+            '<table class="table table-hover align-middle data-table"><thead><tr>' +
             '<th>' + escapeHtml(i18n.sc_date) + '</th>' +
             '<th>' + escapeHtml(i18n.sc_kind) + '</th>' +
             '<th>' + escapeHtml(i18n.sc_who) + '</th>' +
@@ -367,14 +510,53 @@ $(function () {
             .catch(function (body) {
                 document.getElementById('att-range').textContent = '';
                 document.getElementById('att-hint').textContent = '';
-                document.getElementById('att-table').innerHTML =
-                    '<p class="text-danger mb-0">' + escapeHtml(errorText(body)) + '</p>';
+                document.getElementById('att-metrics').innerHTML = '';
+                document.getElementById('att-table').innerHTML = errorBlock(body);
             });
     }
 
     function renderAttendance(body) {
         var range = body.range || {};
+        var totals = body.totals || {};
         document.getElementById('att-range').textContent = range.start + ' ～ ' + range.end;
+
+        renderMetrics('att-metrics', [
+            { icon: 'fa-users', label: i18n.kpi_people, value: totals.people },
+            {
+                icon: 'fa-clock',
+                label: i18n.att_late,
+                value: totals.late_count,
+                text: trans(i18n.unit_times, { n: totals.late_count }),
+                sub: trans(i18n.unit_min, { n: totals.late_minutes })
+            },
+            {
+                icon: 'fa-running',
+                label: i18n.att_early,
+                value: totals.early_count,
+                text: trans(i18n.unit_times, { n: totals.early_count }),
+                sub: trans(i18n.unit_min, { n: totals.early_minutes })
+            },
+            {
+                icon: 'fa-user-slash',
+                label: i18n.att_absent,
+                value: totals.absent_count,
+                text: trans(i18n.unit_times, { n: totals.absent_count }),
+                // 曠工是這張報表唯一需要立刻處理的事，全頁唯一的紅色留給它
+                alert: true
+            },
+            {
+                icon: 'fa-umbrella-beach',
+                label: i18n.att_leave,
+                value: totals.leave_days,
+                text: trans(i18n.unit_day, { n: totals.leave_days })
+            },
+            {
+                icon: 'fa-moon',
+                label: i18n.att_overtime,
+                value: totals.overtime_minutes,
+                text: trans(i18n.unit_min, { n: totals.overtime_minutes })
+            }
+        ]);
 
         var rows = (body.rows || []).map(function (r) {
             // 只有看得到出勤明細的人，那一列才做成可點
@@ -382,34 +564,42 @@ $(function () {
 
             return '<tr' + clickable + ' data-user-id="' + r.user_id + '">' +
                 '<td><span class="cell-stack__main">' + escapeHtml(r.name) + '</span></td>' +
-                '<td class="col-num">' + r.total_days + '</td>' +
-                '<td class="col-num">' + r.normal_days + '</td>' +
-                '<td class="col-num">' + r.late_count +
-                '<div class="cell-stack__sub">' + trans(i18n.unit_min, { n: r.late_minutes }) + '</div></td>' +
-                '<td class="col-num">' + r.early_count +
-                '<div class="cell-stack__sub">' + trans(i18n.unit_min, { n: r.early_minutes }) + '</div></td>' +
-                '<td class="col-num">' + r.absent_count + '</td>' +
-                '<td class="col-num">' + r.amend_count + '</td>' +
-                '<td class="col-num">' + trans(i18n.unit_day, { n: r.leave_days }) +
-                '<div class="cell-stack__sub">' + trans(i18n.unit_hour, { n: r.leave_hours }) + '</div>' +
-                // 哪幾種假、各幾小時（需求方 2026-11-05）
-                leaveTypeText(r.leave_by_type) + '</td>' +
-                '<td class="col-num">' + trans(i18n.unit_min, { n: r.overtime_minutes }) + '</td>' +
+                /*
+                 * ⚠ 「正常」原本是獨立一欄，2026-12-22 併成出勤天數的次要行
+                 * （九欄 → 八欄）。兩個數字講的是同一件事（出勤了幾天、
+                 * 其中幾天是正常的），拆兩欄等於要主管自己在腦中相減。
+                 */
+                numCell(r.total_days, { sub: escapeHtml(i18n.att_normal) + ' ' + r.normal_days }) +
+                numCell(r.late_count, { sub: trans(i18n.unit_min, { n: r.late_minutes }) }) +
+                numCell(r.early_count, { sub: trans(i18n.unit_min, { n: r.early_minutes }) }) +
+                /*
+                 * ⚠ 整張表只有這一欄會上色。曠工不是「數字比較大」而是
+                 * 「有一天沒來」—— 主管掃這張表就是在找它。
+                 * 重點帶已經給了總數，這裡回答的是「是誰」。
+                 */
+                numCell(r.absent_count, { alert: true }) +
+                numCell(r.amend_count) +
+                numCell(r.leave_days, {
+                    text: trans(i18n.unit_day, { n: r.leave_days }),
+                    sub: trans(i18n.unit_hour, { n: r.leave_hours }),
+                    // 哪幾種假、各幾小時（需求方 2026-11-05）
+                    extra: leaveTypeText(r.leave_by_type)
+                }) +
+                numCell(r.overtime_minutes, { text: trans(i18n.unit_min, { n: r.overtime_minutes }) }) +
                 '</tr>';
         }).join('');
 
         document.getElementById('att-table').innerHTML =
-            '<table class="table table-hover align-middle data-table"><thead class="thead-gold"><tr>' +
+            '<table class="table table-hover align-middle data-table"><thead><tr>' +
             '<th>' + escapeHtml(i18n.att_user) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.att_days) + '</th>' +
-            '<th class="col-num">' + escapeHtml(i18n.att_normal) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.att_late) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.att_early) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.att_absent) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.att_amend) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.att_leave) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.att_overtime) + '</th>' +
-            '</tr></thead><tbody>' + (rows || emptyRow(9)) + '</tbody></table>';
+            '</tr></thead><tbody>' + (rows || emptyRow(8)) + '</tbody></table>';
 
         document.getElementById('att-hint').textContent = canDetail ? i18n.att_detail_hint : '';
 
@@ -480,9 +670,8 @@ $(function () {
             .then(renderRemind)
             .catch(function (body) {
                 document.getElementById('rmd-range').textContent = '';
-                document.getElementById('rmd-summary').textContent = '';
-                document.getElementById('rmd-body').innerHTML =
-                    '<p class="text-danger mb-0">' + escapeHtml(errorText(body)) + '</p>';
+                document.getElementById('rmd-metrics').innerHTML = '';
+                document.getElementById('rmd-body').innerHTML = errorBlock(body);
             });
     }
 
@@ -494,24 +683,38 @@ $(function () {
             ? range.start
             : range.start + ' ～ ' + range.end;
 
-        var pending = summary.pending || 0;
-
         /*
-         * 摘要後面接一句「還有 N 題仍未處理」。
+         * 重點帶取代了原本那一行文字摘要（2026-12-22 改版）。
          *
-         * 這是整份報表最該被看到的一個數字 —— 被催了幾次是過程，
-         * 還沒處理才是現在要行動的事。所以用紅字，而且 0 的時候也要講，
-         * 不然分不出「都處理完了」還是「這段沒資料」。
+         * ⚠⚠ 「仍未處理」是整份報表最該被看到的數字 —— 被催了幾次是過程，
+         * 還沒處理才是現在要行動的事。原本它是一句話裡的一段紅字，淹在
+         * 「共 N 題被提醒、累計 N 次……」中間；現在它自己是一格。
+         *
+         * ⚠ 它 **> 0 才轉紅**，0 的時候是灰的。原本 0 會寫一句綠色的
+         * 「都處理完了」—— 現在那個訊息由「仍未處理 0」本身表達，
+         * 而且分得出「0 題未處理」與「這段沒資料」（後者連表格都是空的）。
          */
-        var summaryEl = document.getElementById('rmd-summary');
-        summaryEl.innerHTML = escapeHtml(trans(i18n.remind_summary, {
-            tickets: summary.tickets || 0,
-            times: summary.times || 0,
-            escalated: summary.escalated || 0,
-            escalate_at: summary.escalate_at || 0
-        })) + '　' + (pending > 0
-            ? '<strong class="text-danger">' + escapeHtml(trans(i18n.remind_pending_summary, { n: pending })) + '</strong>'
-            : '<span class="text-success">' + escapeHtml(i18n.remind_pending_none) + '</span>');
+        renderMetrics('rmd-metrics', [
+            { icon: 'fa-inbox', label: i18n.remind_kpi_tickets, value: summary.tickets || 0 },
+            {
+                icon: 'fa-bell',
+                label: i18n.remind_kpi_times,
+                value: summary.times || 0,
+                text: trans(i18n.unit_times, { n: summary.times || 0 })
+            },
+            {
+                icon: 'fa-angle-double-up',
+                // 門檻是 config 給的（`ESCALATE_AT`），標籤要跟著它走，不要寫死 3
+                label: trans(i18n.remind_kpi_escalated, { n: summary.escalate_at || 0 }),
+                value: summary.escalated || 0
+            },
+            {
+                icon: 'fa-exclamation-circle',
+                label: i18n.remind_kpi_pending,
+                value: summary.pending || 0,
+                alert: true
+            }
+        ]);
 
         var ticketRows = (body.by_ticket || []).map(function (t) {
             // 還沒處理的整列標起來：badge 看得出是哪一題，底色與左側紅條讓人用掃的
@@ -534,7 +737,7 @@ $(function () {
             return '<tr' + rowClass + '>' +
                 '<td><span class="cell-stack__main">' + escapeHtml(t.question) + '</span></td>' +
                 '<td>' + escapeHtml(t.group) + '</td>' +
-                '<td class="col-num">' + trans(i18n.unit_times, { n: t.times }) + '</td>' +
+                numCell(t.times, { text: trans(i18n.unit_times, { n: t.times }) }) +
                 '<td>' + status + '</td>' +
                 action +
                 '</tr>';
@@ -548,31 +751,47 @@ $(function () {
 
             return '<tr>' +
                 '<td>' + name + '</td>' +
-                '<td class="col-num">' + trans(i18n.unit_times, { n: u.times }) + '</td>' +
-                '<td class="col-num">' + u.tickets + '</td>' +
+                numCell(u.times, { text: trans(i18n.unit_times, { n: u.times }) }) +
+                numCell(u.tickets) +
                 '</tr>';
         }).join('');
 
+        /*
+         * 兩塊面板（依題目／依人員）。
+         *
+         * ⚠ 原本是兩個 `h6` ＋ 兩張表直接疊在同一塊卡片裡 —— h6 比表頭還小，
+         * 兩張表看起來是黏在一起的一大塊。各自成為面板之後，
+         * 「這是兩件事」不必靠讀字就知道。
+         *
+         * ⚠ 「依人員不列主管以上」那句說明收進第二塊面板的 header 右側 ——
+         * 它是在解釋那張表的口徑，掛在整頁最底下跟誰都搭不上。
+         */
         document.getElementById('rmd-body').innerHTML =
-            '<h6 class="mt-3">' + escapeHtml(i18n.remind_by_ticket) + '</h6>' +
+            '<section class="rp-panel">' +
+            '<header><h2 class="rp-panel__title"><i class="fas fa-list-ul"></i>' +
+            escapeHtml(i18n.remind_by_ticket) + '</h2></header>' +
             '<div class="table-responsive">' +
-            '<table class="table table-hover align-middle data-table"><thead class="thead-gold"><tr>' +
+            '<table class="table table-hover align-middle data-table"><thead><tr>' +
             '<th>' + escapeHtml(i18n.remind_question) + '</th>' +
             '<th>' + escapeHtml(i18n.remind_group) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.remind_times) + '</th>' +
             '<th>' + escapeHtml(i18n.remind_status) + '</th>' +
             (canHandle ? '<th class="col-actions">' + escapeHtml(i18n.remind_action) + '</th>' : '') +
-            '</tr></thead><tbody>' + (ticketRows || emptyRow(canHandle ? 5 : 4)) + '</tbody></table></div>' +
+            '</tr></thead><tbody>' + (ticketRows || emptyRow(canHandle ? 5 : 4)) +
+            '</tbody></table></div></section>' +
 
-            '<h6 class="mt-4">' + escapeHtml(i18n.remind_by_user) + '</h6>' +
+            '<section class="rp-panel">' +
+            '<header><h2 class="rp-panel__title"><i class="fas fa-users"></i>' +
+            escapeHtml(i18n.remind_by_user) + '</h2>' +
+            '<p class="rp-panel__note"><i class="fas fa-info-circle me-1"></i>' +
+            escapeHtml(i18n.remind_manager_note) + '</p></header>' +
             '<div class="table-responsive">' +
-            '<table class="table table-hover align-middle data-table"><thead class="thead-gold"><tr>' +
+            '<table class="table table-hover align-middle data-table"><thead><tr>' +
             '<th>' + escapeHtml(i18n.remind_user) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.remind_times) + '</th>' +
             '<th class="col-num">' + escapeHtml(i18n.remind_tickets) + '</th>' +
-            '</tr></thead><tbody>' + (userRows || emptyRow(3)) + '</tbody></table></div>' +
-            '<p class="text-muted mb-0 mt-2" style="font-size:0.875rem">' +
-            '<i class="fas fa-info-circle me-1"></i>' + escapeHtml(i18n.remind_manager_note) + '</p>';
+            '</tr></thead><tbody>' + (userRows || emptyRow(3)) +
+            '</tbody></table></div></section>';
     }
 
     // ===== 標記為已處理 =====
