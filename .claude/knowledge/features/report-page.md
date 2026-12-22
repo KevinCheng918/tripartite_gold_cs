@@ -1,6 +1,18 @@
 # 報表頁（內務管理 → 報表）
 
 > **狀態：已完成**（2026-10-11，v2.71）
+>
+> ⚠⚠ **這份文件記的是「這一頁在算什麼」，不是「它長什麼樣」。**
+> 底下描述的版面（Bootstrap `nav-tabs`、滿版金的查詢鈕、金色表頭、
+> 兩個分頁）**都已經不是現況**：
+>
+> - 2026-12-16 多了第三個分頁「請假與異動」→ [[report-shift-changes]]
+> - 2026-12-16 改名「團隊統計」、搬到側欄的「團隊管理」分區 → [[navigation-reorg]]
+> - 2026-12-22 三個分頁整個重排版（膠囊 tabs、篩選工具列、重點帶、
+>   面板化、手機首欄 sticky）→ **[[report-layout-refresh]]**
+>
+> 統計口徑、資料來源、權限切分這些**本文仍然有效**；
+> 要改版面請看 [[report-layout-refresh]]，不要照這裡的描述改回去。
 
 ## 需求（2026-10-11）
 
@@ -335,3 +347,5 @@ config/changelog.php                              v2.78
 - [[remind-period-report]] —— 超時週／月報
 - [[admin-table-layout]] —— `.data-table` / `.row-actions` 這套表格樣式
 - [[rbac]] —— 權限 keyword
+- [[report-shift-changes]] —— 第三個分頁「請假與異動」（2026-12-16 加的）
+- [[report-layout-refresh]] —— **現在的版面**（2026-12-22 重排，本文的版面描述已過時）

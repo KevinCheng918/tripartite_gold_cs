@@ -147,7 +147,13 @@ $(function () {
         if (!el) { return; }
 
         el.innerHTML = items.map(function (item) {
-            var value = Number(item.value);
+            /*
+             * ⚠ `|| 0` 不能省：後端少給一個 key 的話 `Number(undefined)` 是 NaN，
+             * 而 NaN 既不等於 0（不會壓淡）也不大於 0（不會轉紅），
+             * 最後會把「NaN」四個字印在畫面上。合計全是計數與天數，
+             * 一律退回 0 是安全的。
+             */
+            var value = Number(item.value) || 0;
             var css = 'rp-metric';
 
             if (item.alert && value > 0) { css += ' is-alert'; }
@@ -214,13 +220,16 @@ $(function () {
      * ⚠ 要自己帶內距：它取代的是表格，而內距本來是表格的 cell padding 給的，
      * 少了的話那行字會貼在面板邊框上。
      *
-     * @param {Object} body    後端回的 JSON
-     * @param {string} [fallback]
+     * ⚠ 刻意**不**收 `fallback`（`errorText()` 那個第二參數）—— 三個載入失敗
+     * 的 catch 都是用預設的「載入失敗」。開一個沒人傳的參數只會讓後來的人
+     * 以為它有用途。真要客製化訊息時再加，那時候才知道該長什麼樣。
+     *
+     * @param {Object} body 後端回的 JSON
      * @returns {string}
      */
-    function errorBlock(body, fallback) {
+    function errorBlock(body) {
         return '<p class="rp-panel__body text-danger mb-0">' +
-            escapeHtml(errorText(body, fallback)) + '</p>';
+            escapeHtml(errorText(body)) + '</p>';
     }
 
     /**
