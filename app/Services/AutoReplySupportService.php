@@ -9,6 +9,7 @@ use App\Repositories\AutoReplyTicketRemindRepository;
 use App\Repositories\AutoReplyTicketRepository;
 use App\Repositories\QuickReplyRepository;
 use App\Repositories\TelegramRepository;
+use App\Repositories\UserRepository;
 use App\Services\ApplyErrorDiagnoseService;
 use App\Services\AutoReply\AnswerSplitter;
 use App\Services\Notify\EscalatingReminder;
@@ -66,6 +67,8 @@ class AutoReplySupportService
     private $splitter;
     private $noticeText;
     private $escalating;
+    // 按按鈕的 Telegram 身分 → 我們的帳號（當班判定用，需求方 2026-12-24）
+    private $userRepository;
 
     public function __construct(
         AutoReplyTicketRepository $ticketRepository,
@@ -79,9 +82,12 @@ class AutoReplySupportService
         SupportGroupService $supportGroup,
         AnswerSplitter $splitter,
         NoticeText $noticeText,
-        EscalatingReminder $escalating
+        EscalatingReminder $escalating,
+        UserRepository $userRepository
     ) {
         $this->ticketRepository = $ticketRepository;
+        // 按按鈕的 Telegram 身分要對回我們的帳號，才判得出是不是當班人員
+        $this->userRepository = $userRepository;
         // 每次提醒 tag 到誰要逐筆落地，才答得出「某個人被催了幾次」
         $this->remindRepository = $remindRepository;
         $this->telegramRepository = $telegramRepository;
@@ -667,12 +673,52 @@ class AutoReplySupportService
         $parts = explode(':', $data);
         $prefix = array_shift($parts);
         $messageId = Arr::get($callback, 'message.message_id');
+        $from = (array) Arr::get($callback, 'from', []);
 
         $this->botService->answerCallbackQuery($callback['id']);
 
+        // 二次確認的那兩顆（確定／取消）自己一條路，不再進守門
+        if ($prefix === config('constants.AUTO_REPLY.CALLBACK.DUTY_CONFIRM')) {
+            $this->handleDutyConfirm($parts, $messageId, $from);
+
+            return;
+        }
+
+        /*
+         * ⚠⚠ **守門擺在所有動作之前**（需求方 2026-12-24）。
+         *
+         * 不是當班人員按的話，這裡就停下來、另開一則確認訊息 ——
+         * 真正的動作要等他按了「確定執行」才會發生。
+         *
+         * ⚠ 八顆按鈕**全部**都攔，連不會發給客人的「只加入題庫」「忽略」
+         * 也一樣（需求方裁示）。
+         */
+        if (!$this->isOnDuty($from)) {
+            $this->askDutyConfirm($prefix, $parts, $data, $from);
+
+            return;
+        }
+
+        $this->dispatchAction($prefix, $parts, $messageId, $from);
+    }
+
+    /**
+     * 把 callback 轉給真正的處理函式
+     *
+     * ⚠ 抽出來是因為**兩條路都要用**：當班人直接按、以及不是當班人按了
+     * 「確定執行」之後 —— 兩邊各寫一份 if 的話，日後新增按鈕一定會漏掉其中一邊。
+     *
+     * @param string   $prefix
+     * @param array    $parts
+     * @param int|null $messageId 結果要寫回哪一則
+     * @param array    $from      操作者的 Telegram 身分
+     * @return void
+     */
+    private function dispatchAction($prefix, array $parts, $messageId, array $from)
+    {
         if ($prefix === config('constants.AUTO_REPLY.CALLBACK.ACTION')) {
             // 按忽略的要記下是誰按的（需求方 2026-11-20），所以 from 要帶進去
-            $this->handleAction($parts, $messageId, (array) Arr::get($callback, 'from', []));
+            $this->handleAction($parts, $messageId, $from);
 
             return;
         }
@@ -684,15 +730,252 @@ class AutoReplySupportService
         }
 
         if ($prefix === config('constants.AUTO_REPLY.CALLBACK.PICK')) {
-            $this->handleCandidatePicked($parts, $messageId);
+            $this->handleCandidatePicked($parts, $messageId, $from);
 
             return;
         }
 
         if ($prefix === config('constants.AUTO_REPLY.CALLBACK.SUGGEST')) {
             // 按的人要記下來 —— 這句是他挑的，出事時要找得到人
-            $this->handleSuggestionPicked($parts, $messageId, (array) Arr::get($callback, 'from', []));
+            $this->handleSuggestionPicked($parts, $messageId, $from);
         }
+    }
+
+    /**
+     * 按按鈕的這個人，現在是不是當班人員（需求方 2026-12-24）
+     *
+     * ⚠⚠ **查不到帳號一律回 false。** 沒綁 Telegram 的人、群組裡的外部成員
+     * 都會查不到 —— 「不知道你是誰」比「不是當班人」更該攔一下。
+     *
+     * ⚠ **不分職級**（需求方 2026-12-24 裁示）：管理者與主管也要過這一關。
+     * 他們本來就不在排班表上，所以每一次都會走到確認 —— 那是需求方
+     * 知道並接受的代價。
+     *
+     * ⚠ 當班的判定沿用 `TelegramChatService::getOnDutyUserIds()`
+     * （催單提醒 tag 誰也是用它），**刻意不另寫一份**。
+     * 那一支只看排班紀錄、不含固定班的人（需求方 2026-12-24 選擇維持現狀）。
+     *
+     * @param array $from callback_query.from
+     * @return bool
+     */
+    private function isOnDuty(array $from)
+    {
+        $telegramUserId = Arr::get($from, 'id');
+
+        if (blank($telegramUserId)) {
+            return false;
+        }
+
+        $user = $this->userRepository->findByTelegramUserId($telegramUserId);
+
+        if (blank($user)) {
+            return false;
+        }
+
+        return in_array((int) $user->id, array_map('intval', $this->chatService->getOnDutyUserIds()), true);
+    }
+
+    /**
+     * 另開一則確認訊息（需求方 2026-12-24）
+     *
+     * ⚠⚠ **刻意「另開一則」而不是把原訊息的按鈕換掉。**
+     * 換掉的話，取消時就得把原本那排放回去 —— 而放不回去：建議回覆存在
+     * `suggestions` 欄位、四顆動作鈕重組得出來，但**題庫候選的 `item_id`
+     * 從來沒有存過**。少了它，取消一次那幾顆候選就永遠消失。
+     *
+     * 另開一則還有一個好處：那一則訊息本身就是「誰想按什麼」的紀錄 ——
+     * 正是需求方說的「看得出是哪邊發生問題」。
+     *
+     * ⚠ 確認鈕帶的是**原封不動的原始 callback_data**，按下去照原樣轉回
+     * `dispatchAction()`。另編一套動作代碼的話，兩邊的對照表遲早分岔。
+     *
+     * @param string $prefix
+     * @param array  $parts
+     * @param string $data 原始 callback_data
+     * @param array  $from
+     * @return void
+     */
+    private function askDutyConfirm($prefix, array $parts, $data, array $from)
+    {
+        $config = (array) config('constants.AUTO_REPLY.DUTY_GUARD');
+        $callback = config('constants.AUTO_REPLY.CALLBACK.DUTY_CONFIRM');
+        $who = $this->telegramNameOf($from);
+
+        $action = $this->actionLabel($prefix, $parts);
+
+        /*
+         * ⚠ **這一條一定要記。** 需求方要的「看得出是哪邊發生問題」，
+         * 群組裡那則確認訊息只解決當下 —— 事後要查「上週誰在非當班時間
+         * 按了什麼」，只有 log 答得出來。
+         *
+         * ⚠ `telegram_user_id` 也要記：顯示名稱會改，id 不會。
+         */
+        Log::info('非當班人員按了求助單按鈕，要求二次確認', [
+            'telegram_user_id' => Arr::get($from, 'id'),
+            'who'              => $who,
+            'callback'         => $data,
+            'action'           => $action,
+        ]);
+
+        $text = strtr((string) Arr::get($config, 'ASK'), [
+            '{who}'    => blank($who) ? (string) Arr::get($config, 'UNKNOWN_WHO') : $who,
+            '{action}' => $action,
+        ]);
+
+        /*
+         * ⚠ 掛在原本那一則底下（`reply_to`），不然群組裡看不出這則確認
+         * 是在講哪一張單。找不到 `ask_message_id` 的舊單就單獨發一則。
+         */
+        $this->sendToSupport(
+            $text,
+            [
+                [
+                    ['text' => (string) Arr::get($config, 'CONFIRM_BUTTON'), 'callback_data' => "{$callback}:ok:{$data}"],
+                    ['text' => (string) Arr::get($config, 'CANCEL_BUTTON'), 'callback_data' => "{$callback}:no"],
+                ],
+            ],
+            $this->askMessageIdOf($prefix, $parts)
+        );
+    }
+
+    /**
+     * 按了「確定執行」或「取消」
+     *
+     * ⚠ **誰都可以確認，不限定要跟按的人是同一個。**
+     * 限定同一個人並不會更安全（誤按的人照樣連按兩下），反而擋掉真正有用的
+     * 情況：**當班的人替誤按的同事確認或取消**。確認者的名字會寫進結果。
+     *
+     * ⚠⚠ **結果要寫回「原本那一則」**（`ticket.ask_message_id`），
+     * 不是寫在這則確認訊息上 —— 寫在這裡的話，原訊息會留著一排按不動的
+     * 舊按鈕，下一個人按下去只會得到「這張單已經處理過了」，
+     * 而那一下還會把問題原文整段蓋掉。
+     *
+     * @param array    $parts     [ok|no, 原本的 prefix, ...原本的 parts]
+     * @param int|null $messageId 這則確認訊息
+     * @param array    $from
+     * @return void
+     */
+    private function handleDutyConfirm(array $parts, $messageId, array $from)
+    {
+        $config = (array) config('constants.AUTO_REPLY.DUTY_GUARD');
+        $decision = (string) array_shift($parts);
+
+        if ($decision !== 'ok') {
+            $this->editSupportMessage($messageId, (string) Arr::get($config, 'CANCELLED'));
+
+            return;
+        }
+
+        $prefix = (string) array_shift($parts);
+
+        if (blank($prefix)) {
+            $this->editSupportMessage($messageId, (string) Arr::get($config, 'CANCELLED'));
+
+            return;
+        }
+
+        $who = $this->telegramNameOf($from);
+
+        $this->editSupportMessage($messageId, strtr((string) Arr::get($config, 'CONFIRMED'), [
+            '{who}' => blank($who) ? (string) Arr::get($config, 'UNKNOWN_WHO') : $who,
+        ]));
+
+        // 誰替誰放行的，事後要查得到（配對上面那條 warning）
+        Log::info('非當班人員的操作已被確認', [
+            'telegram_user_id' => Arr::get($from, 'id'),
+            'who'              => $who,
+            'callback'         => $prefix . ':' . implode(':', $parts),
+        ]);
+
+        // 結果寫回原訊息；舊單沒有 ask_message_id 時退回這則確認訊息
+        $target = $this->askMessageIdOf($prefix, $parts);
+
+        $this->dispatchAction($prefix, $parts, blank($target) ? $messageId : $target, $from);
+    }
+
+    /**
+     * 結果訊息尾巴那句「👤 操作：某某」（需求方 2026-12-24）
+     *
+     * 需求句裡的「**不清楚是哪邊發生問題**」有一半是這件事：
+     * 按完只說「✅ 已用 #12 … 回覆客人」，看不出是誰按的。
+     * `answered_by`／`closed_by` 本來就有寫進 DB，**只是從來沒印出來**。
+     *
+     * ⚠ 拿不到名字時回空字串，不要印「操作：（空白）」。
+     *
+     * @param array $from
+     * @return string
+     */
+    private function operatorLine(array $from)
+    {
+        $who = $this->telegramNameOf($from);
+
+        if (blank($who)) {
+            return '';
+        }
+
+        return strtr((string) config('constants.AUTO_REPLY.DUTY_GUARD.OPERATOR'), ['{who}' => $who]);
+    }
+
+    /**
+     * 這個 callback 是哪一張單的、那張單的求助訊息是哪一則
+     *
+     * ⚠ ticket id 在 `parts` 裡的位置**不一樣**：
+     * `ar:{action}:{ticket}` 在第二個，其餘（`arp`／`ars`／`arc`）在第一個。
+     * 寫死成同一個位置的話，四顆動作鈕會去查一張不存在的單。
+     *
+     * @param string $prefix
+     * @param array  $parts
+     * @return int|null
+     */
+    private function askMessageIdOf($prefix, array $parts)
+    {
+        $index = $prefix === config('constants.AUTO_REPLY.CALLBACK.ACTION') ? 1 : 0;
+        $ticket = $this->ticketRepository->find((int) Arr::get($parts, $index, 0));
+
+        return filled($ticket) ? $ticket->ask_message_id : null;
+    }
+
+    /**
+     * 把 callback 翻成一句「他想做什麼」
+     *
+     * 確認訊息要講清楚要執行的是哪一個動作 —— 只寫「確定要繼續嗎」的話，
+     * 按的人根本不知道自己剛剛碰到哪一顆。
+     *
+     * @param string $prefix
+     * @param array  $parts
+     * @return string
+     */
+    private function actionLabel($prefix, array $parts)
+    {
+        $labels = (array) config('constants.AUTO_REPLY.DUTY_GUARD.LABEL');
+        $callbacks = (array) config('constants.AUTO_REPLY.CALLBACK');
+
+        if ($prefix === Arr::get($callbacks, 'ACTION')) {
+            return (string) Arr::get(
+                $labels,
+                'ACTION.' . (string) Arr::get($parts, 0),
+                Arr::get($labels, 'UNKNOWN')
+            );
+        }
+
+        /*
+         * 其餘三種的格式都是 `{prefix}:{ticket_id}:{arg}`，
+         * 所以參數一律在第二個位置。
+         */
+        foreach (['PICK', 'SUGGEST', 'CATEGORY'] as $key) {
+            if ($prefix !== Arr::get($callbacks, $key)) {
+                continue;
+            }
+
+            return strtr((string) Arr::get($labels, $key), [
+                // ⚠ 建議回覆的索引是 0 起算，講給人聽要 +1
+                '{arg}' => $key === 'SUGGEST'
+                    ? (int) Arr::get($parts, 1, 0) + 1
+                    : (string) Arr::get($parts, 1, ''),
+            ]);
+        }
+
+        return (string) Arr::get($labels, 'UNKNOWN');
     }
 
     /**
@@ -780,7 +1063,7 @@ class AutoReplySupportService
             (string) Arr::get($suggestion, 'text'),
             '',
             '📝 這一句沒有加入題庫 —— 它綁在這張單的參數上，進題庫會讓下一個客人收到錯的答案。',
-        ]));
+        ]) . $this->operatorLine($from));
     }
 
     /**
@@ -795,9 +1078,10 @@ class AutoReplySupportService
      *
      * @param array    $parts     [ticket_id, item_id]
      * @param int|null $messageId 按鈕所在的訊息
+     * @param array    $from      按按鈕的 Telegram 身分（結果訊息要寫出是誰操作的）
      * @return void
      */
-    private function handleCandidatePicked(array $parts, $messageId)
+    private function handleCandidatePicked(array $parts, $messageId, array $from = [])
     {
         $ticket = $this->ticketRepository->find((int) Arr::get($parts, 0, 0));
 
@@ -839,7 +1123,7 @@ class AutoReplySupportService
             $lines[] = '📝 已記住客人這次的問法，之後同樣問法會自動回答。';
         }
 
-        $this->editSupportMessage($messageId, implode("\n", $lines));
+        $this->editSupportMessage($messageId, implode("\n", $lines) . $this->operatorLine($from));
     }
 
     /**
