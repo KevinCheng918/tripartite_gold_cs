@@ -246,10 +246,18 @@ class AutoReplyService
 
         $customerText = (string) Arr::get($diagnose, 'customer_text');
 
-        // 查不出明確原因 —— 轉人工，診斷結果附在求助單上
+        /*
+         * 查不出明確原因 —— 轉人工，診斷結果附在求助單上。
+         *
+         * ⚠ 連同**建議回覆**一起帶過去（需求方 2026-12-24）：
+         * 以前這條路只丟一段內部診斷給同仁，要回什麼得自己從頭打。
+         * `suggestions` 只在這條路才有值（敢自動回的那條不會產生，
+         * 見 `ApplyErrorDiagnoseService::diagnose()`）。
+         */
         if (blank($customerText)) {
             $this->replyWait($group, $question, $messageId, [], $history, null,
-                (string) Arr::get($diagnose, 'staff_text'));
+                (string) Arr::get($diagnose, 'staff_text'),
+                (array) Arr::get($diagnose, 'suggestions', []));
 
             return true;
         }
@@ -1283,10 +1291,11 @@ class AutoReplyService
      * @param array         $result    比對器的輸出，附在求助訊息裡給同仁參考
      * @param array         $history   近期對話，附在求助訊息裡讓同仁不用切視窗
      * @param string|null   $opening   模型這次生成的承接句，接在「稍等」前面
-     * @param string|null   $extraHint 另外要附在求助單上的內容（目前是開單預排查的診斷）
+     * @param string|null   $extraHint   另外要附在求助單上的內容（目前是開單預排查的診斷）
+     * @param array         $suggestions 建議回覆（需求方 2026-12-24），做成按鈕給同仁挑
      * @return void
      */
-    private function replyWait(TelegramGroup $group, $question, $messageId, array $result = [], array $history = [], $opening = null, $extraHint = null)
+    private function replyWait(TelegramGroup $group, $question, $messageId, array $result = [], array $history = [], $opening = null, $extraHint = null, array $suggestions = [])
     {
         /*
          * 這裡以前有「5 分鐘內剛說過稍等就不再回」的冷卻，已移除。
@@ -1330,7 +1339,8 @@ class AutoReplyService
             $messageId,
             $this->buildHint($result, $extraHint),
             $history,
-            (array) Arr::get($result, 'candidates', [])
+            (array) Arr::get($result, 'candidates', []),
+            $suggestions
         );
 
         /*

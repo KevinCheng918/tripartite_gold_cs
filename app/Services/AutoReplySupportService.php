@@ -9,6 +9,7 @@ use App\Repositories\AutoReplyTicketRemindRepository;
 use App\Repositories\AutoReplyTicketRepository;
 use App\Repositories\QuickReplyRepository;
 use App\Repositories\TelegramRepository;
+use App\Services\ApplyErrorDiagnoseService;
 use App\Services\AutoReply\AnswerSplitter;
 use App\Services\Notify\EscalatingReminder;
 use App\Services\Notify\NoticeText;
@@ -135,7 +136,7 @@ class AutoReplySupportService
      * @param array         $candidates 沾得上邊的題目 id，最相近的在前
      * @return AutoReplyTicket|null
      */
-    public function openTicket(TelegramGroup $group, $question, $messageId = null, $hint = null, array $history = [], array $candidates = [])
+    public function openTicket(TelegramGroup $group, $question, $messageId = null, $hint = null, array $history = [], array $candidates = [], array $suggestions = [])
     {
         if (!$this->supportGroup->isConfigured()) {
             Log::warning('未設定內部支援群組，答不出來的問題沒有轉出去', ['group_id' => $group->id]);
@@ -162,12 +163,31 @@ class AutoReplySupportService
             'message_id'        => $messageId,
             'question'          => $question,
             'status'            => config('constants.AUTO_REPLY.TICKET_STATUS.PENDING'),
+
+            /*
+             * ⚠⚠ **建議回覆要存快照**（需求方 2026-12-24）。
+             * Telegram 的 `callback_data` 只有 64 bytes，塞不下一整句回覆，
+             * 所以按鈕只帶索引、內容存在這裡。存參數之後再算一次的話，
+             * 規則表改過之後按鈕上寫的跟實際送出去的會變成兩回事。
+             */
+            'suggestions'       => blank($suggestions) ? null : array_values($suggestions),
         ]);
 
-        // 候選按鈕要等 ticket 建好才組得出來（callback_data 需要 ticket id）
+        /*
+         * 候選按鈕要等 ticket 建好才組得出來（callback_data 需要 ticket id）。
+         *
+         * ⚠ 建議回覆排在題庫候選**前面**：預排查是針對這一則算出來的，
+         * 題庫候選是模型猜的相似題 —— 前者的命中率高得多。
+         */
+        $rows = array_merge(
+            (array) $this->buildSuggestKeyboard($ticket->id, $suggestions),
+            (array) $this->buildCandidateKeyboard($ticket->id, $candidates)
+        );
+
         $result = $this->sendToSupport(
             $this->buildAskText($group, $question, $hint, $history),
-            $this->buildCandidateKeyboard($ticket->id, $candidates)
+            // ⚠ 一顆按鈕都沒有時要給 null 不是空陣列 —— 空的 reply_markup 會被 Telegram 退回
+            blank($rows) ? null : $rows
         );
         $askMessageId = Arr::get($result, 'result.message_id');
 
@@ -665,7 +685,102 @@ class AutoReplySupportService
 
         if ($prefix === config('constants.AUTO_REPLY.CALLBACK.PICK')) {
             $this->handleCandidatePicked($parts, $messageId);
+
+            return;
         }
+
+        if ($prefix === config('constants.AUTO_REPLY.CALLBACK.SUGGEST')) {
+            // 按的人要記下來 —— 這句是他挑的，出事時要找得到人
+            $this->handleSuggestionPicked($parts, $messageId, (array) Arr::get($callback, 'from', []));
+        }
+    }
+
+    /**
+     * 同仁按了某一句「建議回覆」（需求方 2026-12-24）
+     *
+     * 「預排查後……根據預排查的結果列出建議的回覆讓客服可以選擇」
+     *
+     * ⚠⚠ **刻意不自動加入題庫。** 這類答案綁在那一張單的參數上
+     * （「您這筆是 18 碼」「缺少超商繳費代碼」），進題庫之後下一個參數不同的
+     * 客人會收到錯的答案 —— 那正是題庫最怕的事。所以走
+     * `CLOSE_ACTION.REPLY_ONLY`（＝客人拿到答案了，但題庫沒長），
+     * 每日統計本來就會把這種挑出來。
+     *
+     * ⚠ 內容讀的是**開單當下存的快照**，不是現場重算 —— 規則表改過之後，
+     * 按鈕上寫的跟實際送出去的不能變成兩回事。
+     *
+     * @param array    $parts     [ticket_id, index]
+     * @param int|null $messageId 按鈕所在的訊息
+     * @param array    $from      按按鈕的 Telegram 身分
+     * @return void
+     */
+    private function handleSuggestionPicked(array $parts, $messageId, array $from = [])
+    {
+        $ticket = $this->ticketRepository->find((int) Arr::get($parts, 0, 0));
+
+        // 只擋已送出／已入題庫，理由見 `AutoReplyTicket::isAnswerDelivered()`
+        if (blank($ticket) || $ticket->isAnswerDelivered()) {
+            $this->editSupportMessage($messageId, '這張單已經處理過了。');
+
+            return;
+        }
+
+        $index = (int) Arr::get($parts, 1, -1);
+        $suggestion = Arr::get((array) $ticket->suggestions, $index);
+
+        /*
+         * ⚠ 索引對不到就停下來，不要退而求其次挑第一句 ——
+         * 送出去的是原文轉給客人的內容，挑錯一句比沒挑嚴重得多。
+         * 正常不會發生（按鈕是開單當下照同一份陣列產的）。
+         */
+        if (blank($suggestion) || blank(Arr::get($suggestion, 'text'))) {
+            Log::warning('建議回覆的索引對不到內容', [
+                'ticket_id' => $ticket->id,
+                'index'     => $index,
+            ]);
+            $this->editSupportMessage($messageId, '⚠️ 這個建議已經失效了，請改用引用回覆作答。');
+
+            return;
+        }
+
+        /*
+         * 先把答案寫進單子，再走跟「① 回覆客人」完全一樣的那條路
+         * （`ReplyTicketJob` 會讀 `answer`）—— 另寫一條送訊息的路的話，
+         * 承接句、分段、失敗處理就有兩份。
+         */
+        /*
+         * ⚠ **一次寫完，不要拆成「先寫答案、送完再寫狀態」兩次。**
+         * 中間失敗的話，單子會停在「有答案但還是待處理」—— 催單排程會
+         * 繼續催一張其實已經有答案的單，而且沒有人看得出來為什麼。
+         *
+         * ⚠ `close_action` 走 `REPLY_ONLY`（客人拿到答案、題庫沒長）：
+         * 建議回覆**刻意不入題庫**，理由見這支方法的說明。
+         *   每一個分支都要寫 `close_action` —— 每日統計完全靠它分類。
+         */
+        $this->ticketRepository->update($ticket, [
+            'answer'       => (string) Arr::get($suggestion, 'text'),
+            'answered_by'  => $this->telegramNameOf($from),
+            'answered_at'  => now(),
+            'status'       => config('constants.AUTO_REPLY.TICKET_STATUS.REPLIED'),
+            'close_action' => config('constants.AUTO_REPLY.CLOSE_ACTION.REPLY_ONLY'),
+        ]);
+
+        /*
+         * ⚠ 排在 update 之後：Job 會去讀 `answer`，先排的話它可能在欄位
+         * 寫進去之前就跑起來（queue driver 是 sync 以外的設定時）。
+         * ⚠ 不要 `fresh()`：Job 只吃 id，多一次查詢沒有任何用處。
+         */
+        $this->queueCustomerReply($ticket);
+
+        $label = (string) Arr::get($suggestion, 'label');
+
+        $this->editSupportMessage($messageId, implode("\n", [
+            "✅ 已用這一句回覆客人：{$label}",
+            '',
+            (string) Arr::get($suggestion, 'text'),
+            '',
+            '📝 這一句沒有加入題庫 —— 它綁在這張單的參數上，進題庫會讓下一個客人收到錯的答案。',
+        ]));
     }
 
     /**
@@ -1270,6 +1385,58 @@ class AutoReplySupportService
      * @param array $candidates 題目 id，最相近的在前
      * @return array|null 沒有候選時回 null（Telegram 不接受空的 keyboard）
      */
+    /**
+     * 建議回覆的按鈕（需求方 2026-12-24）
+     *
+     * 「預排查後……根據預排查的結果列出建議的回覆讓客服可以選擇」
+     *
+     * ⚠⚠ **`callback_data` 只放索引，不放文字**（64 bytes 上限）。
+     * 內容已經在 `auto_reply_ticket.suggestions` 裡，按下去再讀回來。
+     *
+     * ⚠ 模型寫的那幾句要標出來（`SUGGEST_AI_PREFIX`）——
+     * 客服得知道這句沒有經過人審，按之前要自己讀一遍。
+     *
+     * ⚠ 按鈕文字過長會被 Telegram 截掉，所以自己先截並補省略號
+     * （跟題庫候選同一套做法）。
+     *
+     * @param int   $ticketId
+     * @param array $suggestions [{source,label,text}]
+     * @return array|null
+     */
+    private function buildSuggestKeyboard($ticketId, array $suggestions)
+    {
+        if (blank($suggestions)) {
+            return null;
+        }
+
+        $prefix = config('constants.AUTO_REPLY.CALLBACK.SUGGEST');
+        $aiPrefix = (string) config('constants.APPLY_DIAGNOSE.SUGGEST_AI_PREFIX');
+        $rulePrefix = (string) config('constants.APPLY_DIAGNOSE.SUGGEST_RULE_PREFIX');
+        $aiSource = ApplyErrorDiagnoseService::SUGGEST_AI;
+        $rows = [];
+
+        foreach (array_values($suggestions) as $index => $item) {
+            $label = (string) Arr::get($item, 'label');
+
+            if (blank($label)) {
+                continue;
+            }
+
+            if (mb_strlen($label) > self::BUTTON_LABEL_CHARS) {
+                $label = mb_substr($label, 0, self::BUTTON_LABEL_CHARS) . '…';
+            }
+
+            $mark = Arr::get($item, 'source') === $aiSource ? $aiPrefix : $rulePrefix;
+
+            $rows[] = [[
+                'text'          => "{$mark}{$label}",
+                'callback_data' => "{$prefix}:{$ticketId}:{$index}",
+            ]];
+        }
+
+        return blank($rows) ? null : $rows;
+    }
+
     private function buildCandidateKeyboard($ticketId, array $candidates)
     {
         if (blank($candidates)) {

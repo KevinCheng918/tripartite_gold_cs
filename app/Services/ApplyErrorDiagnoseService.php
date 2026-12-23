@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Services\AutoReply\ApplyDumpParser;
+use App\Services\AutoReply\SuggestionWriter;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 
@@ -61,11 +62,28 @@ class ApplyErrorDiagnoseService
     /** @var string 合規但內容可疑 */
     const LEVEL_SUSPICIOUS = 'suspicious';
 
-    private $parser;
+    /*
+     * 建議回覆是哪一種來源（需求方 2026-12-24）。
+     *
+     * ⚠ `ai` 那種在按鈕上要標出來 —— 客服得知道這句沒有經過人審。
+     */
+    /** @var string 錯誤碼的固定說法（規則表）*/
+    const SUGGEST_CODE = 'code';
 
-    public function __construct(ApplyDumpParser $parser)
+    /** @var string 預排查找到的那一條 */
+    const SUGGEST_FINDING = 'finding';
+
+    /** @var string 模型寫的 */
+    const SUGGEST_AI = 'ai';
+
+    private $parser;
+    // 規則表查不到建議時才用得到（需求方 2026-12-24）
+    private $suggestionWriter;
+
+    public function __construct(ApplyDumpParser $parser, SuggestionWriter $suggestionWriter)
     {
         $this->parser = $parser;
+        $this->suggestionWriter = $suggestionWriter;
     }
 
     /**
@@ -172,13 +190,181 @@ class ApplyErrorDiagnoseService
             'suspicious' => array_column(Arr::get($findings, self::LEVEL_SUSPICIOUS, []), 'field'),
         ]);
 
+        $customerText = $this->customerText($findings, $code, $resolved);
+
         return [
             'flow'          => $resolved,
             'code'          => $code,
+            // API 自己回的那句（`result.msg`）。規則表查不到時它是最有價值的線索
+            'message'       => Arr::get($parsed, 'msg'),
             'findings'      => $findings,
-            'customer_text' => $this->customerText($findings, $code, $resolved),
+            'customer_text' => $customerText,
             'staff_text'    => $this->staffText($resolved, $code, $flow, $findings),
+
+            /*
+             * 給客服挑的建議回覆（需求方 2026-12-24）。
+             *
+             * ⚠⚠ **`customer_text` 有東西時一律不產生建議。**
+             * 那代表預排查「敢自動回客人」，客人已經收到答案了 ——
+             * 再給客服一排按鈕只會讓他再回一次（需求方 2026-12-24 裁示：
+             * 對得上碼的維持自動回，建議只在不敢自動回時出現）。
+             */
+            'suggestions'   => filled($customerText)
+                ? []
+                : $this->suggestions($resolved, $code, Arr::get($parsed, 'msg'), $findings),
         ];
+    }
+
+    /**
+     * 組建議回覆（需求方 2026-12-24）
+     *
+     * 優先序：錯誤碼的固定說法 → 預排查的 finding → 都沒有才叫模型。
+     *
+     * ⚠⚠ **錯誤碼那一句一定要排第一。**
+     * 有些欄位是**條件必填**、條件在 `CHANNEL_REQUIRED`（通道 × 欄位），
+     * 而**客服系統不知道站台走哪個通道**（那在主系統的 `payment` 表）——
+     * 所以像 `cvs_payment` 這種，預排查**結構上就查不到**。
+     * 只拿 findings 生成的話，2026-12-23 那一則會去建議客人改
+     * `bank_data_json`，但那根本不是他被擋的原因，**反而把人帶偏**。
+     *
+     * ⚠ 模型只在前兩種都沒有時才呼叫（短路，不要白燒額度）。
+     *
+     * @param string      $flow
+     * @param int|null    $code
+     * @param string|null $apiMessage
+     * @param array       $findings
+     * @return array<array{source: string, label: string, text: string}>
+     */
+    private function suggestions($flow, $code, $apiMessage, array $findings)
+    {
+        $limit = (int) config('constants.APPLY_DIAGNOSE.SUGGEST_LIMIT');
+        $config = (array) config('constants.APPLY_DIAGNOSE');
+        $out = [];
+
+        // ① 錯誤碼的固定說法
+        $byCode = $this->customerCodeText($flow, $code);
+
+        if (filled($byCode)) {
+            $out[] = [
+                'source' => self::SUGGEST_CODE,
+                'label'  => (string) $this->codeLabel($flow, $code),
+                'text'   => $byCode,
+            ];
+        }
+
+        // ② 預排查找到的那幾條（`suspicious` 不算，那是猜的）
+        foreach ($this->suggestableFindings($findings) as $finding) {
+            if (count($out) >= $limit) {
+                break;
+            }
+
+            $line = $this->customerLine($finding, $config, $flow);
+
+            if (blank($line)) {
+                continue;
+            }
+
+            $out[] = [
+                'source' => self::SUGGEST_FINDING,
+                'label'  => (string) Arr::get($finding, 'label', Arr::get($finding, 'field')),
+                // `customerLine()` 產的是帶 HTML 標籤的條列，去掉標籤才能當獨立一句
+                'text'   => trim(strip_tags(str_replace('・', '', $line))),
+            ];
+        }
+
+        if (filled($out)) {
+            return $out;
+        }
+
+        // ③ 規則一條都生不出來才叫模型
+        foreach ($this->suggestionWriter->write($this->flowLabel($flow), $code, $apiMessage, $limit) as $item) {
+            $out[] = [
+                'source' => self::SUGGEST_AI,
+                'label'  => (string) Arr::get($item, 'label'),
+                'text'   => (string) Arr::get($item, 'text'),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * 錯誤碼對應的「給客人看的一句話」
+     *
+     * ⚠ 跟 `codeText()` 讀的是**不同兩張表**：那一支讀 `CODES`（內部用語，
+     * 像「同單多組銀行資料異常」），這一支讀 `CUSTOMER_CODES`。
+     * 共用一張表的話，內部用語會被原文轉給客人。
+     *
+     * @param string   $flow
+     * @param int|null $code
+     * @return string
+     */
+    private function customerCodeText($flow, $code)
+    {
+        /*
+         * ⚠ 用 `blank()` 不用 `=== null`（PROMPTS.md 的空值判斷規則）。
+         * 這裡兩者等價 —— 錯誤碼是負數或 10001 起跳，不會是 0。
+         *
+         * ⚠ 同一個檔案裡既有的 `explainsCode()`／`findingsToTell()`／
+         * `isGeneric()` 還是寫 `=== null`，那是改版前的寫法，這次沒順手掃
+         * （不在這次範圍，而且它們是另一組判斷）。
+         */
+        if (blank($code)) {
+            return '';
+        }
+
+        $text = config("apply_rules.CUSTOMER_CODES.{$flow}.{$code}");
+
+        if (blank($text)) {
+            $text = config("apply_rules.CUSTOMER_GLOBAL_CODES.{$code}");
+        }
+
+        return (string) $text;
+    }
+
+    /**
+     * 按鈕上那個短標題（用內部的碼說明，客服看的）
+     *
+     * @param string   $flow
+     * @param int|null $code
+     * @return string
+     */
+    private function codeLabel($flow, $code)
+    {
+        $label = config("apply_rules.CODES.{$flow}.{$code}");
+
+        if (blank($label)) {
+            $label = config("apply_rules.GLOBAL_CODES.{$code}");
+        }
+
+        return blank($label) ? (string) $code : "{$code} {$label}";
+    }
+
+    /**
+     * 哪幾條 finding 可以做成建議
+     *
+     * ⚠ `suspicious` 一律排除 —— 那是猜的，沿用「不講給客人聽」的既有原則。
+     *
+     * @param array $findings
+     * @return array
+     */
+    private function suggestableFindings(array $findings)
+    {
+        return array_merge(
+            (array) Arr::get($findings, self::LEVEL_BLOCKED, []),
+            (array) Arr::get($findings, self::LEVEL_FATAL, [])
+        );
+    }
+
+    /**
+     * 代收／代付的中文說法（餵給模型用）
+     *
+     * @param string $flow
+     * @return string
+     */
+    private function flowLabel($flow)
+    {
+        return (string) config("apply_rules.FLOW_LABEL.{$flow}", $flow);
     }
 
     /**

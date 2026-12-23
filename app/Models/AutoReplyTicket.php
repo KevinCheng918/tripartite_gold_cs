@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int         $telegram_group_id
  * @property int|null    $message_id          客人那則訊息（TTL 清理後為 null）
  * @property string      $question            客人問題原文（快照）
+ * @property array|null  $suggestions         開單預排查給的建議回覆 [{source,label,text}]
  * @property int|null    $ask_message_id      求助訊息在內部群組的 telegram message_id
  * @property int|null    $ask_chat_id         那則求助訊息發在哪個支援群組（舊資料可能為 null）
  * @property string|null $answer              自己人的回答原文
@@ -55,6 +56,14 @@ class AutoReplyTicket extends Model
          */
         'close_action'        => 'integer',
         'quick_reply_item_id' => 'integer',
+
+        /*
+         * 開單預排查給的建議回覆快照（需求方 2026-12-24）。
+         *
+         * ⚠ 存的是**當下組好的文字**，不是生成參數 —— 規則表改過之後，
+         * 按鈕上寫的跟實際送出去的不能變成兩回事。
+         */
+        'suggestions'         => 'array',
     ];
 
     /**
