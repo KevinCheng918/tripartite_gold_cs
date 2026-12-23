@@ -1,5 +1,10 @@
 # 任務看板（Task Board）
 
+## 新增任務彈窗（v4.65，2026-12-23）
+
+- `#modal-task` 使用 `task-board.css` 的看板深淺色變數。桌機左側填標題、專案、站台與描述，右側設定優先順序、日期和人員。900px 以下改單欄，只有表單內容捲動，關閉與送出保留安全區。
+- `#form-task` 保留原欄位 ID 和送出格式。站台清單在欄位下方展開，描述保留 TinyMCE 內嵌附件。指派與參與名單使用 details，結案責任說明常駐。`public/js/task-create.js` 從勾選項目產生姓名摘要，`filterNewTaskPeople` 切換專案及重開時同步重算摘要和空名單提示。
+
 ## 手機任務詳情的頁首安全區（v4.59，2026-12-21）
 
 固定頁首、主內容與任務面板共用 `public/css/custom.css` 的 `--app-header-height`，包含 60px 與頂部安全區。面板頂端和可用高度同時依此計算。勿在 Blade 寫死 top 或 height，否則頁首會遮住動作列。

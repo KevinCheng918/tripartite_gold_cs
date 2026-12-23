@@ -58,6 +58,10 @@ return [
     'station_search_ph' => 'Search station...',
     'station_unset'     => 'Not selected',
 
+    'title_prompt' => 'What needs to be done?',
+    'choose_project' => 'Select a project',
+    'select_people' => 'Select one or more people',
+    'no_people' => 'No people available',
     'action_create_task'    => 'New Task',
     'action_create_project' => 'New Project',
     'action_edit'           => 'Edit',

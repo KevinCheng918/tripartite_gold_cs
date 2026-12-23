@@ -58,6 +58,10 @@ return [
     'station_search_ph' => '搜寻站台...',
     'station_unset'     => '未选择',
 
+    'title_prompt' => '要完成什么任务？',
+    'choose_project' => '请选择项目',
+    'select_people' => '选择人员（可多选）',
+    'no_people' => '没有可选的人员',
     'action_create_task'    => '新增任务',
     'action_create_project' => '新增项目',
     'action_edit'           => '编辑',

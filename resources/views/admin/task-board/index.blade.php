@@ -190,71 +190,71 @@
     </div>
     </div>{{-- end kanban-board-wrapper --}}
 
-    {{-- 新增/編輯任務 Modal --}}
-    <div class="modal fade" id="modal-task" tabindex="-1">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
+    {{-- 新增任務 --}}
+    <div class="modal fade" id="modal-task" tabindex="-1" aria-labelledby="modal-task-title">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <form class="modal-content" id="form-task">
+                <input type="hidden" id="task-id">
                 <div class="modal-header">
                     <h5 class="modal-title" id="modal-task-title">{{ trans('task_board.action_create_task') }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ trans('task_board.detail.close') }}"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="form-task">
-                        <input type="hidden" id="task-id">
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('task_board.field_project') }} <span class="text-danger">*</span></label>
-                            <select id="task-project" class="form-select" required>
-                                <option value="">請選擇專案</option>
-                                @foreach($projects as $p)
-                                    <option value="{{ $p->id }}">{{ $p->name }}</option>
-                                @endforeach
-                            </select>
+                    <div class="tc-main">
+                        <div>
+                            <label class="form-label" for="task-title">{{ trans('task_board.field_title') }} <span>*</span></label>
+                            <input type="text" id="task-title" class="form-control" required maxlength="200" placeholder="{{ trans('task_board.title_prompt') }}">
                         </div>
-                        {{-- 站台數量多，用系統篩選 + 關鍵字搜尋，與編輯任務時的選擇方式一致 --}}
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('task_board.field_station') }}</label>
-                            {{-- 收合式：預設只顯示目前選擇，點擊才展開篩選與清單 --}}
-                            <div class="tb-station-picker">
-                                <button type="button" class="form-select text-start" id="task-station-toggle">
-                                    <span id="task-station-label">{{ trans('task_board.station_unset') }}</span>
-                                </button>
-                                <div class="tb-station-panel d-none" id="task-station-panel">
-                                    <div class="row g-2 p-2">
-                                        <div class="col">
-                                            <select class="form-select form-select-sm" id="task-station-system">
-                                                <option value="">{{ trans('task_board.all_systems') }}</option>
-                                                @foreach($systems as $sys)
-                                                    <option value="{{ $sys->id }}">{{ $sys->name }}</option>
-                                                @endforeach
-                                            </select>
+                        <div class="tc-context">
+                            <div>
+                                <label class="form-label" for="task-project">{{ trans('task_board.field_project') }} <span>*</span></label>
+                                <select id="task-project" class="form-select" required>
+                                    <option value="">{{ trans('task_board.choose_project') }}</option>
+                                    @foreach($projects as $p)
+                                        <option value="{{ $p->id }}">{{ $p->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label" for="task-station-toggle">{{ trans('task_board.field_station') }}</label>
+                                <div class="tb-station-picker">
+                                    <button type="button" class="form-select text-start" id="task-station-toggle" aria-controls="task-station-panel" aria-expanded="false">
+                                        <span id="task-station-label">{{ trans('task_board.station_unset') }}</span>
+                                    </button>
+                                    <div class="tb-station-panel d-none" id="task-station-panel">
+                                        <div class="row g-2 p-2">
+                                            <div class="col">
+                                                <select class="form-select form-select-sm" id="task-station-system" aria-label="{{ trans('task_board.field_system') }}">
+                                                    <option value="">{{ trans('task_board.all_systems') }}</option>
+                                                    @foreach($systems as $sys)
+                                                        <option value="{{ $sys->id }}">{{ $sys->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div class="col">
+                                                <input type="text" class="form-control form-control-sm" id="task-station-search" aria-label="{{ trans('task_board.station_search_ph') }}"
+                                                       placeholder="{{ trans('task_board.station_search_ph') }}" autocomplete="off">
+                                            </div>
                                         </div>
-                                        <div class="col">
-                                            <input type="text" class="form-control form-control-sm" id="task-station-search"
-                                                   placeholder="{{ trans('task_board.station_search_ph') }}" autocomplete="off">
+                                        <div id="task-station-list">
+                                            <a href="javascript:void(0)" class="list-group-item list-group-item-action js-task-station-pick active"
+                                               data-id="" data-label="{{ trans('task_board.station_unset') }}">{{ trans('task_board.station_unset') }}</a>
+                                            @foreach($stations as $st)
+                                                <a href="javascript:void(0)" class="list-group-item list-group-item-action js-task-station-pick"
+                                                   data-id="{{ $st->id }}" data-system="{{ $st->system_id }}" data-name="{{ strtolower($st->name) }}"
+                                                   data-label="{{ ($st->system ? $st->system->name : '-') }} / {{ $st->name }}">
+                                                    <span class="text-muted">{{ trans('task_board.field_system') }}：</span>{{ $st->system ? $st->system->name : '-' }}
+                                                    <span class="text-muted ms-2">{{ trans('task_board.field_station') }}：</span><strong>{{ $st->name }}</strong>
+                                                </a>
+                                            @endforeach
                                         </div>
-                                    </div>
-                                    <div id="task-station-list">
-                                        <a href="javascript:void(0)" class="list-group-item list-group-item-action js-task-station-pick active"
-                                           data-id="" data-label="{{ trans('task_board.station_unset') }}">{{ trans('task_board.station_unset') }}</a>
-                                        @foreach($stations as $st)
-                                            <a href="javascript:void(0)" class="list-group-item list-group-item-action js-task-station-pick"
-                                               data-id="{{ $st->id }}" data-system="{{ $st->system_id }}" data-name="{{ strtolower($st->name) }}"
-                                               data-label="{{ ($st->system ? $st->system->name : '-') }} / {{ $st->name }}">
-                                                <span class="text-muted">{{ trans('task_board.field_system') }}：</span>{{ $st->system ? $st->system->name : '-' }}
-                                                <span class="text-muted ms-2">{{ trans('task_board.field_station') }}：</span><strong>{{ $st->name }}</strong>
-                                            </a>
-                                        @endforeach
                                     </div>
                                 </div>
+                                <input type="hidden" id="task-station" value="">
                             </div>
-                            <input type="hidden" id="task-station" value="">
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('task_board.field_title') }} <span class="text-danger">*</span></label>
-                            <input type="text" id="task-title" class="form-control" required maxlength="200">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('task_board.field_description') }}</label>
+                        <div>
+                            <label class="form-label" for="task-description">{{ trans('task_board.field_description') }}</label>
                             <textarea id="task-description" class="tinymce-editor"></textarea>
                             {{-- ⚠ 這一行取代了原本的「附件」欄位（需求方 2026-10-30）：
                                  檔案要插在游標那一行，不要集中在底下。
@@ -264,59 +264,50 @@
                                 <i class="fas fa-paperclip me-1"></i>{{ trans('task_board.description_drop_hint') }}
                             </small>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('task_board.field_priority') }}</label>
-                            <div class="d-flex gap-2">
-                                <input type="radio" class="btn-check" name="task_priority" value="1" id="pri-low" autocomplete="off">
-                                <label class="btn btn-outline-secondary flex-fill" for="pri-low">{{ trans('task_board.priority_low') }}</label>
-                                <input type="radio" class="btn-check" name="task_priority" value="2" id="pri-medium" autocomplete="off" checked>
-                                <label class="btn btn-outline-info flex-fill" for="pri-medium">{{ trans('task_board.priority_medium') }}</label>
-                                <input type="radio" class="btn-check" name="task_priority" value="3" id="pri-high" autocomplete="off">
-                                <label class="btn btn-outline-warning flex-fill" for="pri-high">{{ trans('task_board.priority_high') }}</label>
-                                <input type="radio" class="btn-check" name="task_priority" value="4" id="pri-urgent" autocomplete="off">
-                                <label class="btn btn-outline-danger flex-fill" for="pri-urgent">{{ trans('task_board.priority_urgent') }}</label>
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('task_board.field_assignee') }}</label>
-                            <div id="task-assignee-list" style="max-height:150px;overflow-y:auto;border:1px solid #dee2e6;border-radius:0.25rem;padding:0.5rem">
-                                @foreach($assignees as $u)
-                                    {{-- data-user-id：選了專案之後要照參與專案過濾這一列（見 filterNewTaskPeople） --}}
-                                    <div class="form-check js-people-row" data-user-id="{{ $u->id }}">
-                                        <input class="form-check-input js-assignee-check" type="checkbox" value="{{ $u->id }}" id="assignee-{{ $u->id }}">
-                                        <label class="form-check-label" for="assignee-{{ $u->id }}">{{ $u->nickname }}</label>
-                                    </div>
+                    </div>
+                    <div class="tc-settings">
+                        <fieldset>
+                            <legend class="form-label">{{ trans('task_board.field_priority') }}</legend>
+                            <div class="tc-priority">
+                                @foreach([1 => 'low', 2 => 'medium', 3 => 'high', 4 => 'urgent'] as $value => $priority)
+                                    <input type="radio" class="btn-check" name="task_priority" value="{{ $value }}" id="pri-{{ $priority }}" autocomplete="off" {{ $value === 2 ? 'checked' : '' }}>
+                                    <label for="pri-{{ $priority }}">{{ trans("task_board.priority_{$priority}") }}</label>
                                 @endforeach
                             </div>
-                            <small class="form-text text-muted">{{ trans('task_board.assignee_hint') }}</small>
-                        </div>
-                        {{-- 參與人（需求方 2026-10-30）—— 新增時就可以填。
-                             ⚠ 兩個欄位長得一樣，底下那句說明差別**不能省**，
-                             不然沒有人知道該把誰填進哪一個 --}}
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('task_board.field_participant') }}</label>
-                            <div id="task-participant-list" style="max-height:150px;overflow-y:auto;border:1px solid #dee2e6;border-radius:0.25rem;padding:0.5rem">
-                                @foreach($assignees as $u)
-                                    {{-- data-user-id：選了專案之後要照參與專案過濾這一列（見 filterNewTaskPeople） --}}
-                                    <div class="form-check js-people-row" data-user-id="{{ $u->id }}">
-                                        <input class="form-check-input js-participant-check" type="checkbox" value="{{ $u->id }}" id="participant-{{ $u->id }}">
-                                        <label class="form-check-label" for="participant-{{ $u->id }}">{{ $u->nickname }}</label>
-                                    </div>
-                                @endforeach
-                            </div>
-                            <small class="form-text text-muted">{{ trans('task_board.participant_hint') }}</small>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ trans('task_board.field_due_date') }}</label>
+                        </fieldset>
+                        <div>
+                            <label class="form-label" for="task-due-date">{{ trans('task_board.field_due_date') }}</label>
                             <input type="date" id="task-due-date" class="form-control">
                         </div>
-                        <div class="text-end">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                            <button type="submit" class="btn btn-primary">確認</button>
-                        </div>
-                    </form>
+                        {{-- 兩種角色都保留結案責任說明，名單共用專案過濾規則。 --}}
+                        @foreach(['assignee' => 'user-check', 'participant' => 'users'] as $role => $icon)
+                            <div class="tc-role">
+                                <div class="form-label" id="tc-{{ $role }}"><i class="fas fa-{{ $icon }} me-2" aria-hidden="true"></i>{{ trans("task_board.field_{$role}") }}</div>
+                                <details>
+                                    <summary aria-labelledby="tc-{{ $role }} tc-selected-{{ $role }}">
+                                        <span id="tc-selected-{{ $role }}" data-empty="{{ trans('task_board.select_people') }}">{{ trans('task_board.select_people') }}</span>
+                                        <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                                    </summary>
+                                    <div id="task-{{ $role }}-list" class="tc-list">
+                                        @foreach($assignees as $u)
+                                            <label class="js-people-row" data-user-id="{{ $u->id }}">
+                                                <input class="form-check-input js-{{ $role }}-check" type="checkbox" value="{{ $u->id }}" id="{{ $role }}-{{ $u->id }}">
+                                                <span>{{ $u->nickname }}</span>
+                                            </label>
+                                        @endforeach
+                                        <small class="tc-empty">{{ trans('task_board.no_people') }}</small>
+                                    </div>
+                                </details>
+                                <small class="form-text">{{ trans("task_board.{$role}_hint") }}</small>
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
-            </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn tc-cancel" data-bs-dismiss="modal">{{ trans('task_board.action_cancel') }}</button>
+                    <button type="submit" class="btn tc-submit"><i class="fas fa-plus me-2" aria-hidden="true"></i>{{ trans('task_board.action_create_task') }}</button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -552,6 +543,7 @@
 
 @section('scripts')
 <script src="{{ asset('js/task-detail.js') }}?v={{ filemtime(public_path('js/task-detail.js')) }}"></script>
+<script src="{{ asset('js/task-create.js') }}?v={{ filemtime(public_path('js/task-create.js')) }}"></script>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
 <script>
 $(function () {
@@ -2661,7 +2653,7 @@ $(function () {
      */
     function toggleTaskStationPanel(open) {
         $('#task-station-panel').toggleClass('d-none', !open);
-        $('#task-station-toggle').toggleClass('is-open', open);
+        $('#task-station-toggle').toggleClass('is-open', open).attr('aria-expanded', open);
         if (open) $('#task-station-search').trigger('focus');
     }
 
@@ -2725,6 +2717,7 @@ $(function () {
 
             $row.toggle(allowed);
         });
+        window.taskCreate.resetPanels();
     }
 
     $('#task-project').on('change', filterNewTaskPeople);
@@ -3335,7 +3328,7 @@ function whenTinyReady(callback) {
 $('#modal-task').on('shown.bs.modal', function () {
     whenTinyReady(function () {
         if (!tinymce.get('task-description')) {
-            tinymce.init(getTinyConfig({ selector: '#task-description' }));
+            tinymce.init(getTinyConfig(window.taskCreate.editorOptions()));
         }
     });
 });
