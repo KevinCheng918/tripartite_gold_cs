@@ -323,8 +323,11 @@
     transition: opacity 0.15s ease;
 }
 
-/* 任務詳情與移到 body 的異動紀錄共用色票。 */
-:is(#task-side-panel, #modal-task-activities, #modal-prop-edit, #modal-task) {
+/* 任務詳情與移到 body 的異動紀錄共用色票。
+   ⚠ `.cr-picker` 與 `.cr-names` 也在這一串裡：它們是**掛在 body 上**的浮層
+   （留言區是捲動容器，absolute 會被裁掉），不在 `#task-side-panel` 之內，
+   所以拿不到底下這組 token。把它們加進選擇器，色票就只有這一份。 */
+:is(#task-side-panel, #modal-task-activities, #modal-prop-edit, #modal-task, .cr-picker, .cr-names) {
     --td-paper: #fff;
     --td-ink: #27251f;
     --td-muted: #716d65;
@@ -335,7 +338,7 @@
     --td-accent: #dca132;
     font-variant-numeric: tabular-nums;
 }
-[data-theme="dark"] :is(#task-side-panel, #modal-task-activities, #modal-prop-edit, #modal-task) {
+[data-theme="dark"] :is(#task-side-panel, #modal-task-activities, #modal-prop-edit, #modal-task, .cr-picker, .cr-names) {
     --td-paper: #202126;
     --td-ink: #f6f4ed;
     --td-muted: #bbb9b2;
@@ -775,4 +778,199 @@
     #modal-task .tc-context { grid-template-columns: 100%; }
     #modal-task .tc-main, #modal-task .tc-settings { gap: 14px; }
     #modal-task .modal-footer .tc-submit { flex-grow: 1; }
+}
+
+/* ==================================================================
+   留言的表情回應（需求方 2026-12-23）
+   ==================================================================
+
+   「所有人要能按表情，然後要能看得到誰按的什麼表情」
+
+   ⚠⚠ **前綴是 `cr-`（comment reaction），不是 `tc-`。**
+   這個檔案裡的 `.tc-*` 已經被 `#modal-task`（新增／編輯卡片的 modal）
+   用掉了（`.tc-main`／`.tc-settings`／`.tc-context`…）。沿用同一個前綴
+   不會真的撞到 class，但兩套東西混在一起，下一個人會改錯地方。
+
+   ⚠ 視覺規格參考 `public/css/app.css` 的 `.tg-reaction*`（Telegram 訊息
+   表情回應，含 `reactionPop` 動畫）—— 那一組**從來沒有被畫出來過**
+   （全專案沒有任何 JS/blade 用到它），是做了一半留下的孤兒。
+   **刻意不直接沿用它的 class**：那組帶著 `.tg-bubble--outbound` 的反白
+   變體，借過來會在那一頁改樣式時互相打架。
+
+   ⚠ 顏色全部走 `--td-*`（任務詳情那組），深色模式自動成對，不新增色票。 */
+
+.cr-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+/* 送出中：整列壓淡並擋住再按。
+   ⚠ 擋的是**整列**不是那一顆 —— 連續按兩個不同的表情會送兩次 toggle，
+   而第二次拿到的是第一次還沒寫進去的狀態，數字會對不起來。 */
+.cr-reactions.is-busy {
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+.cr-reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 8px;
+    border: 1px solid var(--td-line);
+    border-radius: 999px;
+    background: var(--td-wash);
+    color: var(--td-ink);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    cursor: pointer;
+    transition: background-color 0.12s, border-color 0.12s;
+}
+
+.cr-reaction:hover {
+    background: var(--td-tint);
+    border-color: var(--td-accent);
+}
+
+.cr-reaction:focus-visible {
+    outline: 2px solid var(--td-accent);
+    outline-offset: 2px;
+}
+
+/* ⚠ 自己按過的一定要看得出來，不然「再按一次是收回」全靠記憶。
+   用底色 ＋ 邊框兩個訊號，只靠其中一個在深色模式下都太弱。 */
+.cr-reaction.is-mine {
+    background: var(--td-tint);
+    border-color: var(--td-accent);
+}
+
+.cr-reaction__emoji { font-size: 0.9375rem; line-height: 1; }
+
+.cr-reaction__count {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--td-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.cr-reaction.is-mine .cr-reaction__count { color: var(--td-gold); }
+
+/* 「＋」：一個笑臉加一個小加號。
+   ⚠ 一個表情都還沒有時它也要在 —— 沒有入口的話第一個按的人永遠不會出現。 */
+.cr-reaction--add {
+    position: relative;
+    padding: 3px 9px;
+    color: var(--td-muted);
+    border-style: dashed;
+    background: transparent;
+}
+
+.cr-reaction--add:hover { color: var(--td-gold); }
+
+.cr-reaction__plus {
+    font-size: 0.5rem;
+    margin-left: 1px;
+    align-self: flex-start;
+}
+
+/* ── 浮層：表情盤與名單 ──────────────────────────────────────────
+   ⚠⚠ **`position: fixed` 並由 JS 算座標，不能用 `absolute`。**
+   留言區是捲動容器（`overflow-y: auto`），absolute 的浮層會被它裁掉，
+   最後一則留言尤其明顯 —— 跟 admin-table-layout.md 當年那個收納選單
+   踩到的是同一個坑。座標與邊界夾制都在 task-comment-reaction.js。 */
+
+.cr-picker,
+.cr-names {
+    position: fixed;
+    z-index: 1080;
+    background: var(--td-paper);
+    border: 1px solid var(--td-line);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.cr-picker { padding: 8px; max-width: min(320px, calc(100vw - 16px)); }
+
+.cr-picker__row {
+    display: flex;
+    gap: 2px;
+}
+
+.cr-picker__item {
+    border: 0;
+    background: none;
+    border-radius: 8px;
+    padding: 4px 6px;
+    font-size: 1.25rem;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.cr-picker__item:hover { background: var(--td-tint); }
+
+.cr-picker__more {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+    padding: 3px 0;
+    border: 0;
+    border-top: 1px solid var(--td-line);
+    background: none;
+    color: var(--td-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cr-picker__more:hover { color: var(--td-gold); }
+.cr-picker__more.is-open i { transform: rotate(180deg); }
+.cr-picker__more i { transition: transform 0.15s; }
+
+/* ⚠ 完整清單有 69 個，一定要限高並可捲 —— 不限的話浮層會比視窗還長，
+   上下兩端都看不到。 */
+.cr-picker__all {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    max-height: 184px;
+    overflow-y: auto;
+    margin-top: 4px;
+}
+
+.cr-names {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 10px;
+    max-width: min(280px, calc(100vw - 16px));
+    font-size: 0.8125rem;
+    color: var(--td-ink);
+    /* 滑過時會跟著游標附近出現，不該攔截滑鼠（不然滑到名單上 chip 就離開了）*/
+    pointer-events: none;
+}
+
+.cr-names__emoji { font-size: 0.9375rem; }
+.cr-names__list { color: var(--td-muted); overflow-wrap: anywhere; }
+
+@media (max-width: 768px) {
+    /* ⚠ 手機上 chip 要夠大按得到。
+       ⚠⚠ **只靠 padding 撐不夠** —— 390px 實測只有 28px 高（emoji 的
+       line-height 比想像中緊）。直接給 `min-height`，數字才是說得準的。
+       34px ＋ 6px 間距，實際可按範圍接近 iOS 建議的 44px。 */
+    .cr-reaction {
+        padding: 4px 10px;
+        min-height: 34px;
+        font-size: 0.875rem;
+    }
+    .cr-reaction__emoji { font-size: 1rem; }
+    .cr-reactions { gap: 6px; }
+
+    /* 手機沒有 hover，名單是長按叫出來的 —— 字要再大一點才讀得到 */
+    .cr-names { font-size: 0.875rem; padding: 8px 12px; }
+
+    .cr-picker__item { font-size: 1.375rem; padding: 6px 8px; }
+    .cr-picker__all { max-height: 40vh; }
 }

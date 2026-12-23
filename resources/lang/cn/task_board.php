@@ -23,6 +23,13 @@ return [
         'no_history' => '暂无变更记录',
         'close' => '关闭',
         'emoji' => '表情符号',
+
+        // 留言的表情回应（需求方 2026-12-23）。⚠ 提示要同时讲「按／收回」与「看谁按的」
+        'reaction_add'  => '加一个表情',
+        'reaction_hint' => '点一下加入或收回；长按（手机）或滑过（电脑）可以看谁按了',
+        'reaction_more' => '更多',
+        'reaction_nobody' => '还没有人按',
+
         'failed' => '无法加载变更记录',
         'page' => '第 :page / :total 页，共 :count 条',
     ],
@@ -136,6 +143,11 @@ return [
         'comment_not_owner'       => '只能编辑自己的留言',
         'comment_content_required' => '留言内容不可为空',
         'comment_content_max'     => '留言内容不可超过 :value 字元',
+
+        // 表情回应（需求方 2026-12-23）。⚠ 点得到却被挡＝清单与后端对不上，要讲得出方向
+        'reaction_emoji_required' => '请选一个表情',
+        'reaction_emoji_invalid'  => '这个表情目前不能用，请重新整理后再试',
+        'reaction_failed'         => '表情没有送出去，请稍候再试一次',
         'description_required'    => '描述内容不可为空',
         'checklist_updated'       => '已更新',
         'checklist_update_failed' => '勾选更新失败',

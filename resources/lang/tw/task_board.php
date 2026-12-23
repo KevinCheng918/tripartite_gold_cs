@@ -23,6 +23,20 @@ return [
         'no_history' => '尚無異動紀錄',
         'close' => '關閉',
         'emoji' => '表情符號',
+
+        /*
+         * 留言的表情回應（需求方 2026-12-23）
+         *
+         * ⚠ `reaction_hint` 要同時講清楚**兩個**動作：點一下是按／收回，
+         * 長按（手機）或滑過（桌機）才是看誰按的。
+         * 只寫其中一個的話，另一個就沒有人會發現 —— 而「看誰按的」
+         * 正是這次需求的重點。
+         */
+        'reaction_add'  => '加一個表情',
+        'reaction_hint' => '點一下加入或收回；長按（手機）或滑過（電腦）可以看誰按了',
+        'reaction_more' => '更多',
+        'reaction_nobody' => '還沒有人按',
+
         'failed' => '無法載入異動紀錄',
         'page' => '第 :page / :total 頁，共 :count 筆',
     ],
@@ -187,6 +201,17 @@ return [
         'comment_not_owner'       => '只能編輯自己的留言',
         'comment_content_required' => '留言內容不可為空',
         'comment_content_max'     => '留言內容不可超過 :value 字元',
+
+        /*
+         * 表情回應（需求方 2026-12-23）
+         *
+         * ⚠ `reaction_emoji_invalid` 故意**不**說「格式錯誤」：使用者是從
+         * 清單上點的，點得到卻被擋代表清單與後端對不上（多半是 config 改了
+         * 但沒跑 `artisan optimize`），講「這個表情目前不能用」才找得到方向。
+         */
+        'reaction_emoji_required' => '請選一個表情',
+        'reaction_emoji_invalid'  => '這個表情目前不能用，請重新整理後再試',
+        'reaction_failed'         => '表情沒有送出去，請稍候再試一次',
         'description_required'    => '描述內容不可為空',
         'checklist_updated'       => '已更新',
         'checklist_update_failed' => '勾選更新失敗',

@@ -23,6 +23,13 @@ return [
         'no_history' => 'No changes yet',
         'close' => 'Close',
         'emoji' => 'Emoji',
+
+        // Comment reactions (2026-12-23). ⚠ The hint must cover BOTH actions: tap to toggle, long-press/hover to see who
+        'reaction_add'  => 'Add a reaction',
+        'reaction_hint' => 'Tap to add or remove; long-press (mobile) or hover (desktop) to see who reacted',
+        'reaction_more' => 'More',
+        'reaction_nobody' => 'Nobody has reacted yet',
+
         'failed' => 'Could not load history',
         'page' => 'Page :page of :total · :count entries',
     ],
@@ -136,6 +143,11 @@ return [
         'comment_not_owner'       => 'You can only edit your own comments',
         'comment_content_required' => 'Comment content is required',
         'comment_content_max'     => 'Comment must not exceed :value characters',
+
+        // Reactions (2026-12-23). ⚠ Not "invalid format": picking from the list and being rejected means the list is out of sync
+        'reaction_emoji_required' => 'Please pick a reaction',
+        'reaction_emoji_invalid'  => 'That reaction is not available right now — please refresh and try again',
+        'reaction_failed'         => 'The reaction was not saved, please try again shortly',
         'description_required'    => 'Description cannot be empty',
         'checklist_updated'       => 'Updated',
         'checklist_update_failed' => 'Failed to update checklist',

@@ -241,4 +241,17 @@ return [
      */
     'MEMO_TITLE_MAX'   => 100,
     'MEMO_CONTENT_MAX' => 5000,
+
+    /*
+     * 任務留言的表情回應（需求方 2026-12-23）。
+     *
+     * ⚠ `max:32` 要跟 migration 的 `varchar(32)` 對齊 —— 這裡放過去、
+     * DB 擋下來的話，使用者看到的會是 500 而不是「這個表情不能用」。
+     *
+     * ⚠⚠ **光有這一條還不夠。** 真正把關的是 `ToggleReactionRequest`
+     * 另外加的 `Rule::in(constants.TASK.REACTION.ALL)` —— 少了它，
+     * 任何 32 字元以內的字串都進得了資料庫，而那串字會被原樣畫在留言底下。
+     * 清單是動態的（config），所以沒辦法寫死在這裡。
+     */
+    'TASK_REACTION_EMOJI' => 'required|string|max:32',
 ];

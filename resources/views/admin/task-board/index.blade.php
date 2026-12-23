@@ -544,6 +544,8 @@
 @section('scripts')
 <script src="{{ asset('js/task-detail.js') }}?v={{ filemtime(public_path('js/task-detail.js')) }}"></script>
 <script src="{{ asset('js/task-create.js') }}?v={{ filemtime(public_path('js/task-create.js')) }}"></script>
+{{-- 留言的表情回應（需求方 2026-12-23）。新程式放 public/js，不再往這一頁的 inline JS 加 --}}
+<script src="{{ asset('js/task-comment-reaction.js') }}?v={{ filemtime(public_path('js/task-comment-reaction.js')) }}"></script>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
 <script>
 $(function () {
@@ -606,6 +608,33 @@ $(function () {
         $('#modal-task-msg-text').text(msg);
         showBsModal('modal-task-msg');
     }
+
+    /*
+     * 留言的表情回應（需求方 2026-12-23）。
+     *
+     * ⚠⚠ **表情清單一律從 config 來**（`constants.TASK.REACTION`）——
+     * 輸入框的表情選擇器以前是在這一頁寫死一份，表情回應再抄第二份的話，
+     * 之後加一個表情一定會有一邊漏掉，而症狀是「打得出來卻按不了」。
+     * 改了那份 config 要跑 `artisan optimize`。
+     *
+     * ⚠ `onError` 傳的是這一頁的 `showMsg`（區域函式，外面拿不到）——
+     * 為了跨檔呼叫掛一個全域變數，等於讓那支依賴這一頁的內部細節。
+     */
+    var REACTION_QUICK = @json(config('constants.TASK.REACTION.QUICK'));
+    var REACTION_ALL = @json(config('constants.TASK.REACTION.ALL'));
+
+    TaskCommentReaction.init({
+        quick: REACTION_QUICK,
+        all: REACTION_ALL,
+        csrfToken: csrfToken,
+        labels: {
+            add: @json(trans('task_board.detail.reaction_add')),
+            more: @json(trans('task_board.detail.reaction_more')),
+            nobody: @json(trans('task_board.detail.reaction_nobody')),
+            failed: @json(trans('task_board.msg.reaction_failed'))
+        },
+        onError: showMsg
+    });
 
     var priorityClass = { 1: 'priority-low', 2: 'priority-medium', 3: 'priority-high', 4: 'priority-urgent' };
     var priorityLabel = {
@@ -1311,8 +1340,16 @@ $(function () {
                  * 上面那一格只剩「先前上傳的附件」的顯示與刪除。
                  */
 
-                // Emoji picker
-                var emojis = ['👍','❤️','😂','😮','😢','🙏','❤️‍🔥','👌','😁','🤗','🔥','🤔','👎','🥰','👏','🤯','🎉','🤩','🤮','💩','🕊️','🤡','🫣','😌','😍','🐳','🌚','🌭','💯','🤣','⚡','🍌','🏆','💔','🤨','🙂','🍓','🍾','💋','🖕','😈','😴','😭','🤓','👻','🤷','👀','🎃','🙈','😇','😱','🤝','✍️','🫡','🎅','🎄','☃️','🎆','🤪','🗿','🆒','💘','🙉','🦄','🥴','🙊','👾','🤷‍♂️'];
+                /*
+                 * 輸入框的表情選擇器。
+                 *
+                 * ⚠⚠ **清單 2026-12-23 搬到 `config/constants.php` 了**
+                 * （`TASK.REACTION.ALL`），因為留言的表情回應要用同一組。
+                 * 這裡原本寫死一份 —— 兩邊各一份的話，之後加一個表情一定會
+                 * 有一邊漏掉，而症狀是「輸入框打得出來、但按不了」這種
+                 * 說不清楚的怪事。**要加表情請改 config，然後跑 artisan optimize。**
+                 */
+                var emojis = REACTION_ALL;
                 var emojiHtml = '';
                 emojis.forEach(function (e) {
                     emojiHtml += '<span class="js-emoji-item" style="cursor:pointer;font-size:1.25rem;padding:2px 4px;border-radius:4px;display:inline-block" data-emoji="' + e + '">' + e + '</span>';
@@ -2080,9 +2117,20 @@ $(function () {
                         });
                         html += '</div>';
                     }
+                    /*
+                     * 表情回應（需求方 2026-12-23）。
+                     *
+                     * ⚠ 擺在整則留言的**最後面**（附件之後）—— 它是對整則的
+                     * 回應，夾在內文與附件中間會看起來像在回應上面那段字。
+                     *
+                     * ⚠ markup 與互動全在 `public/js/task-comment-reaction.js`，
+                     * 這裡只接線。
+                     */
+                    html += TaskCommentReaction.rowHtml(c.reactions, c.id);
                     html += '</div>';
                 });
                 $('#panel-comments').html(html);
+                TaskCommentReaction.bind($('#panel-comments'));
 
                 // 綁定刪除留言
                 $('.js-delete-comment').off('click').on('click', function () {

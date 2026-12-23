@@ -8,12 +8,14 @@ use App\Http\Requests\TaskBoard\MoveTaskRequest;
 use App\Http\Requests\TaskBoard\ReorderTaskRequest;
 use App\Http\Requests\TaskBoard\StoreCommentRequest;
 use App\Http\Requests\TaskBoard\StoreTaskRequest;
+use App\Http\Requests\TaskBoard\ToggleReactionRequest;
 use App\Http\Requests\TaskBoard\UpdateChecklistRequest;
 use App\Http\Requests\TaskBoard\UpdateCommentRequest;
 use App\Http\Requests\TaskBoard\UpdateTaskRequest;
 use App\Http\Requests\TaskBoard\UploadEditorFileRequest;
 use App\Http\Requests\TaskBoard\UploadEditorImageRequest;
 use App\Http\Resources\TaskActivityResource;
+use App\Http\Resources\TaskCommentReactionResource;
 use App\Http\Resources\TaskCommentResource;
 use App\Http\Resources\TaskResource;
 use App\Models\Task;
@@ -697,7 +699,16 @@ class TaskBoardController extends Controller
         try {
             $comment = $this->taskBoardService->updateComment($comment, $params['content']);
 
-            return new TaskCommentResource($comment->load('user'));
+            /*
+             * ⚠ `reactions.user` 要一起載入 —— `TaskCommentResource` 在關聯
+             * 沒載入時會回空陣列（那是為了擋 N+1），所以漏掉的話這支會
+             * **安靜地**回一則「沒有任何表情」的留言。目前前端收到之後是
+             * 整串重載，看不出差別，但這支 Resource 不該說謊。
+             *
+             * ⚠ 新增留言那支（`ajaxStoreComment`）不必載：剛建好的留言
+             * 必然沒有任何表情回應，多查一趟只是浪費。
+             */
+            return new TaskCommentResource($comment->load(['user', 'reactions.user']));
         } catch (\Exception $e) {
             Log::error('留言更新失敗', ['error' => $e->getMessage(), 'comment_id' => $comment->id]);
 
@@ -725,6 +736,57 @@ class TaskBoardController extends Controller
         $this->taskBoardService->deleteComment($comment->id);
 
         return response()->json(['message' => '留言已刪除']);
+    }
+
+    /**
+     * Ajax 按一個表情 / 再按一次收回（需求方 2026-12-23）
+     *
+     * 「所有人要能按表情，然後要能看得到誰按的什麼表情，
+     * 　這個不用包權限，全部人都可以看到」
+     *
+     * ⚠⚠ **「不用包權限」＝不另外開一個 keyword，不是不檢查。**
+     * 路由掛的是留言本來就有的 `task_board.view`，再加這裡的
+     * `canTouchComment()`。少了這一關，沒參與那個專案的人只要改一下網址上的
+     * comment id，就能從回應裡讀到那則留言有哪些人、按了什麼 ——
+     * 那正是 bugfix/2026-11-01-task-board-visibility-holes 補起來的洞。
+     *
+     * ⚠ 不分「能按」與「能看」：看得到這則留言的人就能按，也看得到
+     * 所有人按了什麼。這就是需求說的「全部人」。
+     *
+     * @param ToggleReactionRequest $request
+     * @param TaskComment           $comment
+     * @return \Illuminate\Http\Resources\Json\AnonymousResourceCollection|\Illuminate\Http\JsonResponse
+     */
+    public function ajaxToggleReaction(ToggleReactionRequest $request, TaskComment $comment)
+    {
+        if (!$this->canTouchComment($comment)) {
+            return $this->noAccessResponse();
+        }
+
+        $params = $request->validated();
+
+        try {
+            $reactions = $this->taskBoardService->toggleReaction(
+                $comment->id,
+                Auth::id(),
+                (string) Arr::get($params, 'emoji')
+            );
+
+            /*
+             * ⚠ 回的是**那則留言全部的**回應，不是只回動到的那一筆 ——
+             * 別人同時按的那幾個也要一起更新，不然畫面上的數字會差一個
+             * 而且會一直差下去。分組與載入留言那邊共用同一支。
+             */
+            return TaskCommentReactionResource::group($reactions);
+        } catch (\Exception $e) {
+            Log::error('表情回應失敗', [
+                'error'      => $e->getMessage(),
+                'comment_id' => $comment->id,
+                'user_id'    => Auth::id(),
+            ]);
+
+            return response()->json(['message' => trans('task_board.msg.reaction_failed')], 500);
+        }
     }
 
     /**

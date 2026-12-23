@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\Task;
 use App\Repositories\ProjectRepository;
 use App\Repositories\StationRepository;
+use App\Repositories\TaskCommentReactionRepository;
 use App\Repositories\TaskRepository;
 use App\Repositories\UserRepository;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -48,21 +50,34 @@ class TaskBoardService
         'due_date'     => '到期日',
     ];
 
+    /**
+     * MySQL 的「重複鍵」錯誤碼
+     *
+     * ⚠ 用在 `toggleReaction()`：連點兩下時兩個請求都會先查到「沒有」
+     * 再一起寫入，第二個必然撞 `task_comment_reaction_unique`。
+     * 那是正常的競態，不是錯誤。
+     */
+    private const DUPLICATE_ENTRY_CODE = 1062;
+
     private $taskRepository;
     private $projectRepository;
     private $userRepository;
     private $stationRepository;
+    // 表情回應（需求方 2026-12-23）。刻意不塞進 TaskRepository，理由見那一支的註解
+    private $reactionRepository;
 
     public function __construct(
         TaskRepository $taskRepository,
         ProjectRepository $projectRepository,
         UserRepository $userRepository,
-        StationRepository $stationRepository
+        StationRepository $stationRepository,
+        TaskCommentReactionRepository $reactionRepository
     ) {
         $this->taskRepository = $taskRepository;
         $this->projectRepository = $projectRepository;
         $this->userRepository = $userRepository;
         $this->stationRepository = $stationRepository;
+        $this->reactionRepository = $reactionRepository;
     }
 
     /**
@@ -834,6 +849,85 @@ class TaskBoardService
      */
     public function updateComment($comment, $content)
     {
+        /*
+         * ⚠⚠ **內容沒變就什麼都不做**（需求方 2026-12-23 回報：
+         * 「按編輯再按確認，即使我沒有修改，他也會變成已編輯」）。
+         *
+         * 不能靠 Eloquent 的 dirty 判斷代替這一關：那只保證「不會寫 DB」，
+         * 但只要有一次寫入就會連 `edited_at` 一起蓋上去。而送上來的字串
+         * 經過 `TrimStrings` 中介層與 textarea 的來回，**跟原文「幾乎一樣」
+         * 卻不完全相同**的情況隨時可能出現（前後空白、換行結尾），
+         * 到時候就又變成「我明明沒改」。
+         *
+         * ⚠ 比的是**字串完全相等**，不要先 trim 再比 —— 真的只改了空白
+         * 也是改，那時候標「已編輯」是對的。
+         */
+        if ((string) $comment->content === (string) $content) {
+            return $comment;
+        }
+
         return $this->taskRepository->updateComment($comment, $content);
+    }
+
+    /**
+     * 按一個表情 / 再按一次收回（需求方 2026-12-23）
+     *
+     * ⚠ **一個動作、一支方法。** 拆成「新增」與「刪除」兩支的話，前端得
+     * 自己記住「我按過了沒」才知道該叫哪一支 —— 而那份狀態一旦跟後端
+     * 不同步（別的分頁按過了、請求失敗了），那個表情就會變成按不掉。
+     *
+     * ⚠⚠ **撞到 unique 要當成「已經按過了」，不要讓它變成 500。**
+     * 連點兩下、或兩個分頁同時按，兩個請求都會先查到「沒有」再一起寫入，
+     * 第二個必然撞 unique。那個人要的結果是「我按了」，而那個結果已經
+     * 達成了 —— 回報錯誤只會讓他再按一次，然後變成收回。
+     *
+     * ⚠ 回的是**那則留言全部的**回應，不是只回動到的那一筆。
+     * 只回自己那筆的話，別人同時按的那幾個不會更新，畫面上的數字會
+     * 跟真實情況差一個，而且會一直差下去直到重新載入。
+     *
+     * ⚠ 不寫活動紀錄、不發 Telegram（需求方 2026-12-23 裁示）——
+     * 表情是輕量回應，每按一下記一行會把活動紀錄稀釋掉。
+     *
+     * @param int    $commentId
+     * @param int    $userId
+     * @param string $emoji
+     * @return \Illuminate\Support\Collection 那則留言全部的 TaskCommentReaction
+     */
+    public function toggleReaction($commentId, $userId, $emoji)
+    {
+        $existing = $this->reactionRepository->findOne($commentId, $userId, $emoji);
+
+        if (filled($existing)) {
+            $this->reactionRepository->delete($existing);
+
+            return $this->reactionRepository->getByComment($commentId);
+        }
+
+        try {
+            $this->reactionRepository->create($commentId, $userId, $emoji);
+        } catch (QueryException $e) {
+            /*
+             * ⚠ 只吞「重複」這一種（MySQL 的 1062）。其餘的（欄位太長、
+             * FK 不存在）要照常往外丟 —— 一律吞掉的話，真正的錯誤會變成
+             * 「按了沒反應」。
+             *
+             * ⚠⚠ **`errorInfo` 要用 `Arr::get` 取，不能直接 `[1]`。**
+             * 它在 `PDOException` 上宣告成 `array|null`，連線層級的錯誤
+             * 拿到的是 null —— 直接索引會在 PHP 7.4 丟
+             * 「Trying to access array offset on value of type null」，
+             * 那支警告會蓋掉真正的錯誤訊息。
+             */
+            if ((int) Arr::get((array) $e->errorInfo, 1) !== self::DUPLICATE_ENTRY_CODE) {
+                throw $e;
+            }
+
+            Log::info('表情回應重複寫入（當成已按過處理）', [
+                'comment_id' => $commentId,
+                'user_id'    => $userId,
+                'emoji'      => $emoji,
+            ]);
+        }
+
+        return $this->reactionRepository->getByComment($commentId);
     }
 }

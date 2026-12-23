@@ -403,6 +403,18 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
         Route::post('/ajax-store-comment/{task}', [TaskBoardController::class, 'ajaxStoreComment'])->middleware('can:task_board.view')->name('ajax-store-comment');
         Route::put('/ajax-update-comment/{comment}', [TaskBoardController::class, 'ajaxUpdateComment'])->middleware('can:task_board.view')->name('ajax-update-comment');
         Route::delete('/ajax-delete-comment/{comment}', [TaskBoardController::class, 'ajaxDeleteComment'])->middleware('can:task_board.delete_comment')->name('ajax-delete-comment');
+        /*
+         * 留言的表情回應（需求方 2026-12-23：「所有人要能按表情……這個不用包權限」）
+         *
+         * ⚠⚠ **「不用包權限」＝不另外開 keyword，沿用 `task_board.view`。**
+         * 不是「不掛 can:」—— 回應裡有留言的 id、按的人與表情，
+         * 沒有任務看板權限的人不該打得到。可見範圍另外在 Controller 用
+         * `canTouchComment()` 擋（同這一區其他留言端點）。
+         *
+         * ⚠ 一支就夠：按下去與收回是同一個動作的兩面，拆兩支的話前端得自己
+         * 記住「我按過了沒」，而那份狀態一不同步那個表情就按不掉了。
+         */
+        Route::post('/ajax-toggle-reaction/{comment}', [TaskBoardController::class, 'ajaxToggleReaction'])->middleware('can:task_board.view')->name('ajax-toggle-reaction');
         Route::post('/ajax-upload-editor-image', [TaskBoardController::class, 'ajaxUploadEditorImage'])->middleware('can:task_board.create')->name('ajax-upload-editor-image');
         Route::post('/ajax-upload-editor-file', [TaskBoardController::class, 'ajaxUploadEditorFile'])->middleware('can:task_board.create')->name('ajax-upload-editor-file');
         Route::get('/ajax-activities/{task}', [TaskBoardController::class, 'ajaxActivities'])->middleware('can:task_board.view')->name('ajax-activities');

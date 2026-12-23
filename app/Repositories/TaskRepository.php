@@ -478,6 +478,19 @@ class TaskRepository
     /**
      * 把這幾則留言標記成「通知處理過了」
      *
+     * ⚠⚠ **一定要 `toBase()`。**
+     * Eloquent 的 Builder `update()` 會**自動補上 `updated_at = now()`**
+     * （`addUpdatedAtColumn()`），而這一支每分鐘標一批 ——
+     * 結果是每一則被通知過的留言 `updated_at` 都被推到現在。
+     *
+     * 2026-12-23 之前 `TaskCommentResource` 正是拿 `updated_at > created_at`
+     * 當「已編輯」，所以畫面上**所有留言都掛著「已編輯」**。
+     * 判斷那邊已經改成看 `edited_at`，但這裡也要一起修：
+     * 「被通知過」不該讓這筆資料看起來像被動過。
+     *
+     * ⚠ `toBase()` 拿到的是底層 query builder，不會碰任何時間戳 ——
+     * 這裡要改的就只有 `notified_at` 一欄。
+     *
      * @param array<int> $ids
      * @return void
      */
@@ -487,7 +500,7 @@ class TaskRepository
             return;
         }
 
-        TaskComment::query()->whereIn('id', $ids)->update(['notified_at' => now()]);
+        TaskComment::query()->whereIn('id', $ids)->toBase()->update(['notified_at' => now()]);
     }
 
     /**
@@ -586,8 +599,23 @@ class TaskRepository
     public function getComments($taskId)
     {
         return TaskComment::query()
-            ->select(['id', 'task_id', 'user_id', 'content', 'images', 'created_at', 'updated_at'])
-            ->with(['user'])
+            /*
+             * ⚠⚠ **`edited_at` 不能漏。** 這是明確指定欄位的 select，
+             * 沒列到的欄位在 Model 上會是「不存在」而不是報錯 ——
+             * `filled($comment->edited_at)` 會安靜地一律回 false，
+             * 於是真的改過的留言也不會標「已編輯」，而且查不出為什麼。
+             */
+            ->select(['id', 'task_id', 'user_id', 'content', 'images', 'created_at', 'updated_at', 'edited_at'])
+            /*
+             * ⚠⚠ **`reactions.user` 這一層不能省**（需求方 2026-12-23 的表情回應）。
+             * 畫面上每個 chip 都要列出誰按的 —— 不 eager load 的話是**兩層** N+1：
+             * 每則留言一趟撈回應，再每一筆回應一趟撈人。一頁二十則留言、
+             * 每則三個人按過，就是六十幾趟。
+             *
+             * ⚠ `TaskCommentResource` 用 `relationLoaded()` 擋住未載入的情況，
+             * 所以這裡漏掉不會出錯 —— 只會**安靜地**讓表情整排消失。
+             */
+            ->with(['user', 'reactions.user'])
             ->where('task_id', $taskId)
             ->orderByDesc('created_at')
             ->get();
@@ -635,7 +663,14 @@ class TaskRepository
      */
     public function updateComment(TaskComment $comment, $content)
     {
-        $comment->update(['content' => $content]);
+        /*
+         * ⚠ `edited_at` 跟內容一起寫 —— 判斷「有沒有真的改」在 Service，
+         * 走到這裡就代表內容確實不一樣了。
+         */
+        $comment->update([
+            'content'   => $content,
+            'edited_at' => now(),
+        ]);
 
         return $comment;
     }
