@@ -694,7 +694,7 @@ class AutoReplySupportService
          * 也一樣（需求方裁示）。
          */
         if (!$this->isOnDuty($from)) {
-            $this->askDutyConfirm($prefix, $parts, $data, $from);
+            $this->askDutyConfirm($prefix, $parts, $data, $from, $messageId);
 
             return;
         }
@@ -789,13 +789,24 @@ class AutoReplySupportService
      * ⚠ 確認鈕帶的是**原封不動的原始 callback_data**，按下去照原樣轉回
      * `dispatchAction()`。另編一套動作代碼的話，兩邊的對照表遲早分岔。
      *
-     * @param string $prefix
-     * @param array  $parts
-     * @param string $data 原始 callback_data
-     * @param array  $from
+     * ⚠⚠ **一定要把「按鈕原本在哪一則」一起帶著**（`$messageId`）。
+     *
+     * 2026-12-24 上線當天踩到：原本是用 `ticket.ask_message_id` 回推，
+     * 但**四顆動作鈕根本不在那一則上** —— 同仁引用回覆之後，系統會另外發
+     * 一則「收到 ⋯ 的回覆，要怎麼處理？」，按鈕掛在**那一則**。
+     * 結果是確認之後把結果寫到原本的求助訊息上，而帶按鈕的那一則動都沒動，
+     * **五顆按鈕留在原地還能再按**。
+     *
+     * 所以不要再用任何方式「推算」目標訊息，按鈕在哪一則就是哪一則。
+     *
+     * @param string   $prefix
+     * @param array    $parts
+     * @param string   $data      原始 callback_data
+     * @param array    $from
+     * @param int|null $messageId 按鈕原本所在的那一則
      * @return void
      */
-    private function askDutyConfirm($prefix, array $parts, $data, array $from)
+    private function askDutyConfirm($prefix, array $parts, $data, array $from, $messageId)
     {
         $config = (array) config('constants.AUTO_REPLY.DUTY_GUARD');
         $callback = config('constants.AUTO_REPLY.CALLBACK.DUTY_CONFIRM');
@@ -823,18 +834,21 @@ class AutoReplySupportService
         ]);
 
         /*
-         * ⚠ 掛在原本那一則底下（`reply_to`），不然群組裡看不出這則確認
-         * 是在講哪一張單。找不到 `ask_message_id` 的舊單就單獨發一則。
+         * ⚠ 掛在**帶按鈕的那一則**底下（`reply_to`），不然群組裡看不出
+         * 這則確認是在講哪一個操作。
+         *
+         * ⚠ 確認鈕的格式：`ard:ok:{按鈕原本在哪一則}:{原始 callback_data}`
+         * 　 實測 `ard:ok:123456789:arp:12345:678` = 31 bytes（上限 64）。
          */
         $this->sendToSupport(
             $text,
             [
                 [
-                    ['text' => (string) Arr::get($config, 'CONFIRM_BUTTON'), 'callback_data' => "{$callback}:ok:{$data}"],
+                    ['text' => (string) Arr::get($config, 'CONFIRM_BUTTON'), 'callback_data' => "{$callback}:ok:{$messageId}:{$data}"],
                     ['text' => (string) Arr::get($config, 'CANCEL_BUTTON'), 'callback_data' => "{$callback}:no"],
                 ],
             ],
-            $this->askMessageIdOf($prefix, $parts)
+            $messageId
         );
     }
 
@@ -845,12 +859,15 @@ class AutoReplySupportService
      * 限定同一個人並不會更安全（誤按的人照樣連按兩下），反而擋掉真正有用的
      * 情況：**當班的人替誤按的同事確認或取消**。確認者的名字會寫進結果。
      *
-     * ⚠⚠ **結果要寫回「原本那一則」**（`ticket.ask_message_id`），
-     * 不是寫在這則確認訊息上 —— 寫在這裡的話，原訊息會留著一排按不動的
-     * 舊按鈕，下一個人按下去只會得到「這張單已經處理過了」，
-     * 而那一下還會把問題原文整段蓋掉。
+     * ⚠⚠ **結果要寫回「按鈕原本在的那一則」**，不是寫在這則確認訊息上，
+     * 也**不是**用 `ticket.ask_message_id` 回推。
      *
-     * @param array    $parts     [ok|no, 原本的 prefix, ...原本的 parts]
+     * 2026-12-24 上線當天踩到：四顆動作鈕掛在「收到 ⋯ 的回覆，要怎麼處理？」
+     * 那一則，不是原本的求助訊息。用 `ask_message_id` 的話，結果會被寫到
+     * 錯的訊息上，而**帶按鈕的那一則原封不動、五顆按鈕留在原地還能再按**。
+     * 所以目標訊息由確認鈕的 callback 帶過來，不要用任何方式推算。
+     *
+     * @param array    $parts     [ok|no, 目標訊息 id, 原本的 prefix, ...原本的 parts]
      * @param int|null $messageId 這則確認訊息
      * @param array    $from
      * @return void
@@ -866,9 +883,14 @@ class AutoReplySupportService
             return;
         }
 
+        $target = (int) array_shift($parts);
         $prefix = (string) array_shift($parts);
 
-        if (blank($prefix)) {
+        /*
+         * ⚠ 目標訊息或動作任何一個缺了就當成取消 —— 寧可什麼都不做，
+         * 也不要把結果寫到不知道哪一則上面（那正是上面那個 bug 的樣子）。
+         */
+        if ($target < 1 || blank($prefix)) {
             $this->editSupportMessage($messageId, (string) Arr::get($config, 'CANCELLED'));
 
             return;
@@ -887,10 +909,8 @@ class AutoReplySupportService
             'callback'         => $prefix . ':' . implode(':', $parts),
         ]);
 
-        // 結果寫回原訊息；舊單沒有 ask_message_id 時退回這則確認訊息
-        $target = $this->askMessageIdOf($prefix, $parts);
-
-        $this->dispatchAction($prefix, $parts, blank($target) ? $messageId : $target, $from);
+        // 結果寫回按鈕原本在的那一則（那一下也會把它的按鈕一起收掉）
+        $this->dispatchAction($prefix, $parts, $target, $from);
     }
 
     /**
@@ -916,24 +936,14 @@ class AutoReplySupportService
         return strtr((string) config('constants.AUTO_REPLY.DUTY_GUARD.OPERATOR'), ['{who}' => $who]);
     }
 
-    /**
-     * 這個 callback 是哪一張單的、那張單的求助訊息是哪一則
+    /*
+     * ⚠⚠ 這裡原本有一支 `askMessageIdOf()`，用 `ticket.ask_message_id`
+     * 回推「結果要寫到哪一則」。**2026-12-24 上線當天證實那是錯的**：
+     * 四顆動作鈕掛在「收到 ⋯ 的回覆，要怎麼處理？」那一則，不是原本的
+     * 求助訊息 —— 結果被寫到錯的訊息上，而帶按鈕的那一則五顆按鈕留在原地。
      *
-     * ⚠ ticket id 在 `parts` 裡的位置**不一樣**：
-     * `ar:{action}:{ticket}` 在第二個，其餘（`arp`／`ars`／`arc`）在第一個。
-     * 寫死成同一個位置的話，四顆動作鈕會去查一張不存在的單。
-     *
-     * @param string $prefix
-     * @param array  $parts
-     * @return int|null
+     * 已移除。**目標訊息一律由確認鈕的 callback 帶過來，不要再推算。**
      */
-    private function askMessageIdOf($prefix, array $parts)
-    {
-        $index = $prefix === config('constants.AUTO_REPLY.CALLBACK.ACTION') ? 1 : 0;
-        $ticket = $this->ticketRepository->find((int) Arr::get($parts, $index, 0));
-
-        return filled($ticket) ? $ticket->ask_message_id : null;
-    }
 
     /**
      * 把 callback 翻成一句「他想做什麼」
