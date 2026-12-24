@@ -838,7 +838,7 @@ class AutoReplySupportService
          * 這則確認是在講哪一個操作。
          *
          * ⚠ 確認鈕的格式：`ard:ok:{按鈕原本在哪一則}:{原始 callback_data}`
-         * 　 實測 `ard:ok:123456789:arp:12345:678` = 31 bytes（上限 64）。
+         * 　 實測 `ard:ok:123456789:arp:12345:678` = 30 bytes（上限 64）。
          */
         $this->sendToSupport(
             $text,
