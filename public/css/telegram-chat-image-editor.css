@@ -11,8 +11,13 @@
 .tg-editor {
     position: fixed;
     inset: 0;
-    /* 要蓋過 Bootstrap modal（1055）—— 編輯器是從傳送視窗裡叫出來的 */
-    z-index: 1090;
+    /* 與全螢幕圖片預覽同層，蓋過固定頁首及傳送視窗。 */
+    z-index: 11000;
+    box-sizing: border-box;
+    height: 100dvh;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+             env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     background: #101014;
@@ -71,7 +76,7 @@ body.tg-editor-open {
 /* 畫布區：圖置中，留白讓邊緣的筆畫不貼著螢幕 */
 .tg-editor-stage {
     position: relative;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 0;
     display: flex;
     align-items: center;
@@ -80,26 +85,25 @@ body.tg-editor-open {
     overflow: hidden;
 }
 
+/* 兩層畫布以工具列之外的實際空間等比縮放，保留原圖解析度和觸控座標。 */
 .tg-editor-canvas-wrap {
     position: relative;
-    max-width: 100%;
-    max-height: 100%;
-    line-height: 0;
+    width: 100%;
+    height: 100%;
 }
 
 .tg-editor-canvas-wrap canvas {
+    position: absolute;
+    inset: 0;
+    margin: auto;
     max-width: 100%;
-    /* stage 的 padding 是 0.75rem ×2 */
-    max-height: calc(100vh - 11rem);
+    max-height: 100%;
     width: auto;
     height: auto;
     border-radius: 0.25rem;
 }
 
-/* 上層疊在底層上，兩張一定要對齊 */
 #tg-editor-overlay {
-    position: absolute;
-    inset: 0;
     /*
      * ⚠ touch-action: none 不能拿掉 —— 沒有的話手指一畫，
      * 整個頁面會跟著捲動，而筆跡只會畫出一小段。
@@ -211,7 +215,7 @@ body.tg-editor-open {
 /* 文字工具的浮動輸入框 */
 .tg-editor-text-input {
     position: fixed;
-    z-index: 1100;
+    z-index: 11001;
     min-width: 10rem;
     padding: 0.25rem 0.5rem;
     border: 2px solid #0a84ff;
@@ -221,16 +225,84 @@ body.tg-editor-open {
     font-weight: 600;
 }
 
-/* 手機：工具太多會擠成兩三列，給它捲動而不是換行堆高 */
-@media (max-width: 575.98px) {
+/* 手機直向與橫向：動作列獨立於可水平捲動的工具列。 */
+@media (max-width: 767.98px), (max-height: 520px) {
+    .tg-editor-top {
+        order: 1;
+        padding: 6px 12px 10px;
+        border: 0;
+    }
+
+    .tg-editor-btn {
+        flex: none;
+        min-width: 80px;
+        min-height: 44px;
+        border-radius: 12px;
+        background: #303038;
+        font-size: 1rem;
+        touch-action: manipulation;
+    }
+
+    .tg-editor-btn.tg-editor-primary {
+        background: #f6c459;
+        color: #302109;
+    }
+
+    .tg-editor-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     .tg-editor-bottom {
         flex-wrap: nowrap;
         overflow-x: auto;
         justify-content: flex-start;
+        padding: 6px 12px;
+        overscroll-behavior-x: contain;
     }
 
-    .tg-editor-canvas-wrap canvas {
-        max-height: calc(100vh - 12rem);
+    .tg-editor-bottom > div {
+        flex-shrink: 0;
+    }
+
+    .tg-editor-tool {
+        width: 44px;
+        height: 44px;
+    }
+
+    .tg-editor-tool.tg-editor-active {
+        background: #f6c459;
+        color: #302109;
+    }
+
+    .tg-editor-color.tg-editor-active {
+        box-shadow: 0 0 0 2px #f6c459;
+    }
+
+    .tg-editor-cropping {
+        justify-content: space-between;
+    }
+
+    .tg-editor-hint {
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+
+    .tg-editor-stage {
+        padding: 8px;
+    }
+}
+
+@media (max-width: 540px) {
+    .tg-editor-cropping {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .tg-editor-cropping .tg-editor-hint {
+        grid-column: 1 / -1;
+        grid-row: 1;
     }
 }
 
@@ -269,7 +341,7 @@ body.tg-editor-open {
 
 /* 圖片區吃掉剩餘空間。只有多張圖時才會真的出現捲軸 */
 #tg-send-file-preview {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
 }

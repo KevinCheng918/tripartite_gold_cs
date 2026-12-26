@@ -141,7 +141,7 @@
         root.innerHTML =
             '<div class="tg-editor-bar tg-editor-top">' +
             '<button type="button" class="tg-editor-btn" id="tg-editor-cancel">' +
-            '<i class="fas fa-times"></i></button>' +
+            '<i class="fas fa-times" aria-hidden="true"></i> ' + escapeHtml(t('btn_cancel', '取消')) + '</button>' +
             '<span class="tg-editor-title">' + escapeHtml(t('editor_title', '編輯圖片')) + '</span>' +
             '<button type="button" class="tg-editor-btn tg-editor-primary" id="tg-editor-done">' +
             escapeHtml(t('editor_done', '完成')) + '</button>' +
@@ -188,7 +188,10 @@
     function renderBottom() {
         var bar = document.getElementById('tg-editor-bottom');
 
+        // 裁切操作必須同時看得到，不能沿用繪圖工具列的水平捲動位置。
+        bar.classList.toggle('tg-editor-cropping', !!editor.crop);
         if (editor.crop) {
+            bar.scrollLeft = 0;
             bar.innerHTML =
                 '<button type="button" class="tg-editor-btn" id="tg-crop-cancel">' +
                 escapeHtml(t('editor_crop_cancel', '取消裁切')) + '</button>' +
